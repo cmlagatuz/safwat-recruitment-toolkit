@@ -34,17 +34,26 @@ jobs:
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    env:
+      TZ: Asia/Riyadh
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install --no-save --ignore-scripts playwright@1.56.1 pdf-lib@1.17.1 jszip@3.10.1
+      - run: npm install --no-save --ignore-scripts playwright@1.56.1 pdf-lib@1.17.1 jszip@3.10.1 pizzip@3.2.0 docxtemplater@3.66.4 papaparse@5.5.3 chart.js@4.4.4 xlsx@0.18.5 file-saver@2.0.5
       - run: npx playwright install --with-deps chromium
       - run: node tests/browser-smoke.cjs
       - run: node tests/ceo-browser.cjs
       - run: node tests/auth-browser.cjs
       - run: node tests/offer-signing-browser.cjs
+      - run: node tests/workspace-browser.cjs
+      - run: node tests/executive-workspace-browser.cjs
+      - run: node tests/document-workspace-browser.cjs
+      - run: node tests/session-privacy-browser.cjs
+      - run: node tests/claire-engines-browser.cjs
+      - run: node tests/claire-kernel-browser.cjs
+      - run: node tests/full-app-browser.cjs
 
   deploy-hosting:
     name: Deploy Firebase Hosting after checks

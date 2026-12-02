@@ -39,21 +39,60 @@ let offerTemplateBuf = null;
 let offerRows = null;
 let offerCols = [];
 let offerSelected = []; // boolean per row index
+// File reads and ZIP work may finish after sign-out or a replacement selection.
+// Keep their results bound to the approved session that started the operation.
+let offerSessionEpoch = 0, offerTemplateRead = 0, offerCsvRead = 0, offerExportRevision = 0;
+let offerGenerating = false, offerSessionOwner = null;
+function offerIdentity(){ return window.firebase?.auth?.()?.currentUser?.uid || null; }
+function offerAuthenticated(){ return document.body.classList.contains('ent-authenticated'); }
+function offerTicket(){
+  if(!offerAuthenticated()) return null;
+  offerSessionOwner = offerIdentity();
+  return { epoch:offerSessionEpoch, owner:offerSessionOwner };
+}
+function offerTicketValid(ticket){
+  return !!ticket && offerAuthenticated() && ticket.epoch===offerSessionEpoch && ticket.owner===offerIdentity();
+}
+function invalidateOfferOperations(){
+  offerSessionEpoch++; offerTemplateRead++; offerCsvRead++; offerExportRevision++;
+  offerGenerating=false; offerSessionOwner=null;
+  maybeEnableGenerate();
+}
+new MutationObserver(()=>{
+  if(!offerAuthenticated() || (offerSessionOwner!==null && offerSessionOwner!==offerIdentity())) invalidateOfferOperations();
+}).observe(document.body,{attributes:true,attributeFilter:['class']});
 
 document.getElementById('offerTemplate').addEventListener('change', async (e)=>{
+  const ticket=offerTicket(), read=++offerTemplateRead;
+  offerExportRevision++; offerGenerating=false; offerTemplateBuf=null; maybeEnableGenerate();
   const f = e.target.files[0];
-  if(!f) return;
-  offerTemplateBuf = await f.arrayBuffer();
-  logTo('offerLog', `Template loaded: ${f.name}`, 'ok');
-  maybeEnableGenerate();
+  if(!f || !ticket) return;
+  try{
+    const buffer=await f.arrayBuffer();
+    if(!offerTicketValid(ticket) || read!==offerTemplateRead) return;
+    offerTemplateBuf=buffer;
+    logTo('offerLog', `Template loaded: ${f.name}`, 'ok');
+    maybeEnableGenerate();
+  }catch(err){
+    if(offerTicketValid(ticket) && read===offerTemplateRead) logTo('offerLog','Template read failed: '+err.message,'err');
+  }
 });
 
 document.getElementById('offerCsv').addEventListener('change', (e)=>{
+  const ticket=offerTicket(), read=++offerCsvRead;
+  offerExportRevision++; offerGenerating=false; offerRows=null; offerCols=[]; offerSelected=[];
+  document.getElementById('offerNameCol').disabled=true;
+  document.querySelector('#offerRowsTable tbody').replaceChildren();
+  document.getElementById('offerRowsWrap').style.display='none';
+  document.getElementById('offerSelectBtnsWrap').style.display='none';
+  document.getElementById('offerSelectHint').style.display='';
+  updateOfferSelectedCount();
   const f = e.target.files[0];
-  if(!f) return;
+  if(!f || !ticket) return;
   Papa.parse(f, {
     header:true, skipEmptyLines:true,
     complete: (res)=>{
+      if(!offerTicketValid(ticket) || read!==offerCsvRead) return;
       offerRows = res.data;
       offerCols = res.meta.fields || [];
       offerSelected = offerRows.map(()=>true); // default: everyone selected
@@ -66,7 +105,7 @@ document.getElementById('offerCsv').addEventListener('change', (e)=>{
       renderOfferRowsTable();
       maybeEnableGenerate();
     },
-    error: (err)=> logTo('offerLog', 'CSV parse error: '+err.message, 'err')
+    error: (err)=> { if(offerTicketValid(ticket) && read===offerCsvRead) logTo('offerLog', 'CSV parse error: '+err.message, 'err'); }
   });
 });
 
@@ -113,39 +152,51 @@ document.getElementById('offerSelectNoneBtn').addEventListener('click', ()=>{
 
 function maybeEnableGenerate(){
   const anySelected = offerSelected.some(Boolean);
-  document.getElementById('offerGenerateBtn').disabled = !(offerTemplateBuf && offerRows && offerRows.length && anySelected);
+  document.getElementById('offerGenerateBtn').disabled = !(offerAuthenticated() && !offerGenerating && offerTemplateBuf && offerRows && offerRows.length && anySelected);
 }
 
 document.getElementById('offerGenerateBtn').addEventListener('click', async ()=>{
+  const ticket=offerTicket();
+  if(!ticket || offerGenerating || !offerTemplateBuf || !offerRows?.length || !offerSelected.some(Boolean)) return;
+  const revision=++offerExportRevision, template=offerTemplateBuf;
+  offerGenerating=true; maybeEnableGenerate();
   clearLog('offerLog');
   const nameCol = document.getElementById('offerNameCol').value;
-  const outZip = new JSZip();
-  let ok=0, fail=0;
-  const rowsToRun = offerRows.filter((_,i)=>offerSelected[i]);
-  logTo('offerLog', `Generating ${rowsToRun.length} of ${offerRows.length} candidate(s)…`, 'warn');
-  for(const row of rowsToRun){
-    const label = (row[nameCol] || `letter_${ok+fail+1}`).toString().replace(/[\\/:*?"<>|]/g,'-').trim() || `letter_${ok+fail+1}`;
-    try{
-      const zip = new PizZip(offerTemplateBuf);
-      const doc = new window.docxtemplater(zip, { paragraphLoop:true, linebreaks:true });
-      doc.render(row);
-      const out = doc.getZip().generate({ type:'arraybuffer', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-      outZip.file(`${label}.docx`, out);
-      logTo('offerLog', `Generated: ${label}.docx`, 'ok');
-      ok++;
-    }catch(err){
-      fail++;
-      let detail = err.message;
-      if(err.properties && err.properties.errors){
-        detail = err.properties.errors.map(e=>e.properties && e.properties.explanation ? e.properties.explanation : e.message).join('; ');
+  try{
+    const outZip = new JSZip();
+    let ok=0, fail=0;
+    const rowsToRun = offerRows.filter((_,i)=>offerSelected[i]);
+    logTo('offerLog', `Generating ${rowsToRun.length} of ${offerRows.length} candidate(s)…`, 'warn');
+    for(const row of rowsToRun){
+      if(!offerTicketValid(ticket) || revision!==offerExportRevision) return;
+      const label = (row[nameCol] || `letter_${ok+fail+1}`).toString().replace(/[\\/:*?"<>|]/g,'-').trim() || `letter_${ok+fail+1}`;
+      try{
+        const zip = new PizZip(template);
+        const doc = new window.docxtemplater(zip, { paragraphLoop:true, linebreaks:true });
+        doc.render(row);
+        const out = doc.getZip().generate({ type:'arraybuffer', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+        outZip.file(`${label}.docx`, out);
+        logTo('offerLog', `Generated: ${label}.docx`, 'ok');
+        ok++;
+      }catch(err){
+        fail++;
+        let detail = err.message;
+        if(err.properties && err.properties.errors){
+          detail = err.properties.errors.map(e=>e.properties && e.properties.explanation ? e.properties.explanation : e.message).join('; ');
+        }
+        logTo('offerLog', `Failed: ${label} — ${detail}`, 'err');
       }
-      logTo('offerLog', `Failed: ${label} — ${detail}`, 'err');
     }
+    if(ok===0){ logTo('offerLog','No letters were generated — check the template placeholders match your CSV columns.','err'); return; }
+    const blob = await outZip.generateAsync({type:'blob'});
+    if(!offerTicketValid(ticket) || revision!==offerExportRevision) return;
+    saveAs(blob, 'Offer_Letters.zip');
+    logTo('offerLog', `Done. ${ok} letter(s) zipped, ${fail} failed.`, ok&&!fail?'ok':'warn');
+  }catch(err){
+    if(offerTicketValid(ticket) && revision===offerExportRevision) logTo('offerLog','Export failed: '+err.message,'err');
+  }finally{
+    if(revision===offerExportRevision){ offerGenerating=false; maybeEnableGenerate(); }
   }
-  if(ok===0){ logTo('offerLog','No letters were generated — check the template placeholders match your CSV columns.','err'); return; }
-  const blob = await outZip.generateAsync({type:'blob'});
-  saveAs(blob, 'Offer_Letters.zip');
-  logTo('offerLog', `Done. ${ok} letter(s) zipped, ${fail} failed.`, ok&&!fail?'ok':'warn');
 });
 
 /* =========================================================

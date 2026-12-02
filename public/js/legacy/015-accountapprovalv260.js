@@ -11,6 +11,8 @@
   // One gate owns sign-in, verification, approval and live authorization.
   // Firebase Authentication alone is not permission to open recruitment data.
   const ROLES = new Set(['viewer', 'editor', 'admin']);
+  // Shared role consumers receive only the record confirmed by this gate.
+  window.EntRbac = window.EntRbac || { myRecord: null, myRef: null };
   const GATES = ['entAuthGate', 'entVerifyGate', 'entDisabledGate', 'entWaitingGate', 'entRejectedGate', 'entAccessLoadingGate', 'entAccessErrorGate'];
   let epoch = 0;
   let waitingListener = null;
@@ -88,6 +90,7 @@
   }
 
   function syncRecord(user, rec) {
+    const wasAdmin = window.EntRbac?.myRecord?.role === 'admin';
     const actor = (rec.displayName || user.displayName || user.email) + ' <' + user.email + '>';
     if (window.Session) { window.Session.role = rec.role; window.Session.actor = actor; }
     if (window.EntRbac) {
@@ -101,6 +104,9 @@
     } catch {}
     if ($('entRolePill')) $('entRolePill').textContent = 'Role: ' + rec.role.charAt(0).toUpperCase() + rec.role.slice(1);
     if ($('entOpenUserMgmt')) $('entOpenUserMgmt').style.display = rec.role === 'admin' ? 'inline-block' : 'none';
+    if (wasAdmin && rec.role !== 'admin') {
+      ['entApprovalsPanel', 'entSecurityPanel', 'entBackupPanel'].forEach(id => $(id)?.classList.remove('open'));
+    }
     if (window.EntPendingRequests) {
       if (rec.role === 'admin') window.EntPendingRequests.subscribe();
       else window.EntPendingRequests.unsubscribe();
@@ -257,13 +263,15 @@
 
     subscribe() {
       if (this._listener || !window.EntRbac?.myRecord || window.EntRbac.myRecord.role !== 'admin') return;
+      const ticket = epoch, uid = firebase.auth().currentUser?.uid;
       const ref = firebase.database().ref('safwat/pendingUsers');
       const cb = snap => {
+        if (ticket !== epoch || !uid || firebase.auth().currentUser?.uid !== uid || window.EntRbac?.myRecord?.role !== 'admin') return;
         this.all = snap.val() || {};
         this.render();
         this.updateBadge();
       };
-      const err = e => { log('Admin request queue unavailable:', e.message); this.unsubscribe(); };
+      const err = e => { if (ticket !== epoch || firebase.auth().currentUser?.uid !== uid) return; log('Admin request queue unavailable:', e.message); this.unsubscribe(); };
       ref.on('value', cb, err);
       this._listener = () => ref.off('value', cb);
     },
@@ -271,6 +279,7 @@
     unsubscribe() {
       if (this._listener) { this._listener(); this._listener = null; }
       this.all = {};
+      $('entApprovalsList')?.querySelector('.ent-account-requests-section')?.remove();
       this.updateBadge();
     },
 
@@ -461,8 +470,18 @@
       }
     });
 
+    // The shared approvals renderer replaces its list on every open/refresh.
+    // Re-append account requests for all entry points, including its keyboard shortcut.
+    if (window.EntApprovals && typeof window.EntApprovals.render === 'function') {
+      const renderApprovals = window.EntApprovals.render;
+      window.EntApprovals.render = function(){
+        const result = renderApprovals.apply(this, arguments);
+        PendingRequests.render();
+        return result;
+      };
+    }
     $('entOpenApprovals')?.addEventListener('click', () => {
-      if (window.EntRbac?.myRecord?.role === 'admin') PendingRequests.subscribe();
+      if (window.EntRbac?.myRecord?.role === 'admin') { PendingRequests.subscribe(); PendingRequests.render(); }
     });
   }
 

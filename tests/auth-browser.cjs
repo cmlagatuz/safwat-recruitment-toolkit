@@ -24,7 +24,6 @@ const fs = require('node:fs');
         const data={},subs={};
         window.Toast={ok(){},info(){},warn(){},err(){}};
         window.Session={role:null,actor:''};
-        window.EntRbac={myRecord:null};
         window.EntAuth={user:{role:null}};
         window.__testData=data;
         window.__errors={};

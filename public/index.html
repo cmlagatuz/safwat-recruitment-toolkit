@@ -17,7 +17,7 @@
 <title>Safwat · Recruitment Workspace</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pizzip/dist/pizzip.js"></script>
@@ -36,29 +36,29 @@
 <div id="entAuthGate" class="open" role="dialog" aria-modal="true" aria-label="Sign in">
   <div class="ent-auth-card">
     <div class="ent-auth-head">
-      <span class="ent-auth-stamp">◆ SAFWAT · REC ENTERPRISE</span>
+      <span class="ent-auth-stamp">Safwat Recruitment Toolkit</span>
       <h2 id="entAuthTitle">Sign in</h2>
       <p class="ent-auth-sub" id="entAuthSub">Enter your work email and password to continue.</p>
     </div>
     <div class="ent-auth-body">
       <div id="entAuthDisplayNameWrap" style="display:none;">
         <label for="entAuthDisplayName">Full name</label>
-        <input type="text" id="entAuthDisplayName" autocomplete="name" placeholder="Carl Lagatuz" />
+        <input type="text" id="entAuthDisplayName" autocomplete="name" placeholder="Full name" />
       </div>
       <label for="entAuthEmail">Email</label>
-      <input type="email" id="entAuthEmail" autocomplete="email" placeholder="you@safwahr.com" />
+      <input type="email" id="entAuthEmail" autocomplete="email" placeholder="Work email" dir="ltr" />
       <label for="entAuthPassword">Password</label>
       <input type="password" id="entAuthPassword" autocomplete="current-password" placeholder="At least 8 characters" />
       <div class="ent-auth-error" id="entAuthError"></div>
       <div class="ent-auth-info" id="entAuthInfo"></div>
       <button type="button" class="ent-auth-primary" id="entAuthPrimary">Sign in</button>
       <div class="ent-auth-links">
-        <a id="entAuthToggleMode">New here? Create account</a>
-        <a id="entAuthForgot">Forgot password?</a>
+        <button type="button" id="entAuthToggleMode">Create an account</button>
+        <button type="button" id="entAuthForgot">Forgot password?</button>
       </div>
     </div>
     <div class="ent-auth-foot">
-      Safwat Recruitment · Your secure team workspace
+      Recruitment, visas and documents · Staff access requires approval
     </div>
   </div>
 </div>
@@ -95,7 +95,7 @@
       <div class="navgroup-label">Resources</div>
       <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
     </nav>
-    <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account management</button><button type="button" id="wsHealth" hidden>Data health &amp; security</button><button type="button" id="wsBackups" hidden>Backups</button><button type="button" id="wsHelp" hidden>Help &amp; shortcuts</button><button type="button" id="wsSignOut" hidden>Sign out</button></div>
+    <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account approvals</button><button type="button" id="wsHealth" hidden>Data health &amp; security</button><button type="button" id="wsBackups" hidden>Backups</button><button type="button" id="wsHelp" hidden>Help &amp; shortcuts</button><button type="button" id="wsSignOut" hidden>Sign out</button></div>
   </aside>
 
   <main>
@@ -144,7 +144,7 @@
       <div class="panel-head">
         <div class="eyebrow">R-00 · Reports &amp; Dashboards</div>
         <h2>Database</h2>
-        <p class="desc">One JSON file is now the live source of truth for both Recruitment and Visa records — Excel is used only for exporting from here on. Open your existing database file, or create a new one, then import your current Excel data once.</p>
+        <p class="desc">Review the shared database, check data health and manage authorized imports and backups. Confirm your active database and save status before replacing records.</p>
       </div>
 
       <div id="dbNoFileNotice" class="notice">
@@ -1388,8 +1388,13 @@
 <dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button><button type="button" id="wsRecordEdit" hidden>Edit using existing form</button></dialog>
 <script src="/js/workspace.js"></script>
 <link rel="stylesheet" href="/css/offer-signing.css">
+<link rel="stylesheet" href="/css/document-workspace.css">
 <script src="/js/offer-signing-core.js"></script>
 <script src="/js/offer-signing.js"></script>
 <script src="/js/document-workspace.js"></script>
+<link rel="stylesheet" href="/css/executive-workspace.css">
+<script src="/js/executive-workspace.js"></script>
+<link rel="stylesheet" href="/css/enterprise-finish.css">
+<script src="/js/interface-polish.js"></script>
 </body>
 </html>

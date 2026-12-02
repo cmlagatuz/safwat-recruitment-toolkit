@@ -15,13 +15,48 @@
   }
 
   function init(C){
+    var sessionEpoch = 0, sessionOwner = sessionUid(), sessionApproved = document.body.classList.contains('ent-authenticated'), sessionBlocked = false;
+    var activeDeviceSessions = [], exportUrls = [];
+    var DENIED = 'Sign in with an approved account to query records.';
+    function sessionUid(){ try { return window.firebase?.auth?.()?.currentUser?.uid || null; } catch (e) { return null; } }
+    function authorized(){
+      var approved = document.body.classList.contains('ent-authenticated'), uid = sessionUid();
+      var changed = uid !== sessionOwner;
+      if ((sessionApproved && !approved) || changed) clearSession();
+      if (!approved) sessionBlocked = false;
+      else if (changed && sessionApproved) sessionBlocked = true;
+      sessionApproved = approved; sessionOwner = uid;
+      return approved && !sessionBlocked;
+    }
+    function ticket(){ return authorized() ? { epoch: sessionEpoch, uid: sessionUid() } : null; }
+    function current(t){ return !!t && authorized() && t.epoch === sessionEpoch && t.uid === sessionUid(); }
+    function requireSession(t){ if (!current(t)) { var error = new Error('Session changed.'); error.code = 'claire/session-changed'; throw error; } }
+    function destroyDevice(s){ try { if (s && s.destroy) s.destroy(); } catch (e) {} activeDeviceSessions = activeDeviceSessions.filter(function(x){ return x !== s; }); }
+    function clearSession(){
+      sessionEpoch++; acts = {}; sch = { k: '', v: null };
+      if (AI) {
+        var device = AI.device;
+        AI.hist = []; AI.lastPlan = null; AI.cloud = null; AI.device = null;
+        AI.cloudErr = ''; AI.deviceErr = ''; AI.used = ''; AI.lastOk = ''; AI.switched = ''; AI.down = 0;
+        if (device) Promise.resolve(device).then(destroyDevice, function(){});
+      }
+      activeDeviceSessions.slice().forEach(destroyDevice);
+      exportUrls.forEach(function(item){ URL.revokeObjectURL(item.url); item.link.remove(); }); exportUrls = [];
+      if (logEl) logEl.replaceChildren();
+      var input = document.querySelector('#claireChat input'); if (input) input.value = '';
+      try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+    }
+    new MutationObserver(function(records){
+      if (document.body.classList.contains('ent-authenticated') && records.some(function(r){ return !/(^|\s)ent-authenticated(\s|$)/.test(r.oldValue || ''); })) { clearSession(); sessionBlocked = false; sessionOwner = sessionUid(); }
+      authorized();
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
     /* ---------------- settings ---------------- */
     var MEM = {};
     var LS = { get: function(k, d){ try { var v = localStorage.getItem('claire.' + k); if (v !== null) return v; } catch (e) {} return k in MEM ? MEM[k] : d; },
                set: function(k, v){ if (v == null) delete MEM[k]; else MEM[k] = String(v);
                  try { if (v == null) localStorage.removeItem('claire.' + k); else localStorage.setItem('claire.' + k, String(v)); } catch (e) {} } };
     var CFG = function(){ return {
-      on: LS.get('ai', 'on') !== 'off',
+      on: LS.get('ai', 'off') !== 'off',
       engine: LS.get('aiEngine', 'auto'),                       /* auto | cloud | device */
       model: LS.get('aiModel', DEFAULT_MODEL),
       sdk: LS.get('aiSdk', '12.0.0'),                           /* Firebase JS SDK (modular) used only for AI */
@@ -33,7 +68,7 @@
     /* ---------------- helpers ---------------- */
     var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); };
     var norm = function(s){ return String(s == null ? '' : s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(); };
-    var DB = function(){ return window.DB || {}; };
+    var DB = function(){ return authorized() ? (window.DB || {}) : {}; };
     var visas = function(){ return DB().visaRecords || []; }, cases = function(){ return DB().recruitmentCases || []; };
     var iso = function(x){ return C.toIso ? C.toIso(x) : String(x || '').slice(0, 10); };
     var todayIso = function(){ var d = new Date(), p = function(n){ return String(n).padStart(2, '0'); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
@@ -42,7 +77,7 @@
     var logEl = document.querySelector('#claireChat .cc-log');
     var fmt = function(t){ return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
     function paint(who, text, html){
-      if (!logEl) return;
+      if (!authorized() || !logEl) return;
       var d = document.createElement('div'); d.className = 'cc-m ' + who;
       d.innerHTML = '<div class="cc-b">' + fmt(text) + (html || '') + '</div>';
       logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
@@ -50,12 +85,13 @@
 
     /* own buttons (v7.4.0's are private) — delegated click handler */
     var acts = {}, seq = 0;
-    function act(label, fn){ var id = 'b' + (++seq); acts[id] = fn; return '<button class="cc-act" data-cb="' + id + '">' + esc(label) + '</button>'; }
+    function act(label, fn){ var t = ticket(); if (!t) return ''; var id = 'b' + (++seq); acts[id] = function(){ if (current(t)) return fn(); }; return '<button class="cc-act" data-cb="' + id + '">' + esc(label) + '</button>'; }
     document.getElementById('claireChat').addEventListener('click', function(e){
       var b = e.target.closest && e.target.closest('button[data-cb]'); if (!b) return;
-      var fn = acts[b.dataset.cb]; if (fn) fn();
+      if (!authorized()) return; var fn = acts[b.dataset.cb]; if (fn) fn();
     });
     function openRecord(kind, id){
+      if (!authorized()) return;
       try { if (C.close) C.close(); } catch (e) {}
       try {
         if (kind === 'visa' && typeof window.openVisaForm === 'function') return window.openVisaForm(id);
@@ -63,17 +99,20 @@
       } catch (e) {}
     }
     function typing(){
-      if (!logEl) return function(){};
+      if (!authorized() || !logEl) return function(){};
       var d = document.createElement('div'); d.className = 'cc-m claire cc-typing'; d.innerHTML = '<div class="cc-b">✦ thinking…</div>';
       logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight; return function(){ d.remove(); };
     }
     function csv(name, head, lines){
+      if (!authorized()) return;
       var q = function(s){ s = String(s == null ? '' : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       var blob = new Blob(['\ufeff' + [head].concat(lines).map(function(l){ return l.map(q).join(','); }).join('\r\n')], { type: 'text/csv' });
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '_' + todayIso() + '.csv';
-      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      var item = { url: a.href, link: a }; exportUrls.push(item);
+      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(item.url); a.remove(); exportUrls = exportUrls.filter(function(x){ return x !== item; }); }, 4000);
     }
     function speak(t){
+      if (!authorized()) return;
       try {
         if (!('speechSynthesis' in window) || !C.voice || C.voice() !== 'on') return;
         speechSynthesis.cancel();
@@ -115,6 +154,7 @@
     }
     var sch = { k: '', v: null };
     function schema(){
+      if (!authorized()) return null;
       var k = visas().length + '|' + cases().length + '|' + ((DB().meta || {}).savedAt || '');
       if (sch.k !== k) sch = { k: k, v: { visa: { fields: schemaFor(visas(), 'visa') }, 'case': { fields: schemaFor(cases(), 'case') } } };
       return sch.v;
@@ -194,12 +234,14 @@
     }
 
     /* ---------------- engine 1: Firebase AI Logic (Spark, free tier) ---------------- */
-    function cloudModel(){
+    function cloudModel(t){
+      requireSession(t);
       if (AI.cloud) return AI.cloud;
       var c = CFG(), base = 'https://www.gstatic.com/firebasejs/' + c.sdk + '/';
-      AI.cloud = Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-ai.js'),
+      var pending = Promise.all([import(base + 'firebase-app.js'), import(base + 'firebase-ai.js'),
                               c.appCheckKey ? import(base + 'firebase-app-check.js') : Promise.resolve(null)])
         .then(function(m){
+          requireSession(t);
           var appMod = m[0], aiMod = m[1], acMod = m[2];
           var opts = window.firebase && firebase.app ? firebase.app().options : null;
           if (!opts) throw new Error('Firebase config not found');
@@ -209,17 +251,20 @@
           return aiMod.getGenerativeModel(ai, { model: c.model, systemInstruction: systemText(),
             generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 1024 } });
         });
-      AI.cloud.catch(function(e){ AI.cloud = null; AI.cloudErr = errText(e); });
-      return AI.cloud;
+      AI.cloud = pending;
+      pending.catch(function(e){ if (current(t) && AI.cloud === pending) { AI.cloud = null; AI.cloudErr = errText(e); } });
+      return pending;
     }
-    function askCloud(q, retried){
-      return cloudModel().then(function(model){ return model.generateContent(promptFor(q)); })
-        .then(function(res){ AI.used = 'cloud'; AI.cloudErr = ''; return res.response.text(); }, function(e){
+    function askCloud(q, retried, t){
+      requireSession(t);
+      return cloudModel(t).then(function(model){ requireSession(t); return model.generateContent(promptFor(q)); })
+        .then(function(res){ requireSession(t); AI.used = 'cloud'; AI.cloudErr = ''; return res.response.text(); }, function(e){
+          requireSession(t);
           var next = classify(e) === 'model' && !retried ? suggestedModel(e) : '';
           if (next) {                                              /* Google retired the model → follow its suggestion once */
             var old = CFG().model; LS.set('aiModel', next); AI.cloud = null; AI.switched = old + ' → ' + next;
             console.warn('[CLAIRE AI] model ' + old + ' retired — switching to ' + next);
-            return askCloud(q, true);
+            return askCloud(q, true, t);
           }
           throw e;
         });
@@ -231,22 +276,31 @@
       if (!LM || !LM.availability) return Promise.resolve('unavailable');
       return LM.availability().catch(function(){ return 'unavailable'; });
     }
-    function askDevice(q){
+    function askDevice(q, t){
+      requireSession(t);
       return deviceAvailable().then(function(av){
+        requireSession(t);
         if (av === 'unavailable') throw new Error('on-device model not available on this PC');
         if (!AI.device) AI.device = LM.create({ initialPrompts: [{ role: 'system', content: systemText() }] });
-        return AI.device.then(function(s){ return s.clone ? s.clone() : s; })
-          .then(function(s){ return s.prompt(promptFor(q)).then(function(t){ try { if (s.destroy) s.destroy(); } catch (e) {} return t; }); });
-      }).then(function(t){ AI.used = 'device'; return t; }, function(e){ AI.device = null; AI.deviceErr = errText(e); throw e; });
+        return AI.device.then(function(s){ if (!current(t)) { destroyDevice(s); requireSession(t); } return s.clone ? s.clone() : s; })
+          .then(function(s){
+            if (!current(t)) { destroyDevice(s); requireSession(t); }
+            activeDeviceSessions.push(s);
+            return Promise.resolve().then(function(){ requireSession(t); return s.prompt(promptFor(q)); })
+              .then(function(text){ destroyDevice(s); requireSession(t); return text; }, function(e){ destroyDevice(s); throw e; });
+          });
+      }).then(function(text){ requireSession(t); AI.used = 'device'; return text; }, function(e){ if (current(t)) { AI.device = null; AI.deviceErr = errText(e); } throw e; });
     }
 
-    function askModel(q){
+    function askModel(q, t){
+      requireSession(t);
       var c = CFG();
-      if (c.engine === 'device') return askDevice(q);
-      if (c.engine === 'cloud') return askCloud(q);
-      var viaDevice = function(cloudErr){ return askDevice(q).catch(function(){ throw cloudErr; }); };   /* report the CLOUD error, not the device one */
+      if (c.engine === 'device') return askDevice(q, t);
+      if (c.engine === 'cloud') return askCloud(q, false, t);
+      var viaDevice = function(cloudErr){ requireSession(t); return askDevice(q, t).catch(function(){ throw cloudErr; }); };   /* report the CLOUD error, not the device one */
       if (Date.now() < AI.down) return viaDevice(new Error(AI.cloudErr || 'cloud paused'));
-      return askCloud(q).catch(function(e){
+      return askCloud(q, false, t).catch(function(e){
+        requireSession(t);
         AI.cloudErr = errText(e);
         var k = classify(e);
         if (k === 'quota') AI.down = Date.now() + 36e5;          /* only a real 429 pauses the cloud for an hour */
@@ -330,6 +384,7 @@
     var tag = function(){ return ' <span class="cc-ai">✦ AI' + (AI.used === 'device' ? ' · on-device' : '') + '</span>'; };
 
     function render(p, intro){
+      if (!authorized()) return { text: DENIED };
       var I = idx(), all = p.entity === 'visa' ? visas() : cases();
       var tests = p.where.map(function(c){ return compile(p.entity, c, I); });
       var rows = all.filter(function(r){ return r && tests.every(function(t){ return t(r); }); }), n = rows.length;
@@ -384,6 +439,7 @@
 
     var CMD = { save: 'save now', undo: 'undo', align: 'align dates', recheck: 'any issues', status: 'status' };
     function fromModel(d){
+      if (!authorized()) return { text: DENIED };
       var intro = String(d.reply || '').trim().slice(0, 600);
       if (d.actionType && d.actionType !== 'none') {
         if (d.actionType === 'open' && d.actionId) {
@@ -414,6 +470,7 @@
       }
     }
     function canUse(){
+      if (!authorized()) return DENIED;
       var c = CFG();
       if (!c.on) return 'off';
       if (navigator.onLine === false && c.engine !== 'device') return 'I’m offline, so my AI brain is unavailable.';
@@ -422,9 +479,12 @@
     }
     /* core call: resolves {ok:true, out} or {ok:false, msg} — never throws */
     function think(text){
+      var t = ticket(), why = canUse();
+      if (!t || why) return Promise.resolve({ ok: false, cancelled: !t, msg: why === 'off' ? 'AI brain is off. Built-in rules remain available.' : why });
       var r = redact(text), stop = typing();
-      return askModel(r.text).then(function(raw){
-        stop(); bump();
+      return Promise.resolve().then(function(){ requireSession(t); return askModel(r.text, t); }).then(function(raw){
+        stop(); if (!current(t)) return { ok: false, cancelled: true, msg: 'Session changed.' };
+        bump();
         var d = parse(raw);
         if (!d) return { ok: false, msg: 'Sorry — I couldn’t work that out. Could you say it another way?' };
         unredact(d, r.map);
@@ -434,16 +494,18 @@
         if (AI.hist.length > 12) AI.hist = AI.hist.slice(-12);
         return { ok: true, out: out };
       }, function(e){
-        stop(); console.warn('[CLAIRE AI]', errText(e));
+        stop(); if (!current(t)) return { ok: false, cancelled: true, msg: 'Session changed.' };
+        console.warn('[CLAIRE AI]', errText(e));
         return { ok: false, msg: failMsg(e) };
       });
     }
     /* used by v7.4.0 for anything its rules can't parse (incl. spoken questions) */
     function brain(text){
+      var t = ticket(); if (!t) return Promise.resolve(null);
       var why = canUse();
       if (why === 'off') return Promise.resolve(null);
       if (why) return Promise.resolve({ text: why + HINT });
-      return think(text).then(function(r){ return r.ok ? r.out : { text: r.msg + HINT }; });
+      return think(text).then(function(r){ return !current(t) || r.cancelled ? null : r.ok ? r.out : { text: r.msg + HINT }; });
     }
     C.brain = brain;
 
@@ -461,6 +523,8 @@
     /* intercept typed "ai …" commands and analytic questions before v7.4.0 sees them */
     var form = document.querySelector('#claireChat form'), input = document.querySelector('#claireChat input');
     if (form && input) form.addEventListener('submit', function(e){
+      var t = ticket();
+      if (!t) { e.preventDefault(); e.stopImmediatePropagation(); input.value = ''; return; }
       var said = input.value.trim(); if (!said) return;
       var cmd = aiCommand(said);
       if (cmd !== null) { e.preventDefault(); e.stopImmediatePropagation(); input.value = ''; paint('me', said); paint('claire', cmd); return; }
@@ -468,6 +532,7 @@
       e.preventDefault(); e.stopImmediatePropagation(); input.value = '';
       paint('me', said);
       think(said).then(function(r){
+        if (!current(t) || r.cancelled) return;
         if (r.ok) { paint('claire', r.out.text, r.out.html); speak(r.out.speak || r.out.text); return; }
         var rules = C.ask(said);                                       /* fall back to the instant rules */
         paint('note', r.msg);
@@ -477,14 +542,16 @@
 
     /* ---------------- chat commands ---------------- */
     function aiCommand(q){
+      if (!authorized()) return DENIED;
       var m = norm(q).match(/^(?:turn )?ai (on|off|status|cloud|device|auto)$/); if (!m) return null;
       var w = m[1];
       if (w === 'on') { LS.set('ai', 'on'); AI.down = 0; return 'AI brain on — I’ll use it for questions my rules don’t cover.'; }
-      if (w === 'off') { LS.set('ai', 'off'); return 'AI brain off — built-in rules only.'; }
+      if (w === 'off') { LS.set('ai', 'off'); clearSession(); return 'AI brain off — built-in rules only.'; }
       if (w === 'cloud' || w === 'device' || w === 'auto') { LS.set('aiEngine', w); AI.down = 0; return 'AI engine set to ' + w + '.'; }
       return statusText();
     }
     function statusText(){
+      if (!authorized()) return DENIED;
       var c = CFG();
       return 'AI brain: ' + (c.on ? 'on' : 'off') + ' · engine ' + c.engine + ' · model ' + c.model + ' · ' + usedToday() + '/' + c.dailyLimit + ' questions used today on this computer'
         + (AI.switched ? '\nModel auto-switched: ' + AI.switched : '')
@@ -495,18 +562,18 @@
 
     C.ai = {
       version: V,
-      status: function(){ var c = CFG(); return deviceAvailable().then(function(dv){ return { on: c.on, engine: c.engine, model: c.model, creator: c.creator, usedToday: usedToday(), dailyLimit: c.dailyLimit,
+      status: function(){ var t = ticket(); if (!t) return Promise.resolve({ authorized: false, on: false }); var c = CFG(); return deviceAvailable().then(function(dv){ if (!current(t)) return { authorized: false, on: false }; return { on: c.on, engine: c.engine, model: c.model, creator: c.creator, usedToday: usedToday(), dailyLimit: c.dailyLimit,
         appCheck: !!c.appCheckKey, onDevice: dv, lastEngine: AI.used || null, lastOk: AI.lastOk || null, modelSwitched: AI.switched || null,
         cloudPausedUntil: Date.now() < AI.down ? new Date(AI.down).toLocaleTimeString() : null, cloudError: AI.cloudErr || null, deviceError: AI.deviceErr || null }; }); },
-      config: function(o){ o = o || {};
+      config: function(o){ if (!authorized()) return null; o = o || {};
         if (o.model) LS.set('aiModel', o.model); if (o.sdk) LS.set('aiSdk', o.sdk); if (o.dailyLimit != null) LS.set('aiDailyLimit', o.dailyLimit);
         if (o.engine) LS.set('aiEngine', o.engine); if ('appCheckKey' in o) LS.set('aiAppCheckKey', o.appCheckKey || null);
         if (o.creator) LS.set('aiCreator', o.creator);
         AI.cloud = null; AI.device = null; AI.down = 0; AI.cloudErr = ''; return CFG(); },
-      ask: function(q){ return think(q).then(function(r){ return r.ok ? r.out.text : 'FAILED: ' + r.msg + (AI.cloudErr ? ' [' + AI.cloudErr + ']' : ''); }); },
+      ask: function(q){ var t = ticket(); if (!t) return Promise.resolve(DENIED); return think(q).then(function(r){ return !current(t) || r.cancelled ? DENIED : r.ok ? r.out.text : 'FAILED: ' + r.msg + (AI.cloudErr ? ' [' + AI.cloudErr + ']' : ''); }); },
       routes: routeToAI, classify: classify,
-      schema: schema, lastPlan: function(){ return AI.lastPlan; },
-      run: function(plan){ return render(sanitize(plan), ''); }
+      schema: schema, lastPlan: function(){ return authorized() ? AI.lastPlan : null; },
+      run: function(plan){ return authorized() ? render(sanitize(plan), '') : { text: DENIED }; }
     };
     console.log('%c✦ CLAIRE ' + V + ' — free AI brain ready (model ' + CFG().model + ' · analytic questions → AI first)', 'color:#6B4FA0;font-weight:bold');
   }
