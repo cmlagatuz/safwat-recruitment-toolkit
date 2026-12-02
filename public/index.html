@@ -76,7 +76,7 @@
       <button class="tab" data-tab="home"><span class="idx">H</span> Overview</button>
       <div class="navgroup-label">Recruitment</div>
       <button class="tab" data-tab="pipeline"><span class="idx">R-02</span> Recruitment Pipeline</button>
-      <button class="tab" data-tab="visa"><span class="idx">R-01</span> Visa inventory</button>
+      <button class="tab" data-tab="visa"><span class="idx">R-01</span> Visa Report</button>
       <button class="tab" data-tab="operations"><span class="idx">R-03</span> Operations</button>
       <div class="navgroup-label">Documents</div>
       <button class="tab" data-tab="offer"><span class="idx">F-01</span> Offer Letter Creation</button>
@@ -95,7 +95,7 @@
       <div class="navgroup-label">Resources</div>
       <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
     </nav>
-    <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account management</button></div>
+    <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account management</button><button type="button" id="wsHealth" hidden>Data health &amp; security</button><button type="button" id="wsBackups" hidden>Backups</button><button type="button" id="wsHelp" hidden>Help &amp; shortcuts</button><button type="button" id="wsSignOut" hidden>Sign out</button></div>
   </aside>
 
   <main>
@@ -104,6 +104,7 @@
       <button type="button" id="wsCollapse" class="ws-collapse" aria-label="Collapse sidebar" aria-controls="wsSidebar" aria-expanded="true">Rail</button>
       <div class="ws-breadcrumb"><span>Workspace /</span><strong id="wsLocation">Recruitment overview</strong></div>
       <label class="appearance-control">Theme<select data-appearance-picker aria-label="Workspace color theme"><option value="dark">Graphite</option><option value="black">Midnight</option><option value="light">Light</option></select></label>
+      <button id="wsSync" class="ws-sync" type="button" hidden aria-label="Save and synchronization details"></button>
       <button id="wsFind" aria-haspopup="dialog">Search <span aria-hidden="true">Ctrl K</span></button>
     </header>
     <section class="panel" id="panel-home" aria-label="Recruitment overview">
@@ -112,7 +113,7 @@
       <div id="wsOverviewMetrics" class="ws-metrics" aria-label="Recruitment metrics"></div>
       <div class="ws-analysis">
         <section class="ws-surface"><h3>Recruitment lifecycle</h3><p class="ws-note">Current candidate distribution by recorded stage</p><div id="wsStages"></div></section>
-        <section class="ws-surface"><h3>Priority actions</h3><p class="ws-note">Recorded deadlines and follow-ups · 30 / 14 days</p><div id="wsPriorities"></div><button type="button" data-ws-open="operations" class="secondary">Review Operations</button></section>
+        <section class="ws-surface"><h3>Priority actions</h3><p class="ws-note">Recorded deadlines within 30 days and follow-ups after 14 days without an update.</p><div id="wsPriorities"></div><button type="button" data-ws-open="operations" class="secondary">Review Operations</button></section>
       </div>
       <section class="ws-surface ws-register"><h3>Client delivery register</h3><p class="ws-note">Current records, not vacancy fulfillment or historical activity.</p><div class="ws-table-scroll"><table class="ws-table"><thead><tr><th scope="col">Client</th><th scope="col">Active</th><th scope="col">Deployed</th><th scope="col">Available visas</th><th scope="col">Follow-ups</th></tr></thead><tbody id="wsClients"></tbody></table></div></section>
       <div class="ws-section-head"><h3>Quick actions</h3><button type="button" data-ws-open="guide">All tools</button></div>
@@ -157,7 +158,7 @@
           <button id="dbOpenBtn">Open existing database file</button>
           <button id="dbCreateBtn" class="secondary">Create new database file</button>
         </div>
-        <p class="hint">Your data lives in one file on your own computer — nothing is uploaded anywhere. Every add, edit, or delete auto-saves straight back to it.</p>
+        <p class="hint">The approved shared cloud database is the normal workspace. Local database files are an existing alternative where authorized. Check the active database and confirmed save status before importing or leaving.</p>
         <div class="log" id="dbLog" style="margin-top:14px;">Waiting for you to open or create a database file…</div>
       </div>
 
@@ -211,6 +212,8 @@
         <p class="desc">Live visa inventory — add, edit, delete, and link visa records directly. Sponsor (Safwat vs. the client) is derived automatically from Company Name.</p>
       </div>
 
+      <div id="wsVisaQuick" class="ws-table-tools"><button type="button" class="secondary" data-ws-visa-status="UNUSED">Available slots</button><button type="button" class="secondary" data-ws-visa-status="ALLOCATED">Allocated</button><button type="button" class="secondary" data-ws-visa-status="USED">Used</button></div>
+      <section id="wsVisaScope" class="ws-surface ws-scope" hidden></section>
       <div id="visaNoDbNotice" class="notice">
         <strong>No database open</strong>
         Go to <strong>R-00 Database</strong> to open or create your database file first.
@@ -276,7 +279,7 @@
             <button class="small danger" id="visaBulkDeleteBtn">Bulk Delete</button>
             <button class="small secondary" id="visaBulkClearBtn">Clear selection</button>
           </div>
-          <div class="ws-table-tools" aria-label="Visa table options"><label><input id="ws-visa-compact" type="checkbox"> Compact rows</label><label><input id="ws-visa-passports" class="ws-show-passports" type="checkbox"> Show passport column</label></div>
+          <div class="ws-table-tools" aria-label="Visa table options"><label><input id="ws-visa-compact" type="checkbox"> Compact rows</label><label><input id="ws-visa-passports" class="ws-show-passports" type="checkbox"> Show passport column</label><label>Sort displayed rows <select id="ws-visa-sort"><option value="">Existing order</option><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="client">Client A–Z</option></select></label></div>
           <div class="rowlist">
             <table id="visaMainTable"><thead><tr>
               <th><input type="checkbox" id="visaSelectAll" aria-label="Select all visible visas"></th>
@@ -300,6 +303,7 @@
         <p class="desc">Live candidate pipeline across Local Transfer, Overseas – Endorsed, and Overseas – Sourced — add, edit, delete, and start visa processing directly from a case.</p>
       </div>
 
+      <section id="wsPipelineScope" class="ws-surface ws-scope" hidden></section>
       <div id="pipelineNoDbNotice" class="notice">
         <strong>No database open</strong>
         Go to <strong>R-00 Database</strong> to open or create your database file first.
@@ -363,7 +367,7 @@
             <button class="small danger" id="pipelineBulkDeleteBtn">Bulk Delete</button>
             <button class="small secondary" id="pipelineBulkClearBtn">Clear selection</button>
           </div>
-          <div class="ws-table-tools" aria-label="Candidate table options"><label><input id="ws-pipeline-compact" type="checkbox"> Compact rows</label><label><input id="ws-pipeline-passports" class="ws-show-passports" type="checkbox"> Show passport column</label><button type="button" id="wsBoardToggle" class="secondary" aria-pressed="false">Stage board</button></div>
+          <div class="ws-table-tools" aria-label="Candidate table options"><label><input id="ws-pipeline-compact" type="checkbox"> Compact rows</label><label><input id="ws-pipeline-passports" class="ws-show-passports" type="checkbox"> Show passport column</label><label>Sort displayed rows <select id="ws-pipeline-sort"><option value="">Existing order</option><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="client">Client A–Z</option></select></label><button type="button" id="wsBoardToggle" class="secondary" aria-pressed="false">Stage board</button></div>
           <div id="wsBoard" class="ws-board" hidden aria-label="Candidate stage board"></div>
           <div class="rowlist">
             <table id="pipelineMainTable"><thead><tr>
@@ -428,6 +432,7 @@
         </div>
       </div>
 
+      <section class="card ws-offer-review" id="wsOfferReview"><h3>Review merged offer</h3><p class="hint">Review the actual merged text before generating the original DOCX files. Word pagination, fonts and precise layout are verified in the generated document.</p><div class="ws-table-tools"><label>Candidate <select id="wsOfferCandidate" disabled></select></label><label>Text zoom <select id="wsOfferZoom"><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label><button type="button" id="wsOfferPreview" class="secondary" disabled>Prepare text preview</button><button type="button" id="wsOfferClear" class="secondary">Clear preview</button></div><p id="wsOfferStatus" role="status">Attach a template and candidate CSV.</p><div id="wsOfferText" class="ws-offer-text" aria-label="Merged document text"></div></section>
       <div class="card">
         <h3>3. Generate</h3>
         <div class="btnrow">
@@ -458,7 +463,7 @@
         <div class="os-actions"><button type="button" class="secondary" id="osPreset">Restore default placement</button></div>
         <p class="hint">Use the same page number and layout for every offer in a batch. Rotated, encrypted or invalid PDFs may be skipped. This applies visual images, not a certificate-based digital signature; editing an already digitally signed PDF may invalidate its signature.</p>
         <label class="os-check"><input id="osConfirm" type="checkbox">I am authorized to use these signature and stamp images and will check the placement on the offers before distributing them.</label>
-        <div class="os-actions"><button type="button" class="secondary" id="osPreview" disabled>Prepare signed preview</button><a id="osPreviewLink" target="_blank" rel="noopener noreferrer" hidden>Open local PDF preview ↗</a></div>
+        <div class="os-actions"><button type="button" class="secondary" id="osPreview" disabled>Prepare signed preview</button><a id="osPreviewLink" target="_blank" rel="noopener noreferrer" hidden>Open local PDF preview ↗</a></div><div id="wsPdfReview" class="ws-pdf-review" hidden><p class="hint">Local preview of the signed offer. Review placement, page and file before export.</p><iframe id="wsPdfFrame" title="Local signed offer preview" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
       </div>
       <div class="card">
         <h3>4. Export signed offers</h3>
@@ -799,8 +804,8 @@
 
 <div class="ent-topstrip" id="entTopStrip">
   <span class="ent-badge">◆ SAFWAT REC · ENTERPRISE v2.0</span>
-  <span class="ent-role" id="entRolePill">Role: Admin</span>
-  <span id="entConnStatus"><span class="ent-dot" id="entConnDot"></span> <span id="entConnText">Online</span></span>
+  <span class="ent-role" id="entRolePill">Role: —</span>
+  <span id="entConnStatus"><span class="ent-dot" id="entConnDot"></span> <span id="entConnText">Checking connection</span></span>
   <span class="ent-spacer"></span>
   <button type="button" id="entOpenPalette" title="Ctrl+K">⌘ Search</button>
   <button type="button" id="entOpenAudit">Audit</button>
@@ -1380,10 +1385,11 @@
 <dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search workspaces and records</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces and records</label><input id="wsSearch" type="search" placeholder="Search tools, candidate names, clients or IDs" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
 <link rel="stylesheet" href="/css/appearance.css">
 <script src="/js/appearance.js"></script>
-<dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button></dialog>
+<dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button><button type="button" id="wsRecordEdit" hidden>Edit using existing form</button></dialog>
 <script src="/js/workspace.js"></script>
 <link rel="stylesheet" href="/css/offer-signing.css">
 <script src="/js/offer-signing-core.js"></script>
 <script src="/js/offer-signing.js"></script>
+<script src="/js/document-workspace.js"></script>
 </body>
 </html>
