@@ -1,6 +1,6 @@
 # Enterprise workspace redesign
 
-Implementation and acceptance record, 3 December 2026 (Asia/Riyadh).
+Implementation and acceptance record, 3 December 2026 (Asia/Riyadh), [PR #4](https://github.com/cmlagatuz/safwat-recruitment-toolkit/pull/4).
 
 ## Purpose and release route
 
