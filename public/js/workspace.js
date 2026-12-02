@@ -110,9 +110,9 @@
   document.addEventListener('keydown', e => {
     if (!signedIn() || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return;
     if (document.querySelector('dialog[open]') && !dialog.open) return;
-    e.preventDefault();
+    e.preventDefault(); e.stopImmediatePropagation();
     if (dialog.open) input.focus(); else $('wsFind').click();
-  });
+  }, true);
   $('wsCloseSearch').onclick = () => dialog.close();
   dialog.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dialog.close(); } });
   dialog.addEventListener('click', e => { if (e.target === dialog) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close(); } });
@@ -132,12 +132,76 @@
     menu(false); render(); if (key === 'home') refreshOverview();
   });
   function session() {
-    if (!signedIn()) { clearOverview(); recent = []; opened = false; $('wsRecent').replaceChildren(); $('wsResults').replaceChildren(); input.value = ''; dialog.close(); menu(false); return; }
+    if (!signedIn()) { clearOverview(); $('wsRecordDialog').close(); $('wsRecordBody').replaceChildren(); $('wsBoard').replaceChildren(); recent = []; opened = false; $('wsRecent').replaceChildren(); $('wsResults').replaceChildren(); input.value = ''; dialog.close(); menu(false); return; }
     render();
     if (!opened && !document.documentElement.classList.contains('ceo-route')) { opened = true; open('home'); }
   }
   new MutationObserver(session).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   // Role changes can hide tools without changing the session class.
   new MutationObserver(() => { render(); if (dialog.open) results(); }).observe(nav, { subtree: true, attributes: true, attributeFilter: ['style', 'disabled', 'hidden'] });
+  // Presentation adapters only: existing authentication and record mutations remain authoritative.
+  const visible = el => !!el && !el.disabled && !el.hidden && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
+  const permitted = key => signedIn() && tabs().some(t => t.dataset.tab === key);
+  const recordDialog = $('wsRecordDialog');
+  function inspect(kind,id) {
+    const key = kind === 'visa' ? 'visa' : 'pipeline';
+    if (!permitted(key)) return;
+    const list = kind === 'visa' ? window.DB?.visaRecords : window.DB?.recruitmentCases;
+    const record = (Array.isArray(list) ? list : []).find(r=>r && String(r.id)===String(id));
+    if (!record) return;
+    $('wsRecordTitle').textContent = kind === 'visa' ? 'Visa details' : 'Candidate details';
+    const fields = kind === 'visa' ? ['id','fullName','nationality','client','registeredAgencyName','statusVisa','visaCategory','linkedCaseId'] : ['id','name','nationality','position','client','recruitmentType','stage','agency','linkedVisaId'];
+    const dl = element('dl',undefined,'ws-record-fields');
+    for (const name of fields) {
+      const value=record[name]; if(value===undefined || value===null || value==='') continue;
+      dl.append(element('dt',name.replace(/([A-Z])/g,' $1')),element('dd',String(value)));
+    }
+    $('wsRecordBody').replaceChildren(dl);
+    $('wsRecordOpen').onclick=()=>{ recordDialog.close(); if(!permitted(key))return; open(key); };
+    if(!recordDialog.open) recordDialog.showModal();
+  }
+  $('wsRecordClose').onclick=()=>recordDialog.close();
+  recordDialog.addEventListener('close',()=>{$('wsRecordBody').replaceChildren();$('wsRecordOpen').onclick=null;});
+  function updateBoard() {
+    const board=$('wsBoard');
+    board.replaceChildren();
+    if(board.hidden || !permitted('pipeline'))return;
+    const rows=window.DB?.recruitmentCases;
+    if(!Array.isArray(rows)){board.append(element('p','Load a database first.','ws-note'));return;}
+    let filtered=rows;
+    if(typeof window.getPipelineFiltered==='function') {try{filtered=window.getPipelineFiltered();}catch{filtered=rows;}}
+    const groups=new Map();
+    for(const row of filtered){if(!row)continue;const stage=String(row.stage||'').trim()||'(Unspecified)';if(!groups.has(stage))groups.set(stage,[]);groups.get(stage).push(row);}
+    for(const [stage,items] of groups){
+      const column=element('section',undefined,'ws-board-column'); column.append(element('h3',stage+' · '+items.length));
+      for(const row of items.slice(0,30)){const b=element('button',undefined,'ws-board-record');b.type='button';b.append(element('strong',String(row.name||row.id||'Unnamed')),element('small',[row.position,row.client].filter(Boolean).join(' · ')));b.onclick=()=>inspect('case',row.id);column.append(b);}
+      if(items.length>30)column.append(element('p','First 30 shown; refine the existing filters.','ws-note'));
+      board.append(column);
+    }
+    if(!groups.size)board.append(element('p','No candidates match the current filters.','ws-note'));
+  }
+  $('wsBoardToggle').onclick=()=>{const board=$('wsBoard');board.hidden=!board.hidden;$('wsBoardToggle').setAttribute('aria-pressed',String(!board.hidden));updateBoard();};
+  for(const key of ['pipeline','visa']){
+    const table=$(key+'MainTable'), compact=$('ws-'+key+'-compact'), passports=$('ws-'+key+'-passports');
+    function apply(){
+      const index=[...table.querySelectorAll('thead tr:first-child th')].findIndex(th=>/^passport$/i.test(th.textContent.trim()));
+      for(const tr of table.rows){if(index>=0 && tr.cells.length>index && tr.cells[index].colSpan===1)tr.cells[index].classList.add('ws-passport');}
+      table.classList.toggle('ws-hide-passports',!passports.checked);
+      table.classList.toggle('ws-compact',compact.checked);
+    }
+    compact.onchange=apply;passports.onchange=apply;
+    new MutationObserver(()=>{apply();if(key==='pipeline' && !$('wsBoard').hidden)updateBoard();}).observe(table,{childList:true,subtree:true});
+    apply();
+  }
+  $('wsCollapse').onclick=()=>{const collapsed=document.body.classList.toggle('ws-rail');$('wsCollapse').setAttribute('aria-expanded',String(!collapsed));$('wsCollapse').setAttribute('aria-label',collapsed?'Expand sidebar':'Collapse sidebar');};
+  const extra=[['wsExecutive','ceoOpenDash'],['wsClaire','claireBtn'],['wsAccounts','entOpenUserMgmt']];
+  function refreshExtras(){
+    for(const [id,target] of extra){const control=$(id),original=$(target);control.hidden=!signedIn()||!visible(original);control.onclick=()=>{if(signedIn()&&visible($(target)))$(target).click();};}
+    const add=$('pipelineAddBtn');$('wsAddCandidate').hidden=!permitted('pipeline')||!window.DB||!visible(add)||!['editor','admin'].includes(window.EntRbac?.myRecord?.role);
+  }
+  $('wsAddCandidate').onclick=()=>{if(!permitted('pipeline')||!['editor','admin'].includes(window.EntRbac?.myRecord?.role))return;open('pipeline');if(visible($('pipelineAddBtn')))$('pipelineAddBtn').click();};
+  let lastDb=null;
+  setInterval(()=>{refreshExtras();if(!signedIn()){lastDb=null;return;}if(window.DB!==lastDb){lastDb=window.DB;if($('panel-home').classList.contains('active'))refreshOverview();updateBoard();}},1500);
   session();
+  refreshExtras();
 })();
