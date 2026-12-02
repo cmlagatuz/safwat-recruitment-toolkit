@@ -72,44 +72,43 @@
       <p>Recruitment operations</p>
     </div>
     <nav aria-label="Workspace navigation">
-      <button class="tab" data-tab="home"><span class="idx">⌂</span> Home</button>
-      <div class="navgroup-label">Reports &amp; Dashboards</div>
-      <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
-      <button class="tab" data-tab="visa"><span class="idx">R-01</span> Visa Report</button>
+      <div class="navgroup-label">Workspace</div>
+      <button class="tab" data-tab="home"><span class="idx">H</span> Overview</button>
+      <div class="navgroup-label">Recruitment</div>
       <button class="tab" data-tab="pipeline"><span class="idx">R-02</span> Recruitment Pipeline</button>
-
+      <button class="tab" data-tab="visa"><span class="idx">R-01</span> Visa inventory</button>
       <button class="tab" data-tab="operations"><span class="idx">R-03</span> Operations</button>
-
-      <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
-
       <div class="navgroup-label">Documents</div>
       <button class="tab" data-tab="offer"><span class="idx">F-01</span> Offer Letter Creation</button>
       <button class="tab" data-tab="offer-signing"><span class="idx">F-10</span> Offer Signing</button>
-
-      <div class="navgroup-label">File movement</div>
+      <div class="navgroup-label">File utilities</div>
       <button class="tab" data-tab="extract"><span class="idx">F-02</span> Extract Files by Type</button>
       <button class="tab" data-tab="sort"><span class="idx">F-03</span> Sort Files into Folders</button>
       <button class="tab" data-tab="rename"><span class="idx">F-04</span> Batch Rename</button>
       <button class="tab" data-tab="mkfolders"><span class="idx">F-05</span> Create Folders from List</button>
       <button class="tab" data-tab="list"><span class="idx">F-06</span> List Files / Folders</button>
-
-      <div class="navgroup-label">PDF &amp; Word</div>
       <button class="tab" data-tab="merge"><span class="idx">F-07</span> Merge PDFs by Folder</button>
       <button class="tab" data-tab="convert"><span class="idx">F-08</span> Word ⇄ PDF Conversion</button>
       <button class="tab danger" data-tab="delete"><span class="idx">F-09</span> Delete Word Files</button>
+      <div class="navgroup-label">Administration</div>
+      <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
+      <div class="navgroup-label">Resources</div>
+      <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
     </nav>
+    <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account management</button></div>
   </aside>
 
   <main>
     <header class="ws-toolbar">
       <button id="wsMenu" class="ws-menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="wsSidebar">☰</button>
+      <button type="button" id="wsCollapse" class="ws-collapse" aria-label="Collapse sidebar" aria-controls="wsSidebar" aria-expanded="true">Rail</button>
       <div class="ws-breadcrumb"><span>Workspace /</span><strong id="wsLocation">Recruitment overview</strong></div>
       <label class="appearance-control">Theme<select data-appearance-picker aria-label="Workspace color theme"><option value="dark">Graphite</option><option value="black">Midnight</option><option value="light">Light</option></select></label>
-      <button id="wsFind" aria-haspopup="dialog">Search tools <span aria-hidden="true">Ctrl K</span></button>
+      <button id="wsFind" aria-haspopup="dialog">Search <span aria-hidden="true">Ctrl K</span></button>
     </header>
-    <section class="panel" id="panel-home" aria-label="Workspace home">
+    <section class="panel" id="panel-home" aria-label="Recruitment overview">
       <div class="ws-home-head"><div><h2>Recruitment overview</h2><p>Review candidate progress, visa inventory and operational priorities.</p></div><time id="wsDate" class="ws-date"></time></div>
-      <div class="ws-overview-toolbar"><p id="wsOverviewStatus" role="status">Load a database to view recruitment metrics.</p><button type="button" id="wsOverviewRefresh" class="secondary">Refresh overview</button></div>
+      <div class="ws-overview-toolbar"><button type="button" id="wsAddCandidate" hidden>Add candidate</button><p id="wsOverviewStatus" role="status">Load a database to view recruitment metrics.</p><button type="button" id="wsOverviewRefresh" class="secondary">Refresh overview</button></div>
       <div id="wsOverviewMetrics" class="ws-metrics" aria-label="Recruitment metrics"></div>
       <div class="ws-analysis">
         <section class="ws-surface"><h3>Recruitment lifecycle</h3><p class="ws-note">Current candidate distribution by recorded stage</p><div id="wsStages"></div></section>
@@ -208,7 +207,7 @@
     <section class="panel" id="panel-visa">
       <div class="panel-head">
         <div class="eyebrow">R-01 · Reports &amp; Dashboards</div>
-        <h2>Visa Report</h2>
+        <h2>Visa inventory</h2>
         <p class="desc">Live visa inventory — add, edit, delete, and link visa records directly. Sponsor (Safwat vs. the client) is derived automatically from Company Name.</p>
       </div>
 
@@ -277,9 +276,10 @@
             <button class="small danger" id="visaBulkDeleteBtn">Bulk Delete</button>
             <button class="small secondary" id="visaBulkClearBtn">Clear selection</button>
           </div>
+          <div class="ws-table-tools" aria-label="Visa table options"><label><input id="ws-visa-compact" type="checkbox"> Compact rows</label><label><input id="ws-visa-passports" class="ws-show-passports" type="checkbox"> Show passport column</label></div>
           <div class="rowlist">
             <table id="visaMainTable"><thead><tr>
-              <th><input type="checkbox" id="visaSelectAll"></th>
+              <th><input type="checkbox" id="visaSelectAll" aria-label="Select all visible visas"></th>
               <th>Name</th><th>Passport</th><th>Nationality</th><th>Category</th><th>Sponsor</th>
               <th>Client</th><th>Agency</th><th>Status</th><th>Expiry</th><th>Linked Case</th><th>Actions</th>
             </tr></thead><tbody></tbody></table>
@@ -363,9 +363,11 @@
             <button class="small danger" id="pipelineBulkDeleteBtn">Bulk Delete</button>
             <button class="small secondary" id="pipelineBulkClearBtn">Clear selection</button>
           </div>
+          <div class="ws-table-tools" aria-label="Candidate table options"><label><input id="ws-pipeline-compact" type="checkbox"> Compact rows</label><label><input id="ws-pipeline-passports" class="ws-show-passports" type="checkbox"> Show passport column</label><button type="button" id="wsBoardToggle" class="secondary" aria-pressed="false">Stage board</button></div>
+          <div id="wsBoard" class="ws-board" hidden aria-label="Candidate stage board"></div>
           <div class="rowlist">
             <table id="pipelineMainTable"><thead><tr>
-              <th><input type="checkbox" id="pipelineSelectAll"></th>
+              <th><input type="checkbox" id="pipelineSelectAll" aria-label="Select all visible candidates"></th>
               <th>Name</th><th>Nationality</th><th>Position</th><th>Client</th><th>Type</th>
               <th>Stage</th><th>Passport</th><th>Agency</th><th>Linked Visa</th><th>Actions</th>
             </tr></thead><tbody></tbody></table>
@@ -1375,9 +1377,10 @@
 <script src="/js/toolkit-guide.js"></script>
 <link rel="stylesheet" href="/css/workspace.css">
 <button id="wsDismiss" class="ws-dismiss" aria-label="Close navigation" hidden></button>
-<dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search tools</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces</label><input id="wsSearch" type="search" placeholder="Search visa, offer or PDF" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
+<dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search workspaces and records</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces and records</label><input id="wsSearch" type="search" placeholder="Search tools, candidate names, clients or IDs" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
 <link rel="stylesheet" href="/css/appearance.css">
 <script src="/js/appearance.js"></script>
+<dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button></dialog>
 <script src="/js/workspace.js"></script>
 <link rel="stylesheet" href="/css/offer-signing.css">
 <script src="/js/offer-signing-core.js"></script>
