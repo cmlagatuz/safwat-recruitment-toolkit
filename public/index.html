@@ -67,9 +67,9 @@
 
   <aside class="sidebar" id="wsSidebar">
     <div class="brand">
-      <span class="stamp">SAFWAT / WORKSPACE</span>
-      <h1>Your team. Connected.</h1>
-      <p>Recruitment, operations and documents.<br>One place to move work forward.</p>
+      <span class="stamp">SAFWAT</span>
+      <h1>Recruitment Toolkit</h1>
+      <p>Recruitment operations</p>
     </div>
     <nav aria-label="Workspace navigation">
       <button class="tab" data-tab="home"><span class="idx">⌂</span> Home</button>
@@ -103,21 +103,29 @@
   <main>
     <header class="ws-toolbar">
       <button id="wsMenu" class="ws-menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="wsSidebar">☰</button>
-      <div class="ws-breadcrumb"><span>Workspace /</span><strong id="wsLocation">Home</strong></div>
+      <div class="ws-breadcrumb"><span>Workspace /</span><strong id="wsLocation">Recruitment overview</strong></div>
       <label class="appearance-control">Theme<select data-appearance-picker aria-label="Workspace color theme"><option value="dark">Graphite</option><option value="black">Midnight</option><option value="light">Light</option></select></label>
-      <button id="wsFind" aria-haspopup="dialog">Find a tool <span>⌕</span></button>
+      <button id="wsFind" aria-haspopup="dialog">Search tools <span aria-hidden="true">Ctrl K</span></button>
     </header>
     <section class="panel" id="panel-home" aria-label="Workspace home">
-      <div class="ws-home-head"><div><div class="ws-overline">A little clarity. A lot of progress.</div><h2>Make room for great work.</h2><p>Your people, your tools, your next move.</p></div><time id="wsDate" class="ws-date"></time></div>
-      <div class="ws-hero"><div><div class="ws-overline">THE SAFWAT WORKSPACE</div><h3>Every next step,<br>a little more connected.</h3><p>Start with what needs attention. Bring your recruitment, visa follow-ups and client delivery into focus.</p><button data-ws-open="operations">Open Operations ↗</button></div><div class="ws-orbit" aria-hidden="true"><div class="ws-orbit-center">S</div><span class="ws-orbit-label">People</span><span class="ws-orbit-label">Possibilities</span><span class="ws-orbit-label">Progress</span></div></div>
-      <div class="ws-section-head"><h3>Where would you like to start?</h3><button data-ws-open="guide">Explore all tools ↗</button></div>
-      <div class="ws-launch-grid">
-        <button class="ws-launch" data-ws-open="pipeline"><span class="ws-icon" aria-hidden="true">↗</span><strong>Move people forward</strong><small>Open your recruitment pipeline, review candidates and update their progress.</small></button>
-        <button class="ws-launch" data-ws-open="visa"><span class="ws-icon" aria-hidden="true">◎</span><strong>See the bigger picture</strong><small>Explore visa inventory, assignments and upcoming expiry dates.</small></button>
-        <button class="ws-launch" data-ws-open="offer"><span class="ws-icon" aria-hidden="true">▤</span><strong>Create something ready</strong><small>Build an offer letter from your template and candidate details.</small></button>
+      <div class="ws-home-head"><div><h2>Recruitment overview</h2><p>Review candidate progress, visa inventory and operational priorities.</p></div><time id="wsDate" class="ws-date"></time></div>
+      <div class="ws-overview-toolbar"><p id="wsOverviewStatus" role="status">Load a database to view recruitment metrics.</p><button type="button" id="wsOverviewRefresh" class="secondary">Refresh overview</button></div>
+      <div id="wsOverviewMetrics" class="ws-metrics" aria-label="Recruitment metrics"></div>
+      <div class="ws-analysis">
+        <section class="ws-surface"><h3>Recruitment lifecycle</h3><p class="ws-note">Current candidate distribution by recorded stage</p><div id="wsStages"></div></section>
+        <section class="ws-surface"><h3>Priority actions</h3><p class="ws-note">Recorded deadlines and follow-ups · 30 / 14 days</p><div id="wsPriorities"></div><button type="button" data-ws-open="operations" class="secondary">Review Operations</button></section>
       </div>
-      <div class="ws-bottom"><div class="card"><h3>Pick up where you left off</h3><p id="wsRecentEmpty">Your recently opened tools appear here during this session. Choose a workspace to get started.</p><div id="wsRecent"></div></div><div class="card"><h3>A clearer daily rhythm</h3><ol class="ws-steps"><li><button data-ws-open="operations">Review follow-ups and deadlines →</button></li><li><button data-ws-open="pipeline">Update candidate progress →</button></li><li><button data-ws-open="operations">Prepare a client summary →</button></li></ol></div></div>
-      <p class="ws-footer">Built for the Safwat team · Recent tools stay in this session. Check your save confirmation before leaving.</p>
+      <section class="ws-surface ws-register"><h3>Client delivery register</h3><p class="ws-note">Current records, not vacancy fulfillment or historical activity.</p><div class="ws-table-scroll"><table class="ws-table"><thead><tr><th scope="col">Client</th><th scope="col">Active</th><th scope="col">Deployed</th><th scope="col">Available visas</th><th scope="col">Follow-ups</th></tr></thead><tbody id="wsClients"></tbody></table></div></section>
+      <div class="ws-section-head"><h3>Quick actions</h3><button type="button" data-ws-open="guide">All tools</button></div>
+      <div class="ws-launch-grid">
+        <button class="ws-launch" data-ws-open="pipeline"><strong>Recruitment pipeline</strong><small>Review and update candidate records</small></button>
+        <button class="ws-launch" data-ws-open="visa"><strong>Visa inventory</strong><small>Review slots, assignments and expiry dates</small></button>
+        <button class="ws-launch" data-ws-open="operations"><strong>Operations</strong><small>Review follow-ups and deadlines</small></button>
+        <button class="ws-launch" data-ws-open="offer"><strong>Create offer letter</strong><small>Prepare employment offers</small></button>
+        <button class="ws-launch" data-ws-open="offer-signing"><strong>Sign offers</strong><small>Apply local signature and stamp images</small></button>
+      </div>
+      <section class="ws-surface ws-register"><h3>Recent work</h3><p id="wsRecentEmpty" class="ws-note">Recently opened tools appear here during this session.</p><div id="wsRecent"></div></section>
+      <p class="ws-footer">Asia/Riyadh · Check your save confirmation before leaving.</p>
     </section>
     <div id="fsa-banner" class="notice danger" style="display:none;">
       <strong>Your browser can't run the file-movement tools.</strong>
@@ -1367,7 +1375,7 @@
 <script src="/js/toolkit-guide.js"></script>
 <link rel="stylesheet" href="/css/workspace.css">
 <button id="wsDismiss" class="ws-dismiss" aria-label="Close navigation" hidden></button>
-<dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Find your next tool</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces</label><input id="wsSearch" type="search" placeholder="Try visa, offer or PDF" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
+<dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search tools</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces</label><input id="wsSearch" type="search" placeholder="Search visa, offer or PDF" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
 <link rel="stylesheet" href="/css/appearance.css">
 <script src="/js/appearance.js"></script>
 <script src="/js/workspace.js"></script>
