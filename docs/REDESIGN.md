@@ -94,6 +94,7 @@ The account gates retain sign-in, registration, email verification, waiting for 
 | `document-workspace.css/js` | Local document review, utility guidance and session cleanup around the retained engines |
 | Legacy `004` | Cancellation/session boundaries for existing F-01 file reads and exports |
 | Legacy `015` | Initialize the authoritative shared role adapter; preserve account requests through shared approval renders and clear them on downgrade |
+| Legacy `070` | Preserve candidate stages, wait for confirmed saves and scope editor outcomes to the current form, authorization and database |
 | Legacy `073/075/078` | Remove arbitrary status decoration, expose read-only scope, fix current/empty data precedence and clear derived executive state |
 | Legacy `098/100/101/102` | Session boundaries for CLAIRE UI, actions, queries, cached results and callbacks |
 | Legacy `103` | Update raw Chart.js option objects during theme changes, avoiding recursive resolved-option proxies |
@@ -120,6 +121,41 @@ CI runs the existing smoke, CEO, auth and PDF-signing suites, plus dedicated wor
 Final local acceptance: **114 application JavaScript files parsed; all referenced local assets present; 31/31 unit/structure tests; 20/20 emulator tests; all 11 Chromium suites passed**. The full-script run recorded zero uncaught page errors, zero console warnings and zero unexpected external dependency requests. In addition to sign-out/downgrade, it verifies that an ordinary authorized CLAIRE action persists successfully and keeps its undo entry when the existing realtime loader echoes that write as a new local database object.
 
 The screenshot evidence is in [redesign/screenshots](redesign/screenshots). Before captures use main revision `13ab07c7c6937cff10a3cfdec19d08a7a301a01f` with the same synthetic fixture. After captures use the redesigned application. System font fallback is used in isolated captures because external font requests are blocked. Screenshots document appearance, not live production records or security certification.
+
+## Candidate edit round trip (follow-up)
+
+Staff work this loop many times a day: find a candidate in a filtered list, inspect, edit, save and continue from the same place. The follow-up integrates the supplied M365 review patch against `ff769fd`, then closes additional races found during integration. It keeps the existing editor (`070`), its duplicate guard and the revision-checked coordinator.
+
+- **Stage integrity.** The v3.3.0 editor offered a fixed stage list, so records in stages such as `FOR VISA`, custom stages or case variants opened with a blank stage and were saved as blank. The editor now offers the fixed list, the application's seed and custom stages and the record's exact stored value. An unrelated edit also preserves blank, whitespace, null and absent stage values; it does not silently assign a default or repair historical records.
+- **Truthful save.** Save is disabled while its request is pending, including when the same candidate is reopened. Only the coordinator's explicit `true` confirms success. A resolved `false`, missing confirmation, rejection or `SAVE_CONFLICT` leaves the entries available and explains the outcome. The real conflict regression compares the entire backend envelope with the other user's newer revision to verify that it remains unchanged.
+- **Draft and session boundaries.** Each form opening and save request has its own identity. Completing an earlier request cannot close a reopened form or discard entries typed while the request was pending. Overlapping saves for different candidates remain isolated. Opaque context tokens invalidate on access loss, role/identity changes and unrelated database replacements; a registered realtime echo of the same submitted snapshot preserves normal success handling. Queued announcements, row markers, focus and scroll callbacks recheck that context before changing the interface.
+- **Return to place.** After Save, Cancel or Escape, the same filters remain, page and list scroll positions are restored (only clamped when the list became shorter), and focus returns to the edited row. A record that no longer matches the filter is announced and focus moves to the workspace heading. The row is marked *Saved*, *Saving…* or the failure reason in text. Opening another editor, changing navigation or interacting with the list cancels stale restoration so it cannot steal focus or undo the staff member's next action.
+- **Presentation.** The inspector shows stage, client and ID under the title with *Edit candidate* in view. Times are shown in Riyadh time, and SAR amounts with separators (stored values unchanged). The editor uses the shared surfaces and type in all three themes, has dialog semantics, Escape and focus containment, a sticky action bar and a full-screen mobile layout. The duplicated Position field is hidden (both inputs remain and stay synchronized).
+- **Mobile stability and theme switching.** The legacy sticky strip compacted from approximately 622px to 304px at 390px width. Browser scroll anchoring repeatedly moved the page back across its sticky threshold. Disabling anchoring within the mobile Pipeline panel stops that oscillation while preserving compaction. The strip surface and compact KPI labels now use the current theme, overriding a cached inline background that made Light unreadable after switching from Graphite. Long KPI labels wrap within their own cells instead of painting across the adjacent count.
+
+The four candidate suites share `tests/helpers/candidate-fixture.cjs`. They load the actual production HTML, scripts and styles in order, real local vendor packages and the existing synthetic Auth/RTDB double. A missing vendor fails before browser launch; external requests remain blocked. There are no startup retries or assertion retries.
+
+Final integration acceptance on 3 December 2026 passed **114 application scripts, 31/31 unit/structure tests, 20/20 Firebase emulator tests and all 15 Chromium suites**. The sequential browser gate completed in approximately 147 seconds with unchanged application-source hashes, using Playwright 1.56.1 and Chromium Headless 141.0.7390.37 (build 1194). It includes the actual PDF/DOCX document engines, full-app 105-state matrix, six candidate theme/viewport combinations and the focused session regressions. GitHub checks and the subsequent Hosting/live-asset verification remain separate release evidence.
+
+| Regression | Coverage |
+| --- | --- |
+| `candidate-roundtrip-browser.cjs` | Real persisted stage edits and revision conflict; duplicate submit, false/rejected saves, pointer/keyboard filtered-list journey, Cancel/Escape/reopen, filter exit and sign-out |
+| `candidate-save-session-browser.cjs` | Empty/custom/case/Arabic stage values, explicit success, overlapping requests, same-record reopen, in-flight drafts, same-UID reauthentication, real role downgrade/restoration and database replacement |
+| `candidate-workspace-session-browser.cjs` | Eight deterministic queued-callback cases: access loss/restore, UID/role/database changes, newer editors and deliberate list interaction; no stale announcements, markers, scrolling or focus |
+| `candidate-mobile-browser.cjs` | Graphite/Midnight/Light at 390px and 1440px: sticky scrolling, nested table clicks, current-theme KPI contrast, mobile control access, visible keyboard focus, Tab wrapping and Escape return |
+
+Against unchanged `ff769fd`, the stage regression fails because `FOR VISA` opens as an empty selection, and the mobile regression fails on the original oscillation (approximately 162px ↔ 501px). The queued-callback regression failed against the supplied, unhardened patch on post-sign-out scrolling. The mobile label-containment assertion also failed before the wrapping correction. These negative controls establish that the tests detect the defects they cover. The original full-app 105-state matrix and the actual PDF/DOCX document suites remain required release gates.
+
+Existing historical blank stages are not repaired by this release. Add-candidate, bulk-edit and visa-editor save notifications remain a separate follow-up. No production records, accounts, RTDB rules, F-10 placement defaults, classic-script order or existing redesign screenshot files are changed.
+
+Selected synthetic acceptance captures are in [redesign/candidate-roundtrip](redesign/candidate-roundtrip):
+
+| Capture | What to review |
+| --- | --- |
+| [Light mobile Pipeline](redesign/candidate-roundtrip/after-candidate-pipeline-light-mobile.png) | Current theme surface, contained KPI labels and directly operable list |
+| [Graphite mobile editor](redesign/candidate-roundtrip/after-candidate-editor-graphite-mobile.png) | Full-height form, focus indication and reachable Save/Cancel |
+| [Light desktop editor](redesign/candidate-roundtrip/after-candidate-editor-light-desktop.png) | Shared typography/surfaces, grouped fields and sticky actions |
+| [Midnight desktop inspector](redesign/candidate-roundtrip/after-candidate-inspector-midnight-desktop.png) | Candidate identity, summary and top edit action |
 
 ## Practical limits and rollback
 
