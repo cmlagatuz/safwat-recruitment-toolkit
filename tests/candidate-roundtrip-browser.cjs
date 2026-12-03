@@ -119,6 +119,11 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       const table = document.getElementById('pipelineMainTable'); table.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80);
       for (let n = table.parentElement; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) { n.scrollTop = Math.round((n.scrollHeight - n.clientHeight) * 0.6); break; }
     });
+    // The initial scroll compacts the legacy sticky strip. Its first layout
+    // changes the browser's scroll anchor; record the journey baseline only
+    // after that actual state change and the following layout frames.
+    await page.waitForFunction(() => document.getElementById('entR02Bar')?.classList.contains('is-stuck'));
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const hittable = () => page.evaluate(() => [...document.querySelectorAll('#pipelineMainTable tbody tr[data-ws-record-id]')].filter(tr => {
       const link = tr.querySelector('[data-ws-inspect]'); if (!link) return false; const r = link.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return hit === link || link.contains(hit);
@@ -129,18 +134,21 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     const storedStage = (await backend(target)).stage;
     const start0 = await listState();
     const click = async selector => {
-      const target = page.locator(selector);
-      const pointer = await target.evaluate(el => {
+      // Resolve and measure the live node in one browser task. A locator's
+      // previously resolved handle can be detached by a normal table redraw.
+      const pointer = await page.evaluate(selector => {
+        const el = document.querySelector(selector);
+        if (!el) return { connected: false, hittable: false };
         const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        return { hittable: hit === el || el.contains(hit), y: scrollY, rect: r.toJSON(), hit: hit?.outerHTML.slice(0, 300) };
-      });
-      assert.equal(pointer.hittable, true, selector + ': actual pointer target is unobstructed ' + JSON.stringify(pointer));
-      const box = await target.boundingBox(); assert.ok(box, selector);
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        return { connected: el.isConnected, hittable: r.width > 0 && r.height > 0 && (hit === el || el.contains(hit)), scrollY, rect: r.toJSON(), hit: hit?.outerHTML.slice(0, 300), x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }, selector);
+      assert.equal(pointer.connected && pointer.hittable, true, selector + ': actual pointer target is connected and unobstructed ' + JSON.stringify(pointer));
+      await page.mouse.click(pointer.x, pointer.y);
     };
 
     await click(`#pipelineMainTable [data-ws-inspect="${target}"]`);
     await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
+    assert.equal(await page.locator('#wsRecordBody .ws-record-summary bdi').last().innerText(), target, 'pointer opens the exact selected candidate');
     assert.equal(await page.locator('#wsRecordEdit').textContent(), 'Edit candidate');
     assert.ok(await page.evaluate(() => { const r = document.getElementById('wsRecordEdit').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'Edit visible on open');
     assert.match(await page.locator('#wsRecordBody').innerText(), /Riyadh/);
@@ -184,13 +192,18 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     now = await listState(); samePlace(now, start0, 'after escape sequence');
 
     // A record that leaves the active filter: filter kept, heading focused, explained.
-    const mover = visible.find(id => id !== target);
+    // This is a new staff action after several redraws. Choose from the rows
+    // that are directly clickable now, not the visibility snapshot at entry.
+    const mover = (await hittable()).find(id => id !== target);
+    assert.ok(mover, 'another candidate is directly clickable for the filter-exit edit');
     await click(`#pipelineMainTable [data-ws-inspect="${mover}"]`); await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
+    assert.equal(await page.locator('#wsRecordBody .ws-record-summary bdi').last().innerText(), mover, 'filter-exit pointer opens the exact selected candidate');
     await click('#wsRecordEdit'); await page.waitForSelector('#rcOverlay.open');
     await page.locator('#rc_client').fill('Demo Client South'); await click('#rc_save'); await editorClosed(); await settled();
     await page.waitForFunction(() => /not in the current filtered list|Not shown with the current filters/.test(document.getElementById('wsCaseLive').textContent));
     now = await listState();
     assert.equal(now.client, 'Demo Client North', 'filter preserved'); assert.equal(now.rows, start0.rows - 1);
+    assert.equal((await backend(mover)).client, 'Demo Client South', 'filter-exit edit persisted on the selected candidate');
     assert.equal(now.y, Math.min(start0.y, now.maxY), 'only clamping when the list became shorter');
     assert.equal(await page.evaluate(() => document.activeElement?.closest('#panel-pipeline') !== null && document.activeElement.offsetParent !== null), true, 'focus on a visible pipeline control');
 
