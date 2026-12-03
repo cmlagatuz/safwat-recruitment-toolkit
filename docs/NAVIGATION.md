@@ -4,6 +4,7 @@ This is an authenticated single-page application. A search-engine sitemap would 
 
 | Menu | Panel ID | Purpose |
 | --- | --- | --- |
+| Overview | `panel-home` | Current-record metrics, stage scopes, deadlines and client delivery |
 | R-00 Database | `panel-database` | Administration, imports, backups, health |
 | R-01 Visa Report | `panel-visa` | Inventory, assignments, expiry reporting |
 | R-02 Recruitment Pipeline | `panel-pipeline` | Candidate stages and recruitment details |
@@ -26,4 +27,6 @@ The legacy layers also create auxiliary screens (account management, health, CEO
 
 ## Home and tool search
 
-Home is the session landing workspace. Its task cards route through existing sidebar controls. The top-bar tool search only lists enabled, visible tools. Recent tools are session-only and cleared at sign-out. Mobile navigation uses a dismissible sidebar.
+Overview is the session landing workspace. Its metrics, stages and clients route through existing sidebar controls and session-only record scopes. The top-bar search lists enabled, visible tools and permitted record results, excluding passport matching. Search results, derived scopes and recent tools clear at sign-out. Mobile navigation uses a focus-contained, dismissible sidebar.
+
+PROJECT D (`wsExecutive`) and CLAIRE (`wsClaire`) invoke their existing dynamic views. Account, health and backup links invoke the existing administrative controls and follow their current role visibility. These proxy buttons do not grant access. See [REDESIGN.md](REDESIGN.md) for workflow and scope definitions.

@@ -25,12 +25,38 @@
 
   function init(C, chat){
     var logEl = chat.querySelector('.cc-log');
+    var sessionEpoch = 0, sessionOwner = sessionUid(), sessionApproved = document.body.classList.contains('ent-authenticated'), sessionBlocked = false;
+    var exportUrls = [];
+    var DENIED = 'Sign in with an approved account to query records.';
+    function sessionUid(){ try { return window.firebase?.auth?.()?.currentUser?.uid || null; } catch (e) { return null; } }
+    function clearSession(){
+      sessionEpoch++; acts = {}; last = null; model = { k: '', types: null, idx: null };
+      exportUrls.forEach(function(item){ URL.revokeObjectURL(item.url); item.link.remove(); }); exportUrls = [];
+      if (logEl) logEl.replaceChildren();
+      var input = chat.querySelector('input'); if (input) input.value = '';
+      try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {}
+    }
+    function authorized(){
+      var approved = document.body.classList.contains('ent-authenticated'), uid = sessionUid();
+      var changed = uid !== sessionOwner;
+      if ((sessionApproved && !approved) || changed) clearSession();
+      if (!approved) sessionBlocked = false;
+      else if (changed && sessionApproved) sessionBlocked = true;
+      sessionApproved = approved; sessionOwner = uid;
+      return approved && !sessionBlocked;
+    }
+    function ticket(){ return authorized() ? { epoch: sessionEpoch, uid: sessionUid() } : null; }
+    function current(t){ return !!t && authorized() && t.epoch === sessionEpoch && t.uid === sessionUid(); }
+    new MutationObserver(function(records){
+      if (document.body.classList.contains('ent-authenticated') && records.some(function(r){ return !/(^|\s)ent-authenticated(\s|$)/.test(r.oldValue || ''); })) { clearSession(); sessionBlocked = false; sessionOwner = sessionUid(); }
+      authorized();
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'], attributeOldValue: true });
 
     /* =====================================================================
        helpers
        ===================================================================== */
     var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); };
-    var DB = function(){ return window.DB || {}; };
+    var DB = function(){ return authorized() ? (window.DB || {}) : {}; };
     var rowsOf = function(k){ return (k === 'visa' ? DB().visaRecords : DB().recruitmentCases) || []; };
     var pad = function(n){ return String(n).padStart(2, '0'); };
     var ymd = function(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
@@ -128,6 +154,7 @@
       return s.length ? s : all.filter(function(t){ return !/^\d+$/.test(t); });
     }
     function ensure(){
+      if (!authorized()) return { k: '', types: { visa: {}, 'case': {} }, idx: { visa: {}, 'case': {} } };
       var k = sig(); if (model.k === k) return model;
       var types = { visa: {}, 'case': {} }, ix = { visa: {}, 'case': {} };
       ['visa', 'case'].forEach(function(kind){
@@ -392,6 +419,7 @@
     var last = null;
 
     function parse(raw, opts){
+      if (!authorized()) return null;
       opts = opts || {};
       var q0 = normQ(raw); if (!q0) return null;
       q0 = q0.replace(new RegExp('\\b(?:the )?(?:month|year) of (?=' + MON + '|20\\d{2}\\b)', 'g'), '').replace(/\s+/g, ' ').trim();   /* v7.7.0: "the month of october" → "october" */
@@ -704,16 +732,17 @@
        rendering
        ===================================================================== */
     var acts = {}, seq = 0;
-    function act(txt, fn){ var id = 'l' + (++seq); acts[id] = fn; return '<button class="cc-act" data-c76="' + id + '">' + esc(txt) + '</button>'; }
-    chat.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('button[data-c76]'); if (!b) return; var fn = acts[b.dataset.c76]; if (fn) fn(); });
+    function act(txt, fn){ var t = ticket(); if (!t) return ''; var id = 'l' + (++seq); acts[id] = function(){ if (current(t)) return fn(); }; return '<button class="cc-act" data-c76="' + id + '">' + esc(txt) + '</button>'; }
+    chat.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('button[data-c76]'); if (!b || !authorized()) return; var fn = acts[b.dataset.c76]; if (fn) fn(); });
     var fmt = function(t){ return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); };
     function paint(who, text, html){
-      if (!logEl) return;
+      if (!authorized() || !logEl) return;
       var d = document.createElement('div'); d.className = 'cc-m ' + who;
       d.innerHTML = '<div class="cc-b">' + fmt(text) + (html || '') + '</div>';
       logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
     }
     function speak(t){
+      if (!authorized()) return;
       try {
         if (!('speechSynthesis' in window) || !C.voice || C.voice() !== 'on') return;
         speechSynthesis.cancel();
@@ -721,6 +750,7 @@
       } catch (e) {}
     }
     function openRecord(kind, id){
+      if (!authorized()) return;
       try { if (C.close) C.close(); } catch (e) {}
       try {
         if (kind === 'visa' && typeof window.openVisaForm === 'function') return window.openVisaForm(id);
@@ -729,13 +759,15 @@
       } catch (e) {}
     }
     function csv(name, head, lines){
+      if (!authorized()) return;
       var q = function(s){ s = String(s == null ? '' : s); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
       var blob = new Blob(['\ufeff' + [head].concat(lines).map(function(l){ return l.map(q).join(','); }).join('\r\n')], { type: 'text/csv' });
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '_' + ymd(today()) + '.csv';
-      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      var item = { url: a.href, link: a }; exportUrls.push(item);
+      document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(item.url); a.remove(); exportUrls = exportUrls.filter(function(x){ return x !== item; }); }, 4000);
     }
     var show = function(v){ return v == null || v === '' ? '—' : String(v); };
-    function again(p2){ last = p2; var r = run(p2); paint('claire', r.text, r.html); }
+    function again(p2){ if (!authorized()) return; last = p2; var r = run(p2); paint('claire', r.text, r.html); }
     var DEF_COLS = { visa: ['fullName', 'statusVisa', 'client', 'visaCategory', 'expirationDate'], 'case': ['name', 'stage', 'client', 'position', 'nationality'] };
 
     /* v7.7.0 — "72 already arrived · 25 still to arrive" (matches the Arrivals Calendar) */
@@ -759,6 +791,7 @@
     }
 
     function run(p){
+      if (!authorized()) return { text: DENIED };
       var I = indexes(), rows = filterRows(p, I), n = rows.length;
       var noun = p.entity === 'visa' ? 'visa' : 'candidate', nouns = noun + 's';
       var filt = '<div class="cc-f">Filter: ' + esc(describe(p)) + ' <span class="cc-ai">✦ CLAIRE</span></div>';
@@ -897,13 +930,14 @@
       + 'without|except|excluding|not|no|non|missing|empty|blank|whose|where|which have|that have|instead|and for|what about|how about|only|unlinked|linked|unassigned|named|called|'
       + 'salary|salaries|paid|pay|expired|overdue|today|yesterday|tomorrow|this (week|month|year)|last (week|month|year|\\d+)|next (week|month|year|\\d+)|past \\d+|'
       + 'jan(uary)?|feb(ruary)?|march|apr(il)?|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?|20\\d\\d|\\d{1,2}/\\d{1,2}/\\d{4})\\b|^(and|only|just|now|also|but|then|list them|show them|which ones)\\b', 'i');
-    function aiOn(){ try { return !!C.ai && localStorage.getItem('claire.ai') !== 'off'; } catch (e) { return false; } }
+    function aiOn(){ try { return authorized() && !!C.ai && localStorage.getItem('claire.ai') === 'on'; } catch (e) { return false; } }
 
     function safeParse(text, opts){ try { return parse(text, opts); } catch (e) { console.warn('[CLAIRE ' + V + '] parse', e); return null; } }
-    function answerPlan(p){ last = p; try { return run(p); } catch (e) { console.warn('[CLAIRE ' + V + '] run', e); return { text: 'Something went wrong on my side (' + e.message + ').' }; } }
+    function answerPlan(p){ if (!authorized()) return { text: DENIED }; last = p; try { return run(p); } catch (e) { console.warn('[CLAIRE ' + V + '] run', e); return { text: 'Something went wrong on my side (' + e.message + ').' }; } }
 
     /* typed messages: identity/help/analytic questions first; everything else goes on to v7.4.0 (and v7.5.x) */
     function handle(said){
+      if (!authorized()) return { text: DENIED };
       var q = normQ(said);
       if (!q || AI_CMD.test(q)) return null;
       if (IDENT.test(q)) return identity(q);
@@ -919,6 +953,7 @@
     }
     document.addEventListener('submit', function(e){
       var form = e.target; if (!form || !form.closest || !form.closest('#claireChat')) return;
+      if (!authorized()) { e.preventDefault(); e.stopImmediatePropagation(); var field = form.querySelector('input'); if (field) field.value = ''; return; }
       var input = form.querySelector('input'); var said = input ? input.value.trim() : ''; if (!said) return;
       var r = handle(said); if (!r) return;
       e.preventDefault(); e.stopPropagation(); if (e.stopImmediatePropagation) e.stopImmediatePropagation();
@@ -929,20 +964,22 @@
     /* spoken / unparsed questions arrive through CLAIRE.brain */
     var prevBrain = C.brain;
     C.brain = function(text, ctx){
+      var t = ticket(); if (!t) return Promise.resolve(null);
+      var guarded = function(value){ return Promise.resolve(value).then(function(result){ return current(t) ? result : null; }); };
       var q = normQ(text);
-      if (IDENT.test(q)) return Promise.resolve(identity(q));
-      if (HELP.test(q)) return Promise.resolve(help());
+      if (IDENT.test(q)) return guarded(identity(q));
+      if (HELP.test(q)) return guarded(help());
       var p = safeParse(text);
-      if (p) return Promise.resolve(answerPlan(p));
-      return typeof prevBrain === 'function' ? prevBrain(text, ctx) : Promise.resolve(null);
+      if (p) return guarded(answerPlan(p));
+      return typeof prevBrain === 'function' ? guarded(prevBrain(text, ctx)) : Promise.resolve(null);
     };
 
     C.local = {
       version: V, creator: CREATOR,
-      plan: function(q){ return safeParse(q); },
-      ask: function(q){ var r = handle(q) || (function(){ var p = safeParse(q); return p ? answerPlan(p) : null; })(); return r ? r.text.replace(/\*\*/g, '') : '(passed to built-in rules: ' + C.ask(q) + ')'; },
-      run: function(p){ return answerPlan(p); },
-      last: function(){ return last; },
+      plan: function(q){ return authorized() ? safeParse(q) : null; },
+      ask: function(q){ if (!authorized()) return DENIED; var r = handle(q) || (function(){ var p = safeParse(q); return p ? answerPlan(p) : null; })(); return r ? r.text.replace(/\*\*/g, '') : '(passed to built-in rules: ' + C.ask(q) + ')'; },
+      run: function(p){ return authorized() ? answerPlan(p) : { text: DENIED }; },
+      last: function(){ return authorized() ? last : null; },
       reset: function(){ last = null; }
     };
     console.log('%c✦ CLAIRE ' + V + ' — local brain ready (no cloud, no cost) · created by ' + CREATOR, 'color:#6B4FA0;font-weight:bold');

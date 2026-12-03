@@ -2,6 +2,7 @@
 (function ClaireChatV740(){
   'use strict';
   var V = '7.4.0';
+  try { sessionStorage.removeItem('claire.chat'); } catch (e) {}
   try { if (localStorage.getItem('claire.chat.off') === '1') return console.warn('[CLAIRE chat] disabled by kill switch'); } catch (e) {}
 
   function boot(tries){
@@ -20,7 +21,11 @@
     var norm = function(s){ return String(s == null ? '' : s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[’'`]/g, '').replace(/[^a-z0-9\u0600-\u06ff\-\/\s]/g, ' ').replace(/\s+/g, ' ').trim(); };
     var escRe = function(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
-    var DB = function(){ return window.DB || {}; };
+    var authorized = function(){ return document.body.classList.contains('ent-authenticated'); };
+    var chatEpoch = 0;
+    var sessionUid = function(){ try { return firebase.auth().currentUser?.uid || null; } catch (e) { return null; } };
+    var currentSession = function(ticket, uid){ return authorized() && ticket === chatEpoch && uid === sessionUid(); };
+    var DB = function(){ return authorized() ? (window.DB || {}) : {}; };
     var visas = function(){ return DB().visaRecords || []; }, cases = function(){ return DB().recruitmentCases || []; };
     var idNum = function(id){ return +String(id || '').replace(/\D/g, '') || -1; };
     var iso = function(x){ return C.toIso ? C.toIso(x) : String(x || '').slice(0, 10); };
@@ -62,9 +67,10 @@
     chatTab.click();                                   /* Chat is the default tab */
 
     /* ---------------- messages ---------------- */
-    var hist = []; try { hist = JSON.parse(sessionStorage.getItem('claire.chat') || '[]'); } catch (e) {}
+    // Queries and retrieved recruitment details stay in this authorized session's memory.
+    var hist = []; try { sessionStorage.removeItem('claire.chat'); } catch (e) {}
     var acts = {}, seq = 0;
-    function act(label, fn, fill){ var id = 'a' + (++seq); acts[id] = fn; return '<button class="cc-act' + (fill ? ' fill' : '') + '" data-a="' + id + '">' + esc(label) + '</button>'; }
+    function act(label, fn, fill){ var id = 'a' + (++seq), ticket = chatEpoch, uid = sessionUid(); acts[id] = function(){ if(currentSession(ticket,uid)) return fn(); }; return '<button class="cc-act' + (fill ? ' fill' : '') + '" data-a="' + id + '">' + esc(label) + '</button>'; }
     function fmt(t){ return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>'); }
     function paint(who, text, html){
       var d = document.createElement('div'); d.className = 'cc-m ' + who;
@@ -72,11 +78,13 @@
       logEl.appendChild(d); logEl.scrollTop = logEl.scrollHeight;
     }
     function add(who, text, html){
+      if (!authorized()) return;
       paint(who, text, html); hist.push({ w: who, t: text });
-      try { sessionStorage.setItem('claire.chat', JSON.stringify(hist.slice(-60))); } catch (e) {}
+      hist = hist.slice(-60);
     }
     hist.slice(-60).forEach(function(m){ paint(m.w, m.t); }); if (hist.length) greeted = true;
     logEl.addEventListener('click', function(e){
+      if (!authorized()) return;
       var b = e.target.closest('button[data-a]'); if (!b || b.disabled) return;
       var fn = acts[b.dataset.a]; if (!fn) return;
       if (b.classList.contains('fill')) b.disabled = true;
@@ -84,7 +92,7 @@
     });
     var lastViaVoice = false;
     function reply(r){
-      if (!r) return;
+      if (!r || !authorized()) return;
       if (typeof r === 'string') r = { text: r };
       add('claire', r.text, r.html);
       var mode = voiceMode();
@@ -285,13 +293,14 @@
         if (!j.length) return 'There’s nothing I can undo yet. Undo covers changes made through me (like “align dates”); edit screens join in Step 3.';
         var e = j[j.length - 1], n = Object.keys(e.images || {}).length;
         return { text: 'The last change was **' + e.action + '** (' + plural(n, 'record') + ') by ' + (e.by || 'unknown') + ' at ' + new Date(e.at).toLocaleTimeString() + '. Undo it?',
-                 html: act('Yes, undo it', function(){ C.undo(e.id, { by: me() || 'unknown' }).then(function(r){ reply(r.say || (r.ok ? 'Undone.' : 'I couldn’t undo that.')); }); }, true) };
+                 html: act('Yes, undo it', function(){ var ticket=chatEpoch, uid=sessionUid(); C.undo(e.id, { by: me() || 'unknown' }).then(function(r){ if(currentSession(ticket,uid)) reply(r.say || (r.ok ? 'Undone.' : 'I couldn’t undo that.')); }); }, true) };
       }
       if (RX.save.test(q)) {
         var s0 = C.status();
         if (!s0.unsavedChanges) return 'Everything is already saved' + (s0.lastWrittenVersion ? ' (cloud version ' + s0.lastWrittenVersion + ')' : '') + '.';
         return { text: 'You have unsaved changes. Save them now?', html: act('Save now', function(){
-          Promise.resolve(C.flush()).then(function(ok){ reply(ok === false ? 'That save didn’t go through — I’ll keep retrying.' : 'Saved ✓ ' + (C.status().lastWrite || '')); }); }, true) };
+          var ticket=chatEpoch, uid=sessionUid();
+          Promise.resolve(C.flush()).then(function(ok){ if(currentSession(ticket,uid)) reply(ok === false ? 'That save didn’t go through — check the save status.' : 'Save request completed. Check the confirmed cloud revision.'); }); }, true) };
       }
       if (RX.findings.test(q) && !RX.countish.test(q.replace(/\bany\b/, ''))) {
         var cnt = C.scan ? C.scan() : 0, f = C.findings ? C.findings() : [];
@@ -381,15 +390,17 @@
     }
 
     function send(text, viaVoice){
+      if (!authorized()) return;
+      var ticket = chatEpoch, uid = sessionUid();
       text = String(text || '').trim(); if (!text) return;
       lastViaVoice = !!viaVoice;
       add('me', text);
       var r; try { r = think(text); } catch (e) { console.error('[CLAIRE chat]', e); r = 'Something went wrong on my side (' + e.message + ').'; }
-      if (r) return setTimeout(function(){ reply(r); }, 120);
+      if (r) return setTimeout(function(){ if (currentSession(ticket,uid)) reply(r); }, 120);
       if (typeof C.brain === 'function') {
         Promise.resolve(C.brain(text, { status: C.status(), findings: C.findings ? C.findings().length : 0 }))
-          .then(function(b){ reply(b || fallback(text)); }, function(){ reply(fallback(text)); });
-      } else setTimeout(function(){ reply(fallback(text)); }, 120);
+          .then(function(b){ if (currentSession(ticket,uid)) reply(b || fallback(text)); }, function(){ if (currentSession(ticket,uid)) reply(fallback(text)); });
+      } else setTimeout(function(){ if (currentSession(ticket,uid)) reply(fallback(text)); }, 120);
     }
     box.querySelector('form').addEventListener('submit', function(e){ e.preventDefault(); var t = input.value; input.value = ''; send(t, false); });
     input.addEventListener('keydown', function(e){ if (!e.altKey && !e.ctrlKey && !e.metaKey && e.key !== 'Escape') e.stopPropagation(); });
@@ -428,19 +439,21 @@
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
     if (!SR) { mic.disabled = true; mic.title = 'Voice input needs Chrome or Edge'; }
     function listen(){
+      if (!authorized()) return;
+      var ticket=chatEpoch, uid=sessionUid();
       if (!SR) return reply('Voice input isn’t available in this browser — Chrome or Edge is needed. You can still type.');
       if (listening) { try { rec.stop(); } catch (e) {} return; }
       try { speechSynthesis.cancel(); } catch (e) {}
       var finalT = '';
       rec = new SR(); rec.lang = LS.get('voiceLang', 'en-US'); rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
       rec.onstart = function(){ listening = true; mic.classList.add('on'); input.value = ''; input.placeholder = 'Listening… speak now'; };
-      rec.onresult = function(e){ var interim = ''; for (var i = e.resultIndex; i < e.results.length; i++) { var t = e.results[i][0].transcript; if (e.results[i].isFinal) finalT += t; else interim += t; } input.value = (finalT + interim).trim(); };
+      rec.onresult = function(e){ if(!currentSession(ticket,uid)) return; var interim = ''; for (var i = e.resultIndex; i < e.results.length; i++) { var t = e.results[i][0].transcript; if (e.results[i].isFinal) finalT += t; else interim += t; } input.value = (finalT + interim).trim(); };
       rec.onerror = function(e){
         var M = { 'not-allowed': 'Microphone access is blocked — allow it from the padlock icon in the address bar.', 'service-not-allowed': 'Voice input is blocked by the browser or company policy.',
                   'no-speech': 'I didn’t hear anything — press 🎤 and try again.', network: 'Voice input needs an internet connection.', 'audio-capture': 'No microphone was found.' };
         if (e.error !== 'aborted') note(M[e.error] || 'Voice error: ' + e.error);
       };
-      rec.onend = function(){ listening = false; mic.classList.remove('on'); input.placeholder = PH; var t = finalT.trim(); if (t) { input.value = ''; send(t, true); } };
+      rec.onend = function(){ listening = false; mic.classList.remove('on'); input.placeholder = PH; var t = finalT.trim(); if (t && currentSession(ticket,uid)) { input.value = ''; send(t, true); } };
       try { rec.start(); } catch (e) { note('Couldn’t start the microphone: ' + e.message); }
     }
     mic.onclick = listen;
@@ -453,7 +466,15 @@
     });
 
     /* ---------------- API ---------------- */
-    C.ask = function(text){ var r = think(text); return r ? (typeof r === 'string' ? r : r.text) : '(not understood)'; };
+    new MutationObserver(function(changes){
+      if (authorized() && changes.every(function(change){ return (change.oldValue || '').split(/\s+/).includes('ent-authenticated'); })) return;
+      chatEpoch++; hist = []; acts = {}; fc = { k: '', v: null }; greeted = false;
+      logEl.replaceChildren(); input.value = ''; panel.classList.remove('open');
+      try { sessionStorage.removeItem('claire.chat'); } catch (e) {}
+      try { if (rec) rec.abort(); } catch (e) {}
+      try { if (TTS) speechSynthesis.cancel(); } catch (e) {}
+    }).observe(document.body, { attributes:true, attributeFilter:['class'], attributeOldValue:true });
+    C.ask = function(text){ if (!authorized()) return 'Sign in with an approved account to query records.'; var r = think(text); return r ? (typeof r === 'string' ? r : r.text) : '(not understood)'; };
     C.chat = function(text){ if (!panel.classList.contains('open') && dockBtn) dockBtn.click(); if (!chatTab.classList.contains('on')) chatTab.click(); send(text, false); };
     C.voice = function(m){ if (MODES[m]) setVoice(m); return voiceMode(); };
     console.log('%c✦ CLAIRE ' + V + ' — chat & voice ready (Chat tab · Alt+V to talk)', 'color:#6B4FA0;font-weight:bold');

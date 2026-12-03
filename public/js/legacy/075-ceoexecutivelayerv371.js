@@ -11,7 +11,7 @@
   const log=(...a)=>console.log('%c[CEO x3.7.1]','color:#2E6FA3;font-weight:bold',...a);
   const Toast=()=>window.Toast||{ok:console.log,warn:console.warn,err:console.error};
 
-  function DB(){ try{ if(window._entCEO_DB) return window._entCEO_DB(); }catch(e){} return window.DB||{}; }
+  function DB(){ if(!document.body.classList.contains('ent-authenticated')) return {}; try{ if(window._entCEO_DB) return window._entCEO_DB(); }catch(e){} return window.DB||{}; }
   const allCases=()=>DB().recruitmentCases||[];
   const allVisas=()=>DB().visaRecords||[];
 
@@ -295,7 +295,7 @@
     }));
   }
 
-  function homeVisible(){ const body=$('ceoDashBody'); if(!body) return false; return !!body.querySelector('.ceo-tile') && !body.querySelector('#ceoBack'); }
+  function homeVisible(){ const body=$('ceoDashBody'); if(!body || !document.body.classList.contains('ent-authenticated')) return false; return !!body.querySelector('.ceo-tile') && !body.querySelector('#ceoBack'); }
   function inject(force){
     const body=$('ceoDashBody'); if(!body) return;
     body.classList.toggle('xd-focus',FOCUS && homeVisible());
@@ -309,5 +309,20 @@
   setTimeout(()=>inject(true), 400);
 
   window._entCEOExecRefresh=()=>{ CACHE.key=''; inject(true); };
+  // Read-only presentation bridge: preserve this layer's exact cohort boundaries.
+  // No records or write methods are exposed to the workspace visualizations.
+  window._entCEOExecScope=()=>{
+    const w=periodWindow(RANGE,REF);
+    return {range:RANGE,from:w?window.SafwatCore.isoDate(w.from):null,
+      to:w?window.SafwatCore.isoDate(w.to):null,filters:{...F},label:labelFor(RANGE,w,REF)};
+  };
+  new MutationObserver(()=>{
+    if(document.body.classList.contains('ent-authenticated')) return;
+    CACHE={key:'',data:null}; DRILL={heads:[],rows:[],name:'export'};
+    F={...F_DEFAULT}; RANGE='ALL'; REF=new Date(); FOCUS=false; FILTERS_OPEN=false;
+    $('xdWrap')?.remove(); $('xdDrill')?.classList.remove('open');
+    if($('xdDrillBody')) $('xdDrillBody').replaceChildren();
+    if($('xdDrillTitle')) $('xdDrillTitle').textContent='Record details';
+  }).observe(document.body,{attributes:true,attributeFilter:['class']});
   console.log('%c📈 CEO Executive layer v'+V+' active — 8 filters · time range · KPI trends & target · Needs Attention · Open Candidate Follow-ups','color:#2E6FA3;font-weight:bold;');
 })();

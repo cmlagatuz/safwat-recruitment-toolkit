@@ -11,6 +11,11 @@ The application shell loads classic scripts in the same order as before extracti
 | `public/js/persistence.js` | Immutable snapshots, revision checks and dirty-data guard |
 | `public/js/operations.js` | Read-only Operations dashboard |
 | `public/js/toolkit-guide.js` | Searchable permission-aware tool directory |
+| `public/js/workspace.js`, `public/css/workspace.css` | Overview, navigation, record search/scopes, Pipeline board, table controls and record inspectors |
+| `public/js/interface-polish.js`, `public/css/enterprise-finish.css` | Shared final styling, real-control icons, focus handling and session presentation cleanup |
+| `public/js/executive-workspace.js`, `public/css/executive-workspace.css` | Scope-aware read-only PROJECT D distribution and client register |
+| `public/js/document-workspace.js`, `public/css/document-workspace.css` | F-01 merged-text review, F-10 preview layout and file utility guidance |
+| `public/js/appearance.js`, `public/css/appearance.css` | Shared Graphite, Midnight and Light appearance |
 | `public/js/offer-signing-core.js` | Local PDF placement geometry and image embedding |
 | `public/js/offer-signing.js` | F-10 transient batch selection, preview and export |
 | `public/css/operations.css` | Operations layout and print styling |
@@ -18,7 +23,7 @@ The application shell loads classic scripts in the same order as before extracti
 
 ## Preserved legacy JavaScript
 
-These files were extracted without changing their content. Consolidate one feature at a time, with regression tests. Older overrides are not assumed redundant.
+These files were originally extracted without changing their content. Reviewed functional changes update their manifest checksums and regression coverage; the table retains historical extraction line counts. Consolidate one feature at a time. Older overrides are not assumed redundant. See [REDESIGN.md](REDESIGN.md) for the latest bounded legacy changes.
 
 | Order | File | Lines at extraction |
 | --- | --- | --- |

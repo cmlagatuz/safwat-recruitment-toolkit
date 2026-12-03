@@ -9,6 +9,9 @@
   var nowIso = function(){ return new Date().toISOString(); };
   var clone = function(o){ return o == null ? o : JSON.parse(JSON.stringify(o)); };
   var getDb = function(){ return window.DB; };
+  var authorized = function(){ return document.body.classList.contains('ent-authenticated'); };
+  var actionEpoch = 0;
+  function currentUid(){ try { return firebase.auth().currentUser?.uid || null; } catch (e) { return null; } }
 
   /* =====================================================================
      1) PERSISTENCE — the one save path
@@ -196,6 +199,7 @@
   var actions = {}, guardians = [], journal = [], usage = {};
   var RANK = { viewer: 0, editor: 1, admin: 2 };
   function myRole(){
+    if (!authorized()) return 'viewer';
     try { var r = (window.EntRbac && window.EntRbac.myRecord && window.EntRbac.myRecord.role) || (window.Session && window.Session.role) || 'viewer'; return /admin|super/i.test(r) ? 'admin' : (RANK[r] != null ? r : 'viewer'); }
     catch (e) { return 'viewer'; }
   }
@@ -220,8 +224,12 @@
   }
   async function run(name, input, ctx){
     ctx = Object.assign({ by: 'unknown', role: myRole(), source: 'ui' }, ctx || {});
+    ctx.role = myRole();
     var def = actions[name];
     function fail(code, msg){ emit('refused', { action: name, code: code, say: msg }); return { ok: false, code: code, say: msg }; }
+    if (!authorized()) return fail('signed-out', 'Sign in with an approved account to continue.');
+    var ticket = actionEpoch, uid = currentUid(), actionDb = getDb();
+    function active(){ return authorized() && ticket === actionEpoch && uid === currentUid(); }
     if (!def) return fail('unknown-action', 'I don’t know how to "' + name + '".');
     if (!getDb()) return fail('not-ready', 'The database hasn’t loaded yet.');
     if ((RANK[ctx.role] || 0) < (RANK[def.role] || 0)) return fail('forbidden', 'Your role (' + ctx.role + ') can’t run ' + name + '.');
@@ -239,8 +247,15 @@
         });
       });
       var ok = await flush();
+      if (!active()) return { ok: false, code: 'session-changed', say: 'Your session changed. Reopen the record to check its saved state.' };
       if (ok === false) throw new Error('save failed');
-    } catch (e) { restore(images); return fail('error', 'Nothing was changed — ' + e.message); }
+    } catch (e) {
+      if (!active()) return { ok: false, code: 'session-changed', say: 'Your session changed. Reopen the record to check its saved state.' };
+      // A successful write can be echoed as a fresh DB object by the existing
+      // realtime loader. On failure, never restore old images into a replacement.
+      if (actionDb !== getDb()) return fail('database-changed', 'The loaded database changed while saving. Reopen the record to check its saved state.');
+      restore(images); return fail('error', 'Nothing was changed — ' + e.message);
+    }
     var entry = { id: 'j_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: nowIso(), action: name,
       by: ctx.by, role: ctx.role, source: ctx.source, input: clone(input), images: images, repairs: repairs, held: held };
     journal.push(entry); if (journal.length > 1000) journal.shift();
@@ -372,6 +387,7 @@
 
     /* ---- chip (replaces the pill) ---- */
     function state(kind, text, autoHide){
+      if (!authorized()) return;
       chip.className = 'show ' + kind; chip.textContent = '✦ CLAIRE · ' + text;
       btn.classList.toggle('busy', kind === 'saving');
       if (kind === 'saved') lastSavedAt = nowIso();
@@ -388,6 +404,7 @@
       'orphan-c':  { title: 'Candidates linked to a missing visa', hint: 'The visa this candidate points to no longer exists.' }
     };
     function scan(){
+      if (!authorized()) return;
       var db = getDb(); if (!db) return;
       var out = [], visas = db.visaRecords || [], cases = db.recruitmentCases || [], vById = {}, cById = {};
       visas.forEach(function(v){ if (v && v.id) vById[v.id] = v; });
@@ -431,6 +448,7 @@
       return hi + (n ? ' I checked every record and found ' + n + ' thing' + (n === 1 ? '' : 's') + ' worth a look.' : ' I checked every record — everything is consistent.');
     }
     function render(){
+      if (!authorized()) return;
       sayEl.textContent = greeting();
       panel.querySelectorAll('.tabs button').forEach(function(b){ b.classList.toggle('on', b.dataset.t === tab); });
       var h = '';
@@ -472,7 +490,7 @@
       }
       body.innerHTML = h;
     }
-    function open(t){ if (t) tab = t; panel.classList.add('open'); render();
+    function open(t){ if (!authorized()) return; if (t) tab = t; if (!scannedAt) scan(); panel.classList.add('open'); render();
       clearInterval(refreshTimer); refreshTimer = setInterval(function(){ if (tab !== 'findings') render(); }, 30000); }
     function close(){ panel.classList.remove('open'); clearInterval(refreshTimer); refreshTimer = null; }
     function toggle(){ panel.classList.contains('open') ? close() : open(); }
@@ -482,11 +500,12 @@
     panel.querySelector('.x').addEventListener('click', close);
     panel.querySelector('.tabs').addEventListener('click', function(e){ var t = e.target.closest('button'); if (t) { tab = t.dataset.t; render(); } });
     body.addEventListener('click', function(e){
+      if (!authorized()) return;
       var t = e.target.closest('button'); if (!t || t.disabled) return;
       if (t.dataset.open) { var p = t.dataset.open.split('|'); openRecord(p[0], p[1]); }
       else if (t.dataset.do === 'save') { flush(); }
       else if (t.dataset.do === 'scan') { scan(); tell(findings.length ? 'Re-checked — ' + findings.length + ' to review' : 'Re-checked — all consistent', findings.length ? 'queued' : 'saved', 3500); }
-      else if (t.dataset.undo) { t.disabled = true; undo(t.dataset.undo, { by: me() || 'unknown' }).then(function(r){ tell(r.say, r.ok ? 'saved' : 'err', 4000); render(); }); }
+      else if (t.dataset.undo) { t.disabled = true; var ticket=actionEpoch, uid=currentUid(); undo(t.dataset.undo, { by: me() || 'unknown' }).then(function(r){ if(!authorized() || ticket!==actionEpoch || uid!==currentUid()) return; tell(r.say, r.ok ? 'saved' : 'err', 4000); render(); }); }
     });
     document.addEventListener('keydown', function(e){
       if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'c' || e.key === 'C')) { e.preventDefault(); toggle(); }
@@ -497,7 +516,7 @@
     on('saved', function(p){ if (/^written/.test(p.outcome)) scanSoon(1500); });
     on('refused', function(p){ tell(p.say, 'err', 6000); });
     (function greetWhenReady(tries){
-      if (!getDb() || !document.body.contains(dock)) return tries < 120 ? setTimeout(function(){ greetWhenReady(tries + 1); }, 500) : null;
+      if (!authorized() || !getDb() || !document.body.contains(dock)) return tries < 120 ? setTimeout(function(){ greetWhenReady(tries + 1); }, 500) : null;
       scan();
       var first = false; try { first = localStorage.getItem('claire.met') !== '1'; localStorage.setItem('claire.met', '1'); } catch (e) {}
       var n = findings.length;
@@ -506,14 +525,26 @@
       btn.classList.remove('busy');
     })(0);
 
-    return { state: state, tell: tell, open: open, close: close, scan: scan, findings: function(){ return findings.slice(); } };
+    function reset(){
+      close(); clearTimeout(chipTimer); clearTimeout(scanTimer);
+      findings=[]; scannedAt=null; lastSavedAt=null;
+      body.replaceChildren(); sayEl.textContent=''; chip.textContent=''; chip.className='';
+      badge.textContent=''; badge.style.display='none'; btn.classList.remove('busy');
+    }
+    return { state: state, tell: tell, open: open, close: close, scan: scan, reset: reset, findings: function(){ return authorized() ? findings.slice() : []; } };
   })();
+
+  new MutationObserver(function(changes){
+    if (authorized() && changes.every(function(change){ return (change.oldValue || '').split(/\s+/).includes('ent-authenticated'); })) return;
+    actionEpoch++; journal=[]; usage={}; saveLog=[];
+    ui.reset();
+  }).observe(document.body,{attributes:true,attributeFilter:['class'],attributeOldValue:true});
 
   window.CLAIRE = {
     name: 'C.L.A.I.R.E.', version: VERSION,
     do: run, undo: undo, register: register, guardian: guardian, on: on, flush: flush, toIso: toIso,
-    journal: function(){ return journal.slice(); },
-    usage: function(){ return Object.assign({}, usage); },
+    journal: function(){ return authorized() ? journal.slice() : []; },
+    usage: function(){ return authorized() ? Object.assign({}, usage) : {}; },
     saves: function(){ console.table(saveLog.slice(-25)); return Object.assign({}, stats); },
     status: status,
     open: function(t){ ui.open(t); }, close: function(){ ui.close(); }, scan: function(){ ui.scan(); return ui.findings().length; }, findings: function(){ return ui.findings(); },

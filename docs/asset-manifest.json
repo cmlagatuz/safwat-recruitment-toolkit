@@ -38,8 +38,8 @@
       "kind": "js",
       "path": "public/js/legacy/004-navigation.js",
       "sourceLine": 1653,
-      "sha256": "fa75051ed2b37e57651ad4920e1aeb981d4ed66beb1d903e024cd3f42815550b",
-      "lines": 435,
+      "sha256": "d26fc61e10061fc164c7ee8b5834148b6f13d204d169e7afd46ff9c3df0207fb",
+      "lines": 486,
       "title": "navigation"
     },
     {
@@ -169,8 +169,8 @@
       "kind": "js",
       "path": "public/js/legacy/015-accountapprovalv260.js",
       "sourceLine": 7953,
-      "sha256": "93ff69feaeaab7ccbc639e6893420ec49c011392fb6bce3560dd7004995e5bc1",
-      "lines": 480,
+      "sha256": "7756c8e7d8ab9bd05fd037b54619cd5dcabc67d581d5443b965426b570ade392",
+      "lines": 499,
       "title": "accountapprovalv260"
     },
     {
@@ -949,7 +949,7 @@
       "kind": "js",
       "path": "public/js/legacy/073-ceodashboardv360.js",
       "sourceLine": 20098,
-      "sha256": "d0746083dbf6fb77a33146fcba36642efbaf84618091351a708945c1d7c99548",
+      "sha256": "60cd3dd487b275b9634ee9a35c80d49d75b76e01a17325e0495fce5f23a7d54f",
       "lines": 347,
       "title": "ceodashboardv360"
     },
@@ -981,8 +981,8 @@
       "kind": "js",
       "path": "public/js/legacy/075-ceoexecutivelayerv371.js",
       "sourceLine": 20743,
-      "sha256": "06fea85ab18e5d980e82a439b195b571308e8977682ae8f3b98c06ba3b7bedee",
-      "lines": 300,
+      "sha256": "2eefb8bc4bd30de550db988b31e0e3c718def74243fdec13d6d6ddfae58b7dd2",
+      "lines": 328,
       "title": "ceoexecutivelayerv371",
       "revisionNote": "Reviewed PROJECT D correctness and interaction update; see docs/PROJECT_D_REVIEW.md. Original extraction hash superseded."
     },
@@ -1030,8 +1030,8 @@
       "kind": "js",
       "path": "public/js/legacy/078-ceov393.js",
       "sourceLine": 21689,
-      "sha256": "47a533aa894c4f62e2e691204ab31a5f370393aa11df20dfb25fb4001813afe6",
-      "lines": 343,
+      "sha256": "8aa7178b10b6e8526240dc1a120adea83a60b0417a09d6916680f9539ceeb458",
+      "lines": 357,
       "title": "ceov393"
     },
     {
@@ -1294,8 +1294,8 @@
       "kind": "js",
       "path": "public/js/legacy/098-clairestep1.js",
       "sourceLine": 25355,
-      "sha256": "c9451bb40f18e5b55f51c21d56983292d9955864a93cd053710aa0d6df35ec5d",
-      "lines": 522,
+      "sha256": "9650960bedefc8b05a28cf999eaa45e333a3248f36ba033c2686042a851fe59d",
+      "lines": 553,
       "title": "clairestep1",
       "revisionNote": "Register scoped cloud revision on load; see docs/SAVE_BASELINE_FIX.md."
     },
@@ -1319,8 +1319,8 @@
       "kind": "js",
       "path": "public/js/legacy/100-clairechatv740.js",
       "sourceLine": 26076,
-      "sha256": "19ee84b09432d630f684b1b227997bdcfd48faa886cb949a3c15ce45c284ed3a",
-      "lines": 462,
+      "sha256": "57bdcbc468de1c2aacd8fa4b533ee17a9f31fc07104c67ae72de1b85a436c1f8",
+      "lines": 483,
       "title": "clairechatv740"
     },
     {
@@ -1335,8 +1335,8 @@
       "kind": "js",
       "path": "public/js/legacy/101-clairefreebrainv752.js",
       "sourceLine": 26597,
-      "sha256": "468db5b7751d8b2fe09929c281d474cfc9e9075d73a7b532f83003da0aa568a3",
-      "lines": 514,
+      "sha256": "45727ff8a22f44a22c638f19cbb0fa435da14e3421e306fc50a61ffa138318d5",
+      "lines": 581,
       "title": "clairefreebrainv752"
     },
     {
@@ -1351,8 +1351,8 @@
       "kind": "js",
       "path": "public/js/legacy/102-clairelocalbrainv760.js",
       "sourceLine": 27166,
-      "sha256": "ee93e32da13f5e67c92606e663c072939e08ed2d1e44b8f363b154418aed4a1b",
-      "lines": 951,
+      "sha256": "ada6da24a2d4201e893f180ca1b34d06ad3d43c7a19dc005f0706a527be9b1a7",
+      "lines": 988,
       "title": "clairelocalbrainv760"
     },
     {
@@ -1367,8 +1367,8 @@
       "kind": "js",
       "path": "public/js/legacy/103-darkchartsv771.js",
       "sourceLine": 28602,
-      "sha256": "98be3350107f56abe0b87e9feac0e5861e5027a619811a7639bc6bced8249437",
-      "lines": 18,
+      "sha256": "d6a9091a42590a81f46ae4ff830310e9b7bd5d50572a010164b7debbaf09cf61",
+      "lines": 21,
       "title": "darkchartsv771"
     }
   ]

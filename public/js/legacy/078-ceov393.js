@@ -12,13 +12,23 @@
   const Toast=()=>window.Toast||{ok:console.log,warn:console.warn,err:console.error};
 
   /* ---------- data ---------- */
-  let CACHE_DB=null, FETCHING=false;
+  let CACHE_DB=null, FETCHING=false, DATA_EPOCH=0;
+  const authorized=()=>document.body.classList.contains('ent-authenticated');
   function liveDB(){
-    if(CACHE_DB && ((CACHE_DB.recruitmentCases||[]).length || (CACHE_DB.visaRecords||[]).length)) return CACHE_DB;
+    if(!authorized()) return {};
     const w=window.DB;
-    if(w && ((w.recruitmentCases||[]).length || (w.visaRecords||[]).length)) return w;
+    // The active shared snapshot wins, including a legitimately empty database.
+    if(w && Array.isArray(w.recruitmentCases) && Array.isArray(w.visaRecords)) return w;
     return CACHE_DB || w || {};
   }
+  new MutationObserver(()=>{
+    if(authorized()) return;
+    CACHE_DB=null; FETCHING=false; DATA_EPOCH++;
+    POP={heads:[],rows:[],name:'export'};
+    $('pdCalPop')?.classList.remove('open');
+    $('pdCalBody')?.replaceChildren();
+    if($('pdCalTitle')) $('pdCalTitle').textContent='Schedule details';
+  }).observe(document.body,{attributes:true,attributeFilter:['class']});
   window._entCEO_DB=liveDB;
   function waitAuth(ms){
     return new Promise(res=>{
@@ -30,15 +40,18 @@
     });
   }
   async function ensureData(){
-    if(FETCHING) return;
+    if(FETCHING || !authorized()) return;
+    if(window.DB && Array.isArray(window.DB.recruitmentCases) && Array.isArray(window.DB.visaRecords)) return;
     const d=liveDB();
     if((d.recruitmentCases||[]).length || (d.visaRecords||[]).length) return;
     if(typeof firebase==='undefined'||!firebase.database) return;
     FETCHING=true;
+    const ticket=DATA_EPOCH;
     try{
       let u=await waitAuth(4000);
-      if(!u || u.isAnonymous){ FETCHING=false; return; }
+      if(!u || u.isAnonymous || !authorized() || ticket!==DATA_EPOCH) return;
       const snap=await firebase.database().ref('safwat/databases/main').once('value');
+      if(!authorized() || ticket!==DATA_EPOCH || firebase.auth().currentUser?.uid!==u.uid) return;
       const v=snap.val(); const data=(v&&v.data)?v.data:v;
       if(data && (Array.isArray(data.recruitmentCases)||Array.isArray(data.visaRecords))){
         CACHE_DB=data;
@@ -47,7 +60,7 @@
         renderLeaderboard(true); renderCalendars(true); patchTilesAndSummary(true);
       }
     }catch(e){}
-    finally{ FETCHING=false; }
+    finally{ if(ticket===DATA_EPOCH) FETCHING=false; }
   }
   const cases=()=>liveDB().recruitmentCases||[];
   const visas=()=>liveDB().visaRecords||[];
@@ -329,6 +342,7 @@
   }, false);
 
   function tick(){
+    if(!authorized()) return;
     reparentModals(); ensureData();
     patchTilesAndSummary(false);
     if(!homeVisible()) return;

@@ -2,6 +2,12 @@
 
 Browser-based recruitment, visa reporting and document tools for Safwat. Firebase Authentication and Realtime Database provide the existing shared workspace; file tools use browser file access.
 
+## Enterprise workspace redesign — 3 December 2026
+
+The completed redesign connects the current-record overview, searchable candidate/visa inspectors, Pipeline table and stage board, read-only Operations and PROJECT D reports, split document review and existing administration. Graphite is the default; Midnight and Light remain available. The same Firebase backend, record formats, tool IDs, approval process and revision-checked save path are retained.
+
+See [the design and acceptance record](docs/REDESIGN.md) for Unslop attribution, per-module behavior, scope definitions, synthetic screenshots, session cleanup, test coverage and limitations. The GitHub release workflow now exercises the entire production script order with a network-isolated synthetic fixture in addition to focused browser and emulator tests. Authenticated production acceptance and actual RTDB-rule parity remain separate from those synthetic checks.
+
 ## GitHub → Firebase automatic releases
 
 GitHub `main` is the source of truth. After any push to `main`, `.github/workflows/checks.yml` runs the project checks, Firebase rules emulator tests and browser smoke tests. If all pass and the Firebase deploy credential exists, the same workflow publishes the committed `public/` directory to the live Firebase Hosting project and verifies that the live `index.html` matches the release. Pull requests are checked but **never deployed to production**. A failing check or absent credential blocks deployment.

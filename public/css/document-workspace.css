@@ -1,0 +1,66 @@
+/* Document editors use existing shared theme tokens and keep local-file workflows explicit. */
+.dw-layout{display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,1.12fr);gap:20px;align-items:start}
+.dw-layout>*{min-width:0}
+.dw-controls>.card{margin:0 0 16px;padding:20px}
+.dw-layout>.card{margin:0;padding:20px}
+.dw-layout h3{margin-top:0;font-size:16px;font-weight:500}
+.dw-layout .row{gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.dw-layout input[type=file]{max-width:100%;width:100%;box-sizing:border-box;overflow:hidden;font-size:13px;padding:10px;background:var(--paper);border:1px solid var(--rule)}
+.dw-layout :is(input,select,textarea){max-width:100%;min-width:0}
+.dw-layout .hint,.dw-layout p{line-height:1.6}
+.dw-layout h3{color:var(--text)!important}
+.dw-layout .badge{background:transparent!important;color:var(--text-soft)!important;border:0!important;padding:0 4px;font-family:inherit;font-size:12px;letter-spacing:0!important;text-transform:none!important;font-weight:400}
+.dw-layout :is(th,td){font-size:13px;letter-spacing:0!important;text-transform:none!important}
+.dw-layout .log,.dw-utility .log{background:var(--paper)!important;color:var(--text)!important;border:1px solid var(--rule)!important;border-radius:6px;box-shadow:none!important}
+.dw-layout .log .l-ok,.dw-utility .log .l-ok{color:var(--text-soft)!important}
+.dw-layout .log .l-warn,.dw-utility .log .l-warn{color:var(--text)!important}
+.dw-layout .log .l-err,.dw-utility .log .l-err{color:#e5aaaa!important}
+body[data-appearance="light"] :is(.dw-layout,.dw-utility) .log .l-err{color:#9a3232!important}
+.dw-layout .ws-table-tools{gap:12px;align-items:end}
+.dw-layout .ws-table-tools>label{display:grid;gap:6px;flex:1;min-width:120px;font-size:13px}
+.dw-layout .ws-table-tools>label select{width:100%}
+.dw-layout .ws-table-tools>button{min-height:36px}
+.dw-offer-layout .ws-offer-review{position:sticky;top:16px}
+.ws-offer-text{margin-top:16px;min-height:320px;max-height:65dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border:1px solid var(--rule);border-radius:4px;padding:24px;line-height:1.7;font-family:'IBM Plex Sans','IBM Plex Sans Arabic',system-ui,sans-serif;font-size:1rem}
+.ws-offer-text:empty::before{content:'Merged document text will appear here';color:var(--text-soft);font-size:14px}
+.dw-page-bar{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--text-soft)}
+.dw-page-bar label{display:flex;gap:8px;align-items:center;margin:0}
+.dw-page-bar select{min-width:96px}
+.dw-page-bar a{font-size:13px;color:var(--focus);text-decoration:underline;text-underline-offset:3px}
+.dw-page-bar button{padding:8px 12px;font-size:13px}
+.dw-source-fields{margin-top:16px;border-block-start:1px solid var(--rule);padding-top:12px}
+.dw-source-fields summary{cursor:pointer;color:var(--text);font-weight:500;font-size:13px;padding-block:4px}
+.dw-field-table{width:100%;border-collapse:collapse;margin-top:12px;table-layout:fixed}
+.dw-field-table :is(th,td){padding:8px;border-block-end:1px solid var(--rule);text-align:start;vertical-align:top;overflow-wrap:anywhere;font-size:13px;color:var(--text)}
+.dw-field-table th{width:38%;font-weight:500;color:var(--text-soft);background:none!important}
+.dw-local-note{font-size:12px;color:var(--text-soft);line-height:1.6;margin:16px 0 0}
+.dw-signing-layout{grid-template-columns:minmax(340px,1fr) minmax(320px,1.1fr)}
+.dw-signing-layout .dw-pdf-column{position:sticky;top:16px}
+#panel-offer-signing .dw-layout .os-grid{gap:12px}
+#panel-offer-signing .dw-layout .os-box{padding:12px;border-radius:6px}
+#panel-offer-signing .dw-layout .os-list{max-height:180px;padding-inline-start:20px}
+#panel-offer-signing .dw-layout .os-coords{gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#panel-offer-signing .dw-layout .os-value{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#panel-offer-signing .dw-layout .os-value input{width:76px;flex:1;min-width:60px}
+#panel-offer-signing .dw-layout .os-default{font-size:12px;white-space:nowrap}
+#panel-offer-signing .dw-layout .os-actions{gap:8px;margin-top:12px}
+.dw-pdf-empty{display:flex;min-height:480px;border:1px dashed var(--rule);border-radius:4px;background:var(--paper);margin-top:16px;padding:24px;box-sizing:border-box;align-items:center;justify-content:center;flex-direction:column;text-align:center}
+.dw-pdf-empty strong{font-size:16px;font-weight:500;color:var(--text)}
+.dw-pdf-empty p{max-width:340px;font-size:13px;color:var(--text-soft);line-height:1.6}
+.ws-pdf-review{margin-top:16px}
+.ws-pdf-review iframe{display:block;width:100%;height:70dvh;min-height:480px;max-height:920px;border:1px solid var(--rule);border-radius:4px;background:var(--paper)}
+.dw-workflow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0 0 16px;padding:0;list-style:none;counter-reset:doc-step;border-block:1px solid var(--rule)}
+.dw-workflow li{counter-increment:doc-step;padding:12px 16px 12px 36px;position:relative;font-size:13px;line-height:1.5;color:var(--text-soft);border-inline-end:1px solid var(--rule)}
+.dw-workflow li:last-child{border-inline-end:0}
+.dw-workflow li::before{content:counter(doc-step);position:absolute;inset-inline-start:12px;font-variant-numeric:tabular-nums;color:var(--text);font-weight:500}
+.dw-utility .card{max-width:1040px;padding:20px}
+.dw-utility :is(input[type=text],select){max-width:540px}
+.dw-utility .log{font-size:13px;line-height:1.6;max-height:360px;overflow:auto}
+.dw-utility .rowlist,.dw-utility #renamePreviewWrap{overflow-x:auto}
+.dw-permission-note{padding:12px 16px;margin:0 0 20px;border-inline-start:2px solid var(--rule);color:var(--text-soft);font-size:13px;line-height:1.6}
+.dw-danger-note{color:var(--text);border-inline-start:3px solid #bd7979;padding:12px;margin:12px 0;font-size:13px;line-height:1.6}
+.dw-layout [hidden],.dw-utility [hidden]{display:none!important}
+[dir=rtl] .dw-workflow li{padding-inline-start:36px;padding-inline-end:16px}
+@media(max-width:1200px){.dw-layout,.dw-signing-layout{grid-template-columns:minmax(0,1fr)}.dw-offer-layout .ws-offer-review,.dw-signing-layout .dw-pdf-column{position:static}.dw-workflow{grid-template-columns:repeat(2,minmax(0,1fr))}.dw-workflow li:nth-child(2){border-inline-end:0}.dw-workflow li:nth-child(-n+2){border-block-end:1px solid var(--rule)}.dw-pdf-empty{min-height:280px}}
+@media(max-width:600px){.dw-layout{gap:16px}.dw-controls>.card,.dw-layout>.card,.dw-utility .card{padding:16px}.dw-workflow{grid-template-columns:1fr}.dw-workflow li{border-inline-end:0;border-block-end:1px solid var(--rule)}.dw-workflow li:last-child{border-block-end:0}.ws-offer-text{padding:16px;min-height:240px}.dw-layout .ws-table-tools{gap:8px}#panel-offer-signing .dw-layout .os-grid{grid-template-columns:1fr}.dw-layout button,.dw-utility button{min-height:44px}.ws-pdf-review iframe{min-height:360px}.dw-page-bar{align-items:flex-start}.dw-field-table th{width:34%}}
+@media print{.dw-page-bar,.dw-source-fields,.dw-local-note{display:none!important}.dw-layout,.dw-signing-layout{display:block}.ws-offer-text{max-height:none;overflow:visible}.dw-pdf-column{position:static}}
