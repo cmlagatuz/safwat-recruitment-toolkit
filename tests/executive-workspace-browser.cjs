@@ -9,6 +9,19 @@ const assert = require('node:assert/strict');
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await page.route('**/*', route => route.abort());
     const errors = []; page.on('pageerror', error => errors.push(error.message));
+    const drillFields = ['exDrillHeads', 'exDrillRows', 'exDrillTitle', 'exDrillScope', 'exDrillStatus'];
+    async function assertClosedInspection(trigger) {
+      // Native close removes the open state and restores focus before its queued
+      // close event runs. Wait for the production handler's actual data purge.
+      await page.waitForFunction(ids => {
+        const dialog = document.getElementById('executiveRecordDialog');
+        return dialog && !dialog.open && ids.every(id => document.getElementById(id)?.textContent === '');
+      }, drillFields, { timeout: 3000 });
+      assert.equal(await page.locator('#executiveRecordDialog').evaluate(dialog => dialog.open), false);
+      assert.equal(await page.locator('#exDrillRows').innerText(), '', 'Closed record inspection clears sensitive DOM');
+      assert.deepEqual(await page.evaluate(ids => ids.map(id => document.getElementById(id).textContent), drillFields), ['', '', '', '', ''], 'Closed inspection clears rows, headings, title, scope and status');
+      if (trigger) assert.equal(await trigger.evaluate(node => node === document.activeElement), true, 'Return keyboard focus to the group');
+    }
     const source = fs.readFileSync('public/index.html', 'utf8');
     await page.setContent(source.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ''));
     for (const [, href] of source.matchAll(/<link[^>]*href="(\/css\/[^"?]+)(?:\?[^\"]*)?"/g)) await page.addStyleTag({ path: 'public' + href });
@@ -59,9 +72,17 @@ const assert = require('node:assert/strict');
     assert.match(await page.locator('#exDrillRows').innerText(), /C-FUTURE/);
     assert.equal(await page.locator('#executiveRecordDialog img').count(), 0);
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('#executiveRecordDialog').evaluate(dialog => dialog.open), false);
-    assert.equal(await maliciousGroup.evaluate(node => node === document.activeElement), true, 'Return keyboard focus to the group');
-    assert.equal(await page.locator('#exDrillRows').innerText(), '', 'Closed record inspection clears sensitive DOM');
+    await assertClosedInspection(maliciousGroup);
+    // Bound the regression to this lifecycle race: each reopen must show real
+    // records, and both native Escape and the existing Close button must purge them.
+    for (let cycle = 0; cycle < 6; cycle++) {
+      await maliciousGroup.click();
+      assert.equal(await page.locator('#executiveRecordDialog').evaluate(dialog => dialog.open), true);
+      assert.match(await page.locator('#exDrillRows').innerText(), /C-FUTURE/);
+      if (cycle % 2 === 0) await page.keyboard.press('Escape');
+      else await page.locator('#exDrillClose').click();
+      await assertClosedInspection(maliciousGroup);
+    }
     await page.locator('#xdToggleFilters').click();
     await page.locator('#xdFilter-client').selectOption('Client Alpha');
     await page.waitForFunction(() => document.querySelector('.ex-brief')?.textContent.includes('3 candidate records'));
@@ -73,6 +94,7 @@ const assert = require('node:assert/strict');
     assert.match(await page.locator('#exDrillScope').innerText(), /All dates/);
     assert.match(await page.locator('#exDrillRows').innerText(), /C-OLD/);
     await page.locator('#exDrillClose').click();
+    await assertClosedInspection();
     await page.locator('#xdFocus').click();
     assert.equal(await page.locator('.ceo-tile').isVisible(), false);
     assert.equal(await page.locator('#executiveWorkspace').isVisible(), true, 'New analysis remains available in existing Focus view');
@@ -113,6 +135,7 @@ const assert = require('node:assert/strict');
     const detailCSV = fs.readFileSync(await (await allRows).path(), 'utf8');
     assert.match(detailCSV, /P-0,/); assert.match(detailCSV, /P-69,/);
     await page.locator('#exDrillClose').click();
+    await assertClosedInspection();
     await page.locator('[data-ex-client-page="1"]').click();
     assert.match(await page.locator('#exClientStatus').innerText(), /Clients 26–35 of 35/);
     for (const theme of ['dark', 'black', 'light']) {
@@ -129,6 +152,6 @@ const assert = require('node:assert/strict');
     await page.waitForFunction(() => !document.getElementById('executiveWorkspace') && !document.getElementById('executiveRecordDialog'));
     assert.equal(await page.locator('#executiveWorkspace, #executiveRecordDialog').count(), 0, 'Access loss clears derived records and the open inspector');
     assert.deepEqual(errors, []);
-    console.log('Executive redesign passed: exact period/filter scope; case-insensitive clients; custom/Arabic stages; honest deployment and Qiwa definitions; sortable client register; keyboard inspection/focus return; local safe CSV; pagination without record loss; same-length refresh; three themes at five widths; read-only records; authorization cleanup.');
+    console.log('Executive redesign passed: exact period/filter scope; case-insensitive clients; custom/Arabic stages; honest deployment and Qiwa definitions; sortable client register; repeated Escape/button close-and-reopen with sensitive DOM purge and focus return; local safe CSV; pagination without record loss; same-length refresh; three themes at five widths; read-only records; authorization cleanup.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
