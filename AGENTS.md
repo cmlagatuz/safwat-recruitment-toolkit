@@ -20,11 +20,11 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
-### 2026-12-03 — Candidate edit round trip (integration)
+### 2026-12-03 — Candidate edit round trip (PR #6)
 
-- Integrated the supplied M365 review patch against `ff769fd` on `enhancement/candidate-roundtrip`, then hardened same-record reopen, overlapping saves, in-flight drafts and session/database boundaries. Legacy `070` preserves exact stored stages and reports confirmed save outcomes; its reviewed manifest entry is updated. The existing revision-checked coordinator and duplicate validation remain in control. See [REDESIGN.md](docs/REDESIGN.md#candidate-edit-round-trip-follow-up).
+- Integrated the supplied M365 review patch against `ff769fd` in [PR #6](https://github.com/cmlagatuz/safwat-recruitment-toolkit/pull/6), then hardened same-record reopen, overlapping saves, in-flight drafts and session/database boundaries. Legacy `070` preserves exact stored stages and reports confirmed save outcomes; its reviewed manifest entry is updated. The existing revision-checked coordinator and duplicate validation remain in control. See [REDESIGN.md](docs/REDESIGN.md#candidate-edit-round-trip-follow-up).
 - Return-to-list callbacks and announcements use the editor's opaque context and cancel on new user intent. Mobile scroll anchoring no longer oscillates when the sticky strip compacts; strip colors and compact labels follow the active theme. Four focused candidate suites join the existing eleven browser suites, using the shared full-script fixture and real local vendors. Missing vendors fail setup instead of using stubs.
-- Release through the existing GitHub → Firebase gates. Verify the exact integration PR/head, all three CI jobs, the main Hosting run and live asset parity before reporting deployment. Existing blank stages need a separate data review; add-candidate, bulk and visa save feedback remain follow-up work. No data migration, account change or RTDB-rule change is included.
+- Local acceptance passed 114 application scripts, 31 unit/structure tests, 20 rules emulator tests and all 15 Chromium suites. Release evidence is recorded in PR #6. Verify its exact head, all three CI jobs, the main Hosting run and live asset parity before reporting deployment. Existing blank stages need a separate data review; add-candidate, bulk and visa save feedback remain follow-up work. No data migration, account change or RTDB-rule change is included.
 
 ### 2026-12-03 — Enterprise workspace redesign (PR #4)
 
