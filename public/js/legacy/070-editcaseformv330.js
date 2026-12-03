@@ -26,6 +26,20 @@
   ];
   const SAL_FIELDS=[['basicSalary','Basic'],['foodAllowance','Food'],['housingAllowance','Housing'],['transportationAllowance','Transport'],['specialAllowance','Special']];
 
+  /* Stage choices: the v3.3.0 list, then the application's seed and custom
+     stages, then the record's exact stored value. A record opened for editing
+     must never lose or silently swap a stage that is missing from STAGES. */
+  function stageOptions(current){
+    const out=[]; const seen=new Set(); const add=(s)=>{ const v=String(s==null?'':s); if(!v.trim()||seen.has(upc(v))) return; seen.add(upc(v)); out.push(v); };
+    STAGES.forEach(add);
+    try{ if(typeof getStageOptions==='function') getStageOptions(window.DB, null).forEach(add); }catch(e){}
+    ((window.DB&&Array.isArray(window.DB.customStages))?window.DB.customStages:[]).forEach(add);
+    const cur=String(current==null?'':current);
+    if(cur.trim()&&!out.includes(cur)){ const i=out.findIndex(v=>upc(v)===upc(cur)); if(i>=0) out[i]=cur; else out.push(cur); }
+    if(!cur.trim()) out.unshift({value:cur,label:'Unspecified — keep current stage'});
+    return out;
+  }
+
   /* ===== datalists ===== */
   function uniq(arr){ return [...new Set(arr.filter(Boolean).map(x=>String(x).trim()))].sort((a,b)=>a.localeCompare(b)); }
   function optionsHtml(id, items){ return '<datalist id="'+id+'">'+items.map(v=>'<option value="'+esc(v)+'">').join('')+'</datalist>'; }
@@ -45,7 +59,79 @@
   function dateField(id, label){ return '<div class="rc-field"><label>'+esc(label)+'</label><input id="'+id+'" type="date"></div>'; }
 
   /* ===== render form ===== */
-  let CURRENT=null;   /* the record being edited (live DB object or a new blank) */
+  let EDITOR=null;
+  let epoch=0, requestSequence=0, checkingContext=false;
+  const contexts=new WeakMap(), pending=new Set(), pendingById=new Map();
+  const CLOUD_PATH='safwat/databases/main';
+  function access(){
+    try{
+      const user=window.firebase&&window.firebase.auth&&window.firebase.auth().currentUser;
+      const profile=window.EntRbac&&window.EntRbac.myRecord;
+      if(!document.body.classList.contains('ent-authenticated')||!user||!user.uid||!user.emailVerified||user.isAnonymous||!profile||profile.disabled||!['editor','admin'].includes(profile.role)) return null;
+      if(profile.uid&&profile.uid!==user.uid) return null;
+      return {uid:user.uid,user,profile,role:profile.role};
+    }catch(e){ return null; }
+  }
+  function sameAccess(a,b){ return a===b||!!(a&&b&&a.uid===b.uid&&a.user===b.user&&a.profile===b.profile&&a.role===b.role); }
+  function databaseScope(){
+    try{ return [!!window._entCloudMode,window.DB_FILE_HANDLE,window.EntSync&&window.EntSync.dbRef&&String(window.EntSync.dbRef)]; }
+    catch(e){ return [!!window._entCloudMode,window.DB_FILE_HANDLE,null]; }
+  }
+  function sameScope(a,b){ return a.every((value,i)=>value===b[i]); }
+  let observedAccess=access(), observedDb=window.DB, observedScope=databaseScope();
+  // A successful realtime echo may replace DB. Only an advancing, registered
+  // revision of the same submitted snapshot can retain this presentation epoch.
+  function ownSaveEcho(from,to){
+    const persistence=window.SafwatPersistence;
+    if(!from||!to||!persistence) return false;
+    const version=persistence.versionFor(to,CLOUD_PATH);
+    if(!Number.isInteger(version)) return false;
+    for(const operation of pending){
+      if(operation.db!==from||operation.epoch!==epoch||!Number.isInteger(operation.version)||version<=operation.version) continue;
+      const written=persistence.versionFor(from,CLOUD_PATH);
+      if(version!==operation.version+1&&version!==written) continue;
+      if(persistence.signature(from)===persistence.signature(to)) return true;
+    }
+    return false;
+  }
+  function invalidateContext(reason){
+    epoch++; pendingById.clear(); pending.clear(); close();
+    document.dispatchEvent(new CustomEvent('safwat:case-context-reset',{detail:{reason}}));
+  }
+  const contextObserver=new MutationObserver(records=>syncContext(records));
+  function syncContext(records){
+    if(checkingContext) return;
+    checkingContext=true;
+    try{
+      records=(records||[]).concat(contextObserver.takeRecords());
+      const authority=access(), db=window.DB, scope=databaseScope();
+      // Looking at old class values also catches sign-out/sign-in within one
+      // task, before a MutationObserver would otherwise see the access loss.
+      const lostAccess=records.some(record=>record.target===document.body&&record.type==='attributes'&&!String(record.oldValue||'').split(/\s+/).includes('ent-authenticated'));
+      const accessChanged=!sameAccess(observedAccess,authority);
+      const databaseChanged=!sameScope(observedScope,scope)||(db!==observedDb&&!ownSaveEcho(observedDb,db));
+      observedAccess=authority; observedDb=db; observedScope=scope;
+      if(lostAccess||accessChanged||databaseChanged) invalidateContext(lostAccess||accessChanged?'access':'database');
+    }finally{ checkingContext=false; }
+  }
+  function captureContext(){
+    syncContext();
+    if(!observedAccess||!observedDb) return null;
+    const token=Object.freeze({}); contexts.set(token,epoch); return token;
+  }
+  function isContextCurrent(token){ syncContext(); return !!token&&!!observedAccess&&!!observedDb&&contexts.get(token)===epoch; }
+  window.SafwatCaseEditor=Object.freeze({captureContext,isContextCurrent});
+  contextObserver.observe(document.body,{attributes:true,attributeFilter:['class'],attributeOldValue:true});
+  if($('entRolePill')) contextObserver.observe($('entRolePill'),{childList:true,subtree:true,characterData:true});
+  setInterval(syncContext,250);
+  function stageValue(rec){ return rec.stage==null?'':String(rec.stage); }
+  function draftSignature(){ return JSON.stringify([...$('rcBody').querySelectorAll('input,select')].map(el=>[el.id,el.value])); }
+  function saveState(busy,message){
+    const button=$('rc_save'); if(!button) return;
+    button.disabled=busy; button.textContent=busy?'Saving…':'Save';
+    if(busy) button.setAttribute('aria-busy','true'); else button.removeAttribute('aria-busy');
+    $('rc_saveStatus').textContent=message||'';
+  }
 
   function buildForm(rec){
     return dataListsHtml()+
@@ -61,7 +147,7 @@
       /* STATUS & CLASSIFICATION */
       '<div class="rc-sec"><h3>Status &amp; Classification</h3><div class="rc-grid">'+
         field('Client','rc_client',{list:'rc_clients'})+
-        selectField('Status (Stage)','rc_stage', STAGES, rec.stage||'PENDING OFFER LETTER')+
+        selectField('Status (Stage)','rc_stage', stageOptions(rec.stage), stageValue(rec))+
         selectField('Recruitment Type','rc_type', RECRUITMENT_TYPES, rec.recruitmentType||'LOCAL_TRANSFER')+
         field('Position','rc_position2',{list:'rc_positions'})+
       '</div></div>'+
@@ -85,7 +171,7 @@
         '<div class="rc-field rc-sal-suffix"><label>Total (auto)</label><input id="rc_totalSalary" type="text" readonly></div>'+
       '</div></div>'+
       /* ACTIONS */
-      '<div class="rc-actions"><button type="button" class="secondary" id="rc_cancel">Cancel</button><button type="button" class="primary" id="rc_save">Save</button></div>';
+      '<div class="rc-actions"><p class="rc-save-status" id="rc_saveStatus" role="status" aria-live="polite"></p><button type="button" class="secondary" id="rc_cancel">Cancel</button><button type="button" class="primary" id="rc_save">Save</button></div>';
   }
 
   /* dd/mm/yyyy or ISO → yyyy-mm-dd for <input type=date>; leave unknown as-is (empty) */
@@ -105,7 +191,7 @@
     $('rc_email').value=rec.email||'';
     $('rc_phone').value=rec.phone||rec.phoneNumber||'';
     $('rc_client').value=rec.client||'';
-    $('rc_stage').value=rec.stage||'PENDING OFFER LETTER';
+    $('rc_stage').value=stageValue(rec);
     $('rc_type').value=rec.recruitmentType||'LOCAL_TRANSFER';
     $('rc_visaCategory').value=rec.visaCategory||'';
     $('rc_agency').value=rec.agency||'';
@@ -131,25 +217,36 @@
 
   function open(recOrId){
     if(!window.DB){ Toast().err('Database not open'); return; }
+    const context=captureContext();
+    if(!context){ Toast().warn('Editing unavailable','An approved editor or administrator session is required.'); return; }
     let rec=null;
-    if(recOrId && typeof recOrId==='object') rec=recOrId;
-    else if(recOrId){ rec=((window.DB.recruitmentCases)||[]).find(c=>c.id===recOrId)||null; }
+    const requestedId=recOrId&&typeof recOrId==='object'?recOrId.id:recOrId;
+    if(requestedId){ rec=((window.DB.recruitmentCases)||[]).find(c=>c.id===requestedId)||null; }
+    if(requestedId&&!rec){ Toast().err('Candidate unavailable','The record is no longer in this database.'); return; }
     const isNew=!rec;
     if(isNew){ rec={ id:null, recruitmentType:'LOCAL_TRANSFER', stage:'PENDING OFFER LETTER', requestDate:new Date().toISOString().slice(0,10) }; }
-    CURRENT=rec;
+    EDITOR={rec,context,stage:stageValue(rec),request:null,waitingFor:pendingById.get(rec.id)||null};
     $('rcIdTag').textContent=rec.id?('· '+rec.id):'· NEW';
     $('rcBody').innerHTML=buildForm(rec);
     fillForm(rec); wire();
+    if(EDITOR.waitingFor) saveState(true,'A previous save for this candidate is still pending. Your current entries have not been submitted.');
     $('rcOverlay').classList.add('open');
     log('Opened editor for '+(rec.id||'NEW'));
   }
-  function close(){ $('rcOverlay').classList.remove('open'); CURRENT=null; }
+  function close(){
+    EDITOR=null;
+    $('rcOverlay').classList.remove('open'); $('rcBody').replaceChildren(); $('rcIdTag').textContent='';
+  }
 
   function save(){
-    if(!window.DB){ Toast().err('Database not open'); return; }
+    const editor=EDITOR;
+    if(!editor||!isContextCurrent(editor.context)) return;
+    if(editor.request||pendingById.has(editor.rec.id)) return;
     const name=($('rc_name').value||'').trim();
     if(!name){ Toast().err('Name is required'); $('rc_name').focus(); return; }
-    const rec=CURRENT || {};
+    const rec=editor.rec.id?(window.DB.recruitmentCases||[]).find(row=>row.id===editor.rec.id):editor.rec;
+    if(!rec){ Toast().err('Candidate unavailable','The record is no longer in this database.'); return; }
+    editor.rec=rec;
     const isNew=!rec.id;
     rec.name=name;
     rec.nationality=($('rc_nationality').value||'').trim().toUpperCase();
@@ -158,7 +255,11 @@
     rec.email=($('rc_email').value||'').trim();
     rec.phone=($('rc_phone').value||'').trim();
     rec.client=($('rc_client').value||'').trim();
-    rec.stage=$('rc_stage').value;
+    const stage=$('rc_stage');
+    // An untouched blank/null/missing stage remains blank/null/missing. Only
+    // an explicit, available selection changes the stored stage.
+    if(stage.selectedIndex>=0&&stage.value!==editor.stage) rec.stage=stage.value;
+    editor.stage=stageValue(rec);
     rec.recruitmentType=$('rc_type').value;
     /* conditional fields — only persist the relevant set, clear the other */
     if(isOverseas(rec.recruitmentType)){ rec.visaCategory=($('rc_visaCategory').value||'').trim().toUpperCase(); rec.agency=($('rc_agency').value||'').trim(); rec.iqama=''; rec.iban=''; }
@@ -175,12 +276,54 @@
       window.DB.recruitmentCases=window.DB.recruitmentCases||[]; window.DB.recruitmentCases.push(rec);
     }
     if(typeof window.makeIdCounter==='function'&&window.DB){ try{ window.DB_ID_COUNTER=window.makeIdCounter(window.DB); }catch{} }
-    if(window.dbSave){ try{ window.dbSave(); }catch(e){ log('save err '+e.message); } }
+    const operation={id:rec.id,isNew,editor,context:editor.context,epoch,db:window.DB,version:window.SafwatPersistence?.versionFor(window.DB,CLOUD_PATH),requestId:++requestSequence,draft:draftSignature()};
+    const label=rec.name+' · '+rec.id;
+    pending.add(operation); pendingById.set(rec.id,operation); editor.request=operation;
+    saveState(true,'Saving to the shared database…');
+    const report=(outcome,message)=>document.dispatchEvent(new CustomEvent('safwat:case-save',{detail:{id:operation.id,isNew,outcome,message:message||'',context:operation.context,requestId:operation.requestId}}));
+    report('pending');
+    let write;
+    try{ if(typeof window.dbSave!=='function') throw new Error('Saving is unavailable, so the change was not written.'); write=window.dbSave(); }
+    catch(e){ write=Promise.reject(e); }
     if(window.refreshPipelineView){ try{ window.refreshPipelineView(); }catch{} }
     if(window.Audit&&window.Audit.push){ try{ window.Audit.push(isNew?'create':'update','recruitmentCase',rec.id,null,'Edited via case form'); }catch{} }
-    Toast().ok('Saved', rec.name+' · '+rec.id);
-    log('Saved '+rec.id+(isNew?' (new)':''));
-    close();
+    /* The editor stays open until the existing revision-checked coordinator
+       answers. Success closes it; a refusal or conflict keeps the entered
+       values on screen and in the local database for recovery. */
+    const mine=()=>EDITOR===editor&&editor.request===operation&&$('rcOverlay').classList.contains('open');
+    const release=()=>{
+      pending.delete(operation);
+      if(pendingById.get(operation.id)===operation) pendingById.delete(operation.id);
+      if(editor.request===operation) editor.request=null;
+    };
+    const settle=(message,success)=>{
+      const ownsForm=mine(), unchanged=ownsForm&&draftSignature()===operation.draft;
+      release();
+      if(ownsForm){
+        saveState(false,success&&!unchanged?'Earlier changes were saved. Your current entries have not been saved yet.':message);
+        if(success&&unchanged) close();
+      }else if(EDITOR&&EDITOR.waitingFor===operation){
+        EDITOR.waitingFor=null;
+        saveState(false,success?'The previous save completed. Your current entries have not been submitted.':message);
+      }
+    };
+    Promise.resolve(write).then(result=>{
+      if(!isContextCurrent(operation.context)){ release(); return; }
+      if(result!==true){
+        const message=result===false?'Not saved yet. Your entries remain here; check the save status before retrying.':'Save was not confirmed. Your entries remain here; check the save status before retrying.';
+        if(mine()) Toast().warn(result===false?'Not saved yet':'Not saved',label+' — '+message);
+        report(result===false?'retrying':'failed',message); settle(message,false);
+      }else{
+        if(mine()&&draftSignature()===operation.draft) Toast().ok('Saved',label);
+        report('saved'); log('Saved '+operation.id+(isNew?' (new)':'')); settle('',true);
+      }
+    },err=>{
+      if(!isContextCurrent(operation.context)){ release(); return; }
+      const conflict=err&&err.code==='SAVE_CONFLICT', msg=(err&&err.message)||'The write did not complete.';
+      if(mine()) Toast().err(conflict?'Save stopped':'Not saved',label+' — '+msg);
+      report(conflict?'conflict':'failed',msg); log('save err '+msg);
+      settle((conflict?'Save stopped: ':'Not saved: ')+msg+' Your entries are still in this form.',false);
+    });
   }
   function genCaseId(){ if(window.DB_ID_COUNTER&&typeof window.DB_ID_COUNTER.nextCase==='number'){ const n=window.DB_ID_COUNTER.nextCase++; return (typeof window.padId==='function')?window.padId('RC',n):('RC-'+String(n).padStart(6,'0')); } const recs=(window.DB&&window.DB.recruitmentCases)||[]; let max=0; recs.forEach(c=>{ const m=/RC-(\d+)/.exec(c.id||''); if(m) max=Math.max(max,parseInt(m[1],10)); }); return 'RC-'+String(max+1).padStart(6,'0'); }
 

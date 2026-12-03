@@ -304,11 +304,26 @@
     if (key === 'pipeline' || key === 'visa') { renderScope(key); if (key === 'pipeline') updateBoard(); }
   });
 
+  // Display-only formatting. Stored values are never rewritten.
+  const riyadhStamp = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Riyadh' });
+  const amount = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+  const moneyFields = new Set(['basicSalary','foodAllowance','housingAllowance','transportationAllowance','specialAllowance','totalSalary']);
+  function displayValue(name, value) {
+    if ((name === 'updatedAt' || name === 'createdAt') && /T\d{2}:\d{2}/.test(String(value))) {
+      const at = new Date(value); if (!Number.isNaN(at.getTime())) return riyadhStamp.format(at) + ' Riyadh';
+    }
+    if (name === 'recruitmentType') {
+      try { if (typeof RECRUITMENT_TYPE_LABELS !== 'undefined' && RECRUITMENT_TYPE_LABELS[value]) return RECRUITMENT_TYPE_LABELS[value]; } catch { /* Labels are owned by the legacy app. */ }
+    }
+    if (moneyFields.has(name) && value !== '' && Number.isFinite(Number(value))) return amount.format(Number(value));
+    return String(value);
+  }
   function fieldSection(title, row, fields) {
     const section = element('section', undefined, 'ws-record-section'), dl = element('dl', undefined, 'ws-record-fields');
     for (const [name, label] of fields) {
       const value = row[name]; if (value === undefined || value === null || value === '') continue;
-      const dd = element('dd', String(value)); dd.dir = 'auto';
+      const dd = element('dd', displayValue(name, value)); dd.dir = 'auto';
+      if (moneyFields.has(name) || /date|At$/.test(name)) dd.classList.add('ws-num');
       dl.append(element('dt', label), dd);
     }
     if (!dl.children.length) return null;
@@ -321,6 +336,9 @@
     inspected = { kind, id: String(id) }; inspectedRole = role();
     $('wsRecordTitle').textContent = record.name || record.fullName || (kind === 'visa' ? 'Visa details' : 'Candidate details');
     const body = $('wsRecordBody'); body.replaceChildren();
+    const summary = element('p', undefined, 'ws-record-summary');
+    for (const part of (kind === 'visa' ? [record.statusVisa, record.client, record.id] : [record.stage, record.client, record.id]).filter(v => v != null && String(v).trim())) summary.append(element('bdi', String(part)));
+    if (summary.children.length) body.append(summary);
     const groups = kind === 'visa' ? [
       ['Overview', [['id','Record ID'],['nationality','Nationality'],['client','Client'],['visaCategory','Visa category'],['registeredAgencyName','Agency'],['sponsor','Sponsor']]],
       ['Assignment', [['statusVisa','Visa status'],['linkedRecruitmentCaseId','Linked candidate'],['visaDocumentNumber','Visa document number']]],
@@ -352,9 +370,14 @@
     const editButton = () => [...($(key + 'MainTable')?.querySelectorAll('button[data-action][data-id]') || [])].find(b => b.dataset.action === (kind === 'visa' ? 'edit-visa' : 'edit-case') && String(b.dataset.id) === String(id) && controlAvailable(b));
     if (edit) {
       edit.hidden = !canEdit() || (!editButton() && typeof window[editFunction] !== 'function');
+      edit.textContent = kind === 'visa' ? 'Edit visa' : 'Edit candidate';
       edit.onclick = () => {
         if (!permitted(key) || !canEdit() || !records(key).some(r => String(r.id) === String(id))) return;
-        recordDialog.close(); open(key);
+        // Remember the list position before the dialog closes, and stay in
+        // place when the record's workspace is already open.
+        if (kind !== 'visa' && $('panel-pipeline')?.classList.contains('active')) rememberReturn(String(id));
+        recordDialog.close();
+        if (!$('panel-' + key)?.classList.contains('active')) open(key);
         // Clicking the actual row control preserves later validation, lock and
         // editor interceptors, including the current R-02 case form.
         const existing = editButton();
@@ -555,5 +578,156 @@
       updateBoard();
     }
   }, 1500);
+  /* ---------- candidate edit round trip ----------
+     The editor owns persistence and the opaque authorization/database context.
+     This layer restores list position only while that context is still current. */
+  const editor = $('rcOverlay'), editorCard = $('rcCard');
+  const saveStates = new Map(), pendingFrames = new Set();
+  let returnTarget = null, editorOpener = null, editorWasOpen = false, keepFocus = null;
+  let restoreGeneration = 0, focusGeneration = 0, announcementGeneration = 0;
+  const live = element('p', '', 'ws-visually-hidden'); live.id = 'wsCaseLive'; live.setAttribute('aria-live', 'polite'); live.setAttribute('role', 'status'); document.body.append(live);
+  const captureContext = () => window.SafwatCaseEditor?.captureContext() || null;
+  const currentContext = context => !!context && signedIn() && canEdit() && window.SafwatCaseEditor?.isContextCurrent(context) === true;
+  const saveLabels = { pending: 'Saving…', saved: 'Saved', retrying: 'Not saved yet', failed: 'Not saved', conflict: 'Save stopped — conflict' };
+  function nextFrame(context, callback) {
+    if (!currentContext(context)) return;
+    const handle = requestAnimationFrame(() => { pendingFrames.delete(handle); if (currentContext(context)) callback(); });
+    pendingFrames.add(handle);
+  }
+  function announce(text, context = captureContext()) {
+    if (!currentContext(context)) return;
+    const generation = ++announcementGeneration;
+    live.textContent = '';
+    nextFrame(context, () => { if (generation === announcementGeneration) live.textContent = text; });
+  }
+  // The candidate list scrolls inside its own container as well as the page.
+  function listScrollers() {
+    const out = [];
+    for (let node = $('pipelineMainTable')?.parentElement; node && node !== document.body; node = node.parentElement) {
+      if (node.scrollHeight > node.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowY)) out.push(node);
+    }
+    return out;
+  }
+  function rememberReturn(id) {
+    const context = captureContext();
+    returnTarget = context ? { context, id: String(id || ''), y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) } : null;
+  }
+  function editingId() { const match = /RC-\d+/.exec($('rcIdTag')?.textContent || ''); return match ? match[0] : ''; }
+  function caseRow(id) {
+    return id ? [...($('pipelineMainTable')?.tBodies[0]?.rows || [])].find(tr => tr.dataset.wsRecordId === String(id) || [...tr.querySelectorAll('[data-id]')].some(el => el.dataset.id === String(id))) : null;
+  }
+  function markRows() {
+    const body = $('pipelineMainTable')?.tBodies[0]; if (!body) return;
+    for (const [id, state] of saveStates) if (!currentContext(state.context)) { clearTimeout(state.timer); saveStates.delete(id); }
+    if (keepFocus && Date.now() < keepFocus.until && currentContext(keepFocus.context) && $('panel-pipeline')?.classList.contains('active')) {
+      const active = document.activeElement;
+      if ((!active || active === document.body || !active.isConnected) && !editor?.classList.contains('open') && !recordDialog.open) {
+        for (const [el, top] of keepFocus.inner) if (el.isConnected && Math.abs(el.scrollTop - top) > 2) el.scrollTop = top;
+        caseRow(keepFocus.id)?.querySelector('[data-ws-inspect]')?.focus({ preventScroll: true });
+      }
+    } else keepFocus = null;
+    for (const tr of body.rows) {
+      const state = saveStates.get(tr.dataset.wsRecordId || ''), outcome = state?.outcome || '';
+      if ((tr.dataset.wsSave || '') !== outcome) { if (outcome) tr.dataset.wsSave = outcome; else delete tr.dataset.wsSave; }
+      const link = tr.querySelector('[data-ws-inspect]'); if (!link) continue;
+      const text = outcome ? saveLabels[outcome] || '' : '';
+      if ((link.dataset.wsSaveLabel || '') !== text) { if (text) link.dataset.wsSaveLabel = text; else delete link.dataset.wsSaveLabel; }
+    }
+  }
+  function returnToList() {
+    const generation = ++restoreGeneration, target = returnTarget, opener = editorOpener;
+    returnTarget = null; editorOpener = null;
+    if (!target || !currentContext(target.context) || !$('panel-pipeline')?.classList.contains('active')) {
+      if (opener && currentContext(opener.context) && opener.el.isConnected && opener.el.offsetParent !== null && !recordDialog.open) opener.el.focus({ preventScroll: true });
+      return;
+    }
+    nextFrame(target.context, () => nextFrame(target.context, () => {
+      if (generation !== restoreGeneration || editor?.classList.contains('open') || recordDialog.open || !$('panel-pipeline')?.classList.contains('active')) return;
+      window.scrollTo({ top: target.y, behavior: 'instant' });
+      for (const [el, top] of target.inner) if (el.isConnected) el.scrollTop = top;
+      const row = caseRow(target.id);
+      if (!row) {
+        if (target.id) announce(target.id + ' is not in the current filtered list. Clear or change filters to see it.', target.context);
+        const heading = document.querySelector('#panel-pipeline h2');
+        if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+        return;
+      }
+      const box = row.getBoundingClientRect(), frame = listScrollers()[0]?.getBoundingClientRect();
+      const top = Math.max(64, frame ? frame.top : 0), bottom = Math.min(innerHeight - 48, frame ? frame.bottom : innerHeight);
+      if (box.top < top || box.bottom > bottom) row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      (row.querySelector('[data-ws-inspect]') || row.querySelector('button,input'))?.focus({ preventScroll: true });
+      keepFocus = { context: target.context, id: target.id, until: Date.now() + 4000, inner: listScrollers().map(el => [el, el.scrollTop]) };
+    }));
+  }
+  function clearRoundTrip() {
+    restoreGeneration++; focusGeneration++; announcementGeneration++;
+    for (const handle of pendingFrames) cancelAnimationFrame(handle);
+    pendingFrames.clear();
+    saveStates.forEach(state => clearTimeout(state.timer)); saveStates.clear();
+    returnTarget = null; editorOpener = null; keepFocus = null; live.textContent = ''; markRows();
+  }
+  // New user intent wins over restoring focus after a realtime table render.
+  function userIntent(event) {
+    keepFocus = null;
+    if (!editor?.classList.contains('open') && !recordDialog.open) restoreGeneration++;
+  }
+  for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) document.addEventListener(type, userIntent, { capture: true, passive: true });
+  nav.addEventListener('click', () => { restoreGeneration++; keepFocus = null; returnTarget = null; editorOpener = null; });
+  if (editor && editorCard) {
+    const title = editorCard.querySelector('#rcHead h2');
+    if (title && !title.id) title.id = 'rcTitle';
+    editorCard.setAttribute('role', 'dialog'); editorCard.setAttribute('aria-modal', 'true'); editorCard.setAttribute('aria-labelledby', 'rcTitle');
+    $('rcClose')?.setAttribute('aria-label', 'Close editor without saving');
+    new MutationObserver(() => {
+      const isOpen = editor.classList.contains('open');
+      if (isOpen === editorWasOpen) return;
+      editorWasOpen = isOpen;
+      const generation = ++focusGeneration;
+      if (isOpen) {
+        restoreGeneration++; keepFocus = null;
+        const context = captureContext(), id = editingId();
+        if (!context) return;
+        if (returnTarget && !currentContext(returnTarget.context)) returnTarget = null;
+        if (!returnTarget && $('panel-pipeline')?.classList.contains('active')) rememberReturn(id);
+        if (returnTarget && !returnTarget.id) returnTarget.id = id;
+        const opener = document.activeElement;
+        editorOpener = opener && opener !== document.body && !editor.contains(opener) ? { context, el: opener } : null;
+        nextFrame(context, () => { if (generation === focusGeneration && editor.classList.contains('open') && !$('dupDlg')?.classList.contains('open')) $('rc_name')?.focus({ preventScroll: true }); });
+      } else returnToList();
+    }).observe(editor, { attributes: true, attributeFilter: ['class'] });
+    editor.addEventListener('keydown', event => {
+      if (!editor.classList.contains('open') || $('dupDlg')?.classList.contains('open')) return;
+      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); $('rcClose')?.click(); return; }
+      if (event.key !== 'Tab') return;
+      const items = [...editorCard.querySelectorAll('button,input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0], last = items.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    });
+  }
+  document.addEventListener('safwat:case-save', event => {
+    const { id, outcome, message, context, requestId } = event.detail || {};
+    if (!id || !saveLabels[outcome] || !currentContext(context)) return;
+    const previous = saveStates.get(id);
+    if (previous && Number.isFinite(requestId) && Number.isFinite(previous.requestId) && requestId < previous.requestId) return;
+    clearTimeout(previous?.timer);
+    const state = { outcome, context, requestId };
+    if (outcome === 'saved') state.timer = setTimeout(() => { if (saveStates.get(id) === state) { saveStates.delete(id); markRows(); } }, 8000);
+    saveStates.set(id, state); markRows();
+    const name = records('pipeline').find(row => String(row.id) === String(id))?.name || id;
+    const hidden = $('panel-pipeline')?.classList.contains('active') && !caseRow(id) ? ' Not shown with the current filters.' : '';
+    if (outcome !== 'pending') announce(name + ': ' + saveLabels[outcome] + (outcome === 'saved' ? '.' : message ? '. ' + message : '.') + hidden, context);
+  });
+  new MutationObserver(markRows).observe($('pipelineMainTable') || document.body, { childList: true, subtree: true });
+  document.addEventListener('safwat:case-context-reset', clearRoundTrip);
+  new MutationObserver(() => { if (!signedIn()) clearRoundTrip(); })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  // Inspector actions sit beside the title instead of after every section.
+  (() => {
+    const head = recordDialog.querySelector('.ws-dialog-head'), bar = element('div', undefined, 'ws-record-actions');
+    if (!head || !$('wsRecordEdit') || !$('wsRecordOpen')) return;
+    bar.append($('wsRecordEdit'), $('wsRecordOpen')); head.after(bar);
+  })();
   installScopes(); session(); refreshExtras(); menu(false);
 })();
