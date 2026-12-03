@@ -121,6 +121,12 @@ function between(text, start, end) {
     assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), true);
     assert.equal(await page.locator('#wsRecordBody img, #wsRecordTitle img').count(), 0);
     assert.match(await page.locator('#wsRecordTitle').textContent(), /<img/);
+    // Native close dispatch is queued after `open` changes. Wait for the actual
+    // cleanup listener before checking the privacy postcondition.
+    await page.waitForFunction(() => !document.getElementById('wsSearchDialog').open
+      && document.getElementById('wsSearch').value === ''
+      && document.getElementById('wsResults').childElementCount === 0
+      && document.getElementById('wsSearchStatus').textContent === '', null, { timeout: 5000 });
     assert.equal(await page.locator('#wsSearch').inputValue(), '');
     await page.locator('#wsRecordClose').click();
     await page.locator('#wsFind').click();
