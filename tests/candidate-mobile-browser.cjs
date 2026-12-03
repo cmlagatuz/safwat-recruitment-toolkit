@@ -104,14 +104,27 @@ async function screenshot(page, name) {
         await page.waitForFunction(() => !document.getElementById('entR02Bar').classList.contains('is-stuck'));
         const prefix = `${name}-${size}`, mobile = size === 'mobile';
         await assertContained(page, prefix + ' pipeline');
-        if (mobile) {
-          // The original bug occurs just after the sentinel crosses the viewport:
-          // 500px alternated with about 160px as the 622px strip became 304px.
-          const threshold = await page.locator('#entR02BarSentinel').evaluate(el => el.getBoundingClientRect().top + scrollY);
-          for (const target of [Math.round(threshold - 20), Math.round(threshold + 80), Math.round(threshold + 240), 0]) {
-            stable(await sampleScroll(page, target), target, prefix + ' sticky threshold');
-          }
-          await screenshot(page, `after-candidate-pipeline-${prefix}-top`);
+        // Both desktop and mobile can cross back over the sticky threshold
+        // when browser anchoring compensates for the strip's smaller height.
+        const threshold = await page.locator('#entR02BarSentinel').evaluate(el => el.getBoundingClientRect().top + scrollY);
+        for (const target of [Math.round(threshold - 20), Math.round(threshold + 80), Math.round(threshold + 240), 0]) {
+          stable(await sampleScroll(page, target), target, prefix + ' sticky threshold');
+        }
+        if (mobile) await screenshot(page, `after-candidate-pipeline-${prefix}-top`);
+        else {
+          // Exercise Playwright's ordinary pointer/scroll actionability against
+          // the real enabled row control, including the legacy capture handler.
+          // The desktop anchoring loop previously kept this button moving each
+          // frame, causing native Edit clicks to stall or time out.
+          const nativeId = 'RC-000009';
+          await page.locator(`#pipelineMainTable button[data-action="edit-case"][data-id="${nativeId}"]`).click();
+          await page.waitForSelector('#rcOverlay.open');
+          assert.match(await page.locator('#rcIdTag').textContent(), new RegExp(nativeId), prefix + ': native Edit opens the exact candidate');
+          await page.locator('#rc_cancel').click();
+          await page.waitForSelector('#rcOverlay.open', { state: 'hidden' });
+          await page.waitForFunction(id => document.activeElement?.dataset?.wsInspect === id, nativeId);
+          const nativeReturnY = await page.evaluate(() => scrollY);
+          stable(await sampleScroll(page, nativeReturnY), nativeReturnY, prefix + ' native Edit return');
         }
 
         // Position the nested table below the actual pinned strip, then scroll
