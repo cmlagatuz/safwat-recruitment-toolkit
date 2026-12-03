@@ -149,6 +149,34 @@ async function withFixture(label, test) {
     });
   }
 
+  await withFixture('untouched editor receives its initial Name focus', async page => {
+    await holdWorkspaceFrames(page);
+    await openEditor(page, FIRST, false);
+    assert.ok(await page.evaluate(() => window.__candidateFrames.held.size > 0), 'initial workspace focus is queued');
+    await page.evaluate(() => window.__candidateFrames.flush());
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'rc_name', 'untouched opening still focuses Name');
+  });
+
+  await withFixture('first-frame input keeps focus and typed text', async page => {
+    await holdWorkspaceFrames(page);
+    await openEditor(page, FIRST, false);
+    assert.ok(await page.evaluate(() => window.__candidateFrames.held.size > 0), 'initial workspace focus is queued');
+    const originalName = await page.locator('#rc_name').inputValue();
+    // Model the real focus/selection -> text-insertion gap without a sleep:
+    // release the application's queued focus only after Phone owns selection.
+    await page.locator('#rc_phone').focus();
+    await page.locator('#rc_phone').evaluate(input => input.select());
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'rc_phone', 'Phone owns input before the initial frame runs');
+    await page.evaluate(() => window.__candidateFrames.flush());
+    await page.keyboard.insertText('0533333333');
+    const result = await page.evaluate(() => ({
+      focus: document.activeElement?.id,
+      phone: document.getElementById('rc_phone').value,
+      name: document.getElementById('rc_name').value
+    }));
+    assert.deepEqual(result, { focus: 'rc_phone', phone: '0533333333', name: originalName }, 'queued initial focus must not redirect a Phone edit into Name');
+  });
+
   await withFixture('new editor owns focus before an old return runs', async page => {
     await openEditor(page, FIRST);
     await holdWorkspaceFrames(page);
@@ -161,12 +189,14 @@ async function withFixture(label, test) {
       open: document.getElementById('rcOverlay').classList.contains('open'),
       record: document.getElementById('rcIdTag').textContent,
       inside: !!document.activeElement?.closest('#rcCard'),
+      focus: document.activeElement?.id,
       rowFocuses: window.__candidateFrames.focuses.filter(entry => entry.record),
       scrolls: window.__candidateFrames.scrolls.length
     }));
     assert.equal(result.open, true);
     assert.match(result.record, /RC-000002/);
     assert.equal(result.inside, true, 'focus remains inside the newly opened editor');
+    assert.equal(result.focus, 'rc_phone', 'the chosen Phone field keeps focus in the newly opened editor');
     assert.deepEqual(result.rowFocuses, [], 'old close callback never focuses the background list');
     assert.equal(result.scrolls, 0, 'old close callback never restores its scroll in the new editor');
   });
