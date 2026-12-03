@@ -1,0 +1,343 @@
+SAFWAT TOOLKIT — MICROSOFT 365 COPILOT TEXT HANDOFF
+Prepared 3 December 2026 (Asia/Riyadh)
+
+UPLOAD THESE THREE TXT FILES TO THE SAME COPILOT CONVERSATION
+
+1. Safwat_00_READ_FIRST.txt — this guide and the reconstruction program.
+2. Safwat_01_Application_Source.txt — all 190 files under public/.
+3. Safwat_02_Project_Tests_Docs.txt — the other 43 text files: AGENTS.md,
+   documentation, project configuration, rules, tests, scripts and CI workflow.
+
+These are genuine UTF-8 text documents. Source contents are readable and are
+framed by file-path/hash headers. The two source documents contain every one
+of the repository's 233 text files, totaling 2,689,714 original source bytes.
+The only omissions are 20 existing synthetic documentation screenshots, listed
+below. They remain part of the upstream repository. No runtime or test-input
+files have been omitted. Installed dependencies and Chromium were never tracked
+and are not supplied by this export.
+
+The sender tested reconstruction from these exact text documents, compared all
+233 restored files byte-for-byte with the pinned Git blobs, and ran the static
+and unit/structure checks from that reconstruction. Static: 114 JavaScript files
+parsed. Unit/structure: 31/31 passed. The sender's Node version was v24.22.3 and
+TZ=Asia/Riyadh. These are baseline results, not evidence for later edits.
+
+VERIFIED BASELINE
+
+Repository: https://github.com/cmlagatuz/safwat-recruitment-toolkit
+Commit: ff769fd9c8a1aee4146423a0870c90a02eb899a1
+Git tree: 2673ff58491eaf2c3416798e3b6714b28a46199a
+Verified current main at preparation. This remains a point-in-time snapshot.
+Release: https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/47028873159
+The release passed its static/unit, emulator and browser gates. The latter two
+gates were not rerun just to prepare this text export.
+
+Whole attachment SHA-256 values (verify original bytes, not retrieved snippets):
+- Safwat_01_Application_Source.txt: b5b56ddcf22ca07cf831df199d452fab31e74f46fd79e18e62b68f6e4f8539b0 (1,877,541 bytes; 190 source files)
+- Safwat_02_Project_Tests_Docs.txt: 89f88452b3529c0d4b27b30d1f96cc18b7fd04beb2ca3ae757b7577139f3c46c (885,261 bytes; 43 source files)
+
+CAPABILITY CHECK AND LOCAL RECONSTRUCTION
+
+First check whether the uploaded original TXT files are available to a local
+Python environment as files. Upload support alone does not establish raw-file,
+filesystem, Node.js, Chromium or GitHub access. Use only available tools.
+
+If the original bytes and Python are available, copy the Python code block below
+exactly into restore_safwat.py outside the new repository. Run it with the actual
+attachment paths and a new output directory whose parent already exists:
+
+python3 restore_safwat.py Safwat_01_Application_Source.txt Safwat_02_Project_Tests_Docs.txt safwat-recruitment-toolkit
+
+The script uses only Python's standard library. It validates both attachment
+hashes, every path and source hash, exact byte lengths, the combined manifest
+and the pinned Git blob identities before writing any source. It refuses an
+existing output directory. It preserves the two files that lack a final newline.
+Do not convert line endings, reformat the bundles or paste a shortened retrieval
+excerpt into the restorer. Its verified output must report 233 text files and
+190 public files. An error is a real transfer/reconstruction failure, not a
+reason to disable validation or guess missing content.
+
+If the session offers searchable attachment text only, inspect the relevant
+complete file blocks, name the exact paths reviewed and produce scoped design
+findings or exact proposed changes. Do not claim to have reconstructed, executed
+or visually tested the application. If only snippets are available, say which
+additional complete file blocks are needed. ChatGPT can implement the resulting
+design findings and supply a smaller targeted source extract if required.
+
+PROJECT INSTRUCTIONS AND SCOPE
+
+Read the restored AGENTS.md first, then docs/REDESIGN.md, README.md,
+docs/MODULE_MAP.md, docs/NAVIGATION.md and the relevant source/tests. The original
+repository instructions are preserved verbatim. GitHub access is blocked in the
+recipient session, so distinguish reading this uploaded snapshot from rereading
+live GitHub. ChatGPT rereads live main before integrating returned changes.
+
+Continue the merged redesign. Further improve appearance and daily usability,
+beginning with shared presentation and this candidate journey:
+
+Find → inspect → edit → save → return to the same filtered list.
+
+Audit what is already implemented before changing it. Keep Graphite, Midnight
+and Light themes, visible focus, accessible labels/dialogs and mobile usability.
+Preserve Arabic and Asia/Riyadh handling, existing data schemas/IDs, permissions,
+account approval, save/revision/conflict behavior, script/style order, filters,
+selection, imports/exports and local document processing. Preserve F-10 placement
+defaults and _approved filenames. F-01 previews actual merged DOCX text; it does
+not reproduce Word's page layout. Use synthetic records/documents throughout.
+
+Use the original brief's Unslop direction and existing attribution. The earlier
+v0-specific instructions and old redesign branch do not define this baseline.
+The GitHub → Firebase release route remains in place. This handoff covers local
+implementation and reviewable output; no production data/account/rule changes,
+direct deployment or merge is part of this offline handoff.
+
+DO NOT treat the 20 absent documentation PNGs as deletions. Do not fill them with
+placeholder files. The two separately supplied screenshots are optional visual
+references from the released baseline. Browser fixtures can generate new
+synthetic captures when their dependencies are available.
+
+ESTABLISH A COMPARISON BASELINE BEFORE EDITING
+
+After reconstruction, if Git is available, run these commands in the new source
+directory before changing any file or installing dependencies:
+
+git init
+git config core.autocrlf false
+git add -A
+git -c user.name="Safwat offline review" -c user.email="offline-review@example.invalid" commit -m "Offline text baseline ff769fd9c8a1aee4146423a0870c90a02eb899a1"
+git tag safwat-text-base
+
+That local tag represents the 233 reconstructed text files, not a new upstream
+commit and not deletion of the 20 upstream PNGs. Leave the tag unchanged.
+
+CHECKS
+
+Use Node 22 to match CI; the supported minimum is Node 20. Static and unit checks
+need no package downloads:
+
+node --version
+npm run check
+TZ=Asia/Riyadh npm test
+
+If npm is absent but Node is present:
+
+node scripts/check-scripts.js
+TZ=Asia/Riyadh node --test tests/*.test.js
+
+For intentional edits to extracted legacy assets, review the changes and update
+only their corresponding docs/asset-manifest.json hashes. That project manifest
+is separate from the baseline hashes in these uploaded text documents.
+
+For actual browser previews, use the repository's isolated fixtures. They load
+the real HTML and scripts with an in-memory Firebase replacement, local vendor
+libraries, synthetic records and blocked external requests. npm start serves
+the production-configured application; it is not this isolated fixture.
+
+If permitted downloads and browser installation are available:
+
+npm install --no-save --ignore-scripts --package-lock=false playwright@1.56.1 pdf-lib@1.17.1 jszip@3.10.1 pizzip@3.2.0 docxtemplater@3.66.4 papaparse@5.5.3 chart.js@4.4.4 xlsx@0.18.5 file-saver@2.0.5
+npx playwright install --with-deps chromium
+
+Then, from the reconstructed source root:
+
+TZ=Asia/Riyadh SAFWAT_SOURCE_ROOT="$PWD" SAFWAT_CAPTURE_BASELINE=0 SAFWAT_SCREENSHOT_DIR="$PWD/../safwat-review-captures" node tests/full-app-browser.cjs
+
+No production login or HTTP server is needed by that fixture. Other affected
+suites can run with TZ=Asia/Riyadh node tests/<suite-name>.cjs; see the actual
+.github/workflows/checks.yml for all 11 suites. Do not run code downloaded from
+an unapproved network source to bypass blocked package downloads.
+
+The rules emulator gate additionally needs Java 21 and its locked dependencies:
+
+npm ci --prefix tests/rules --ignore-scripts --no-audit --no-fund
+TZ=Asia/Riyadh tests/rules/node_modules/.bin/firebase emulators:exec --project demo-safwat-security --only database 'npm --prefix tests/rules test'
+
+Use the synthetic demo project. Report every check as passed, failed or not run,
+including the exact command and limitation. Baseline release results do not prove
+that your new implementation passes. Missing dependencies are not a reason to
+claim execution or manufacture screenshots.
+
+RETURN CHANGES AS TEXT
+
+After editing, inspect git status --short, stage only intended source changes
+and export against the baseline tag, even if you made intermediate local commits:
+
+git add -A
+git diff --cached --check
+git diff --cached --stat safwat-text-base
+git diff --cached --full-index safwat-text-base -- . > ../Safwat_changes.patch.txt
+git diff --cached --name-status safwat-text-base -- . > ../Safwat_changed_files.txt
+
+Inspect the staged list before exporting. Do not include installed dependencies,
+credentials, temporary files or generated screenshots in the code patch. Supply
+new visual screenshots separately as PNG files. The staged patch includes newly
+added text files and intentional deletions. This .txt is a readable unified diff.
+
+If Git is unavailable, return complete replacement text for each changed/new
+file, clearly labelled with its exact repository-relative path and baseline
+commit. Explicitly list intentional deletions and renames. Never substitute
+ellipses, placeholders or summaries for unchanged sections in a replacement file.
+
+Return the patch or complete changed-file text, changed-file list, implementation
+report, exact test results, screenshots when genuinely captured, draft PR
+description and prioritized backlog. ChatGPT will review and integrate against
+current GitHub main and run the required release checks. Coordination is through
+the files and the eventual GitHub PR; this does not connect the two AI sessions.
+
+OPTIONAL VISUAL REFERENCES
+
+Safwat_Current_Desktop.png is the unchanged released after-overview-desktop.png.
+Safwat_Current_Mobile.png is the unchanged released after-pipeline-mobile.png.
+They show different screens and viewport sizes. They are reference captures,
+not a claim about new edits or proof that all live workflows were tested now.
+
+OMITTED DOCUMENTATION IMAGES — PRESERVE UPSTREAM
+
+- docs/redesign/screenshots/after-candidate-detail.png
+- docs/redesign/screenshots/after-claire-desktop.png
+- docs/redesign/screenshots/after-executive-desktop.png
+- docs/redesign/screenshots/after-executive-mobile.png
+- docs/redesign/screenshots/after-offer-desktop.png
+- docs/redesign/screenshots/after-offer-merged-text.png
+- docs/redesign/screenshots/after-operations-desktop.png
+- docs/redesign/screenshots/after-overview-desktop.png
+- docs/redesign/screenshots/after-overview-mobile.png
+- docs/redesign/screenshots/after-pipeline-desktop.png
+- docs/redesign/screenshots/after-pipeline-mobile.png
+- docs/redesign/screenshots/after-signin-desktop.png
+- docs/redesign/screenshots/after-signin-mobile.png
+- docs/redesign/screenshots/after-signing-desktop.png
+- docs/redesign/screenshots/after-visa-desktop.png
+- docs/redesign/screenshots/after-visa-mobile.png
+- docs/redesign/screenshots/before-overview-desktop.png
+- docs/redesign/screenshots/before-overview-mobile.png
+- docs/redesign/screenshots/before-signin-desktop.png
+- docs/redesign/screenshots/before-signin-mobile.png
+
+RECONSTRUCTION PROGRAM — SAVE THIS CODE AS restore_safwat.py
+
+```python
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import re
+import sys
+
+COMMIT = 'ff769fd9c8a1aee4146423a0870c90a02eb899a1'
+TREE = '2673ff58491eaf2c3416798e3b6714b28a46199a'
+EXPECTED = {'1': {'sha256': 'b5b56ddcf22ca07cf831df199d452fab31e74f46fd79e18e62b68f6e4f8539b0', 'file_count': 190}, '2': {'sha256': '89f88452b3529c0d4b27b30d1f96cc18b7fd04beb2ca3ae757b7577139f3c46c', 'file_count': 43}}
+MANIFEST_SHA256 = '810926e6c02cbe32f5f5d3037b037c5b93bca7feb4f5b258d8c6ed630c7315ab'
+MAGIC = b"SAFWAT_READABLE_SOURCE_V1\n"
+START = b"SAFWAT_FILE "
+END = b"\nSAFWAT_END_FILE\n"
+FINISH = b"SAFWAT_END_SOURCE\n"
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+def compact(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+
+def load_part(path):
+    data = Path(path).read_bytes()
+    require(data.startswith(MAGIC), "Expected a readable Safwat text export")
+    end = data.find(b"\n", len(MAGIC))
+    require(end >= 0, "Missing export header")
+    header = json.loads(data[len(MAGIC):end])
+    part = str(header.get("part"))
+    require(part in EXPECTED, "Unknown source part")
+    require(hashlib.sha256(data).hexdigest() == EXPECTED[part]["sha256"],
+            "Attachment checksum mismatch; use original uploaded file bytes")
+    require(header.get("commit") == COMMIT and header.get("tree") == TREE,
+            "Unexpected GitHub baseline")
+    require(header.get("schema") == 1 and header.get("parts") == 2,
+            "Unsupported export format")
+    require(header.get("file_count") == EXPECTED[part]["file_count"],
+            "Unexpected source file count")
+    require(header.get("text_manifest_sha256") == MANIFEST_SHA256,
+            "Unexpected manifest")
+    position = end + 1
+    records = []
+    for _ in range(header["file_count"]):
+        require(data.startswith(START, position), "Missing file header")
+        end = data.find(b"\n", position)
+        require(end >= 0, "Truncated file header")
+        meta = json.loads(data[position + len(START):end])
+        relative = meta.get("path")
+        require(isinstance(relative, str) and relative != "", "Missing path")
+        require(not any(c in relative for c in ("\\", "\0", ":", "\r", "\n")),
+                "Invalid path characters")
+        pieces = relative.split("/")
+        require(not relative.startswith("/") and
+                all(p not in ("", ".", "..") for p in pieces),
+                "Invalid relative path")
+        require(str(PurePosixPath(relative)) == relative, "Noncanonical path")
+        require(meta.get("mode") == "100644", "Unexpected file mode")
+        size = meta.get("bytes")
+        require(type(size) is int and 0 <= size <= len(data), "Invalid byte count")
+        begin = end + 1
+        payload = data[begin:begin + size]
+        require(len(payload) == size, "Truncated source payload")
+        require(data.startswith(END, begin + size), "Missing exact file terminator")
+        payload.decode("utf-8")
+        require(b"\0" not in payload, "Nontext payload")
+        require(hashlib.sha256(payload).hexdigest() == meta.get("sha256"),
+                "Source SHA-256 mismatch: " + relative)
+        blob = b"blob " + str(len(payload)).encode("ascii") + b"\0" + payload
+        require(hashlib.sha1(blob).hexdigest() == meta.get("git_blob_sha1"),
+                "Git blob mismatch: " + relative)
+        require(relative.startswith("public/") == (part == "1"),
+                "Source file in wrong part")
+        records.append((meta, payload))
+        position = begin + size + len(END)
+    require(data[position:] == FINISH, "Truncated export or unexpected trailing data")
+    return part, records, header["omitted_binary_files"]
+
+def main():
+    require(len(sys.argv) == 4,
+            "Usage: python3 restore_safwat.py APP_SOURCE.txt PROJECT_SOURCE.txt NEW_DIRECTORY")
+    destination = Path(sys.argv[3]).absolute()
+    require(not destination.exists() and not destination.is_symlink(),
+            "Output directory already exists; use a new directory")
+    require(destination.parent.is_dir(), "Output parent directory does not exist")
+    parts = [load_part(sys.argv[1]), load_part(sys.argv[2])]
+    require({part for part, _, _ in parts} == {"1", "2"}, "Both source parts are required")
+    require(parts[0][2] == parts[1][2] and len(parts[0][2]) == 20,
+            "Screenshot omission metadata mismatch")
+    records = sorted(parts[0][1] + parts[1][1], key=lambda item: item[0]["path"])
+    paths = [meta["path"] for meta, _ in records]
+    require(len(records) == 233 and len(set(paths)) == 233, "Missing or duplicate files")
+    require(len({path.casefold() for path in paths}) == 233,
+            "Case-insensitive filesystem path collision")
+    require(sum(len(payload) for _, payload in records) == 2689714,
+            "Unexpected total source size")
+    manifest = [meta for meta, _ in records]
+    require(hashlib.sha256(compact(manifest)).hexdigest() == MANIFEST_SHA256,
+            "The combined source manifest does not match the verified baseline")
+    require(sum(path.startswith("public/") for path in paths) == 190,
+            "Application source incomplete")
+    # Validation above finishes before any files are written. No source is executed.
+    destination.mkdir(mode=0o700)
+    for meta, payload in records:
+        target = destination.joinpath(*meta["path"].split("/"))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as stream:
+            stream.write(payload)
+        target.chmod(0o644)
+    for meta, payload in records:
+        target = destination.joinpath(*meta["path"].split("/"))
+        require(target.read_bytes() == payload, "Written-file verification failed")
+    print(json.dumps({"status": "verified", "commit": COMMIT,
+                      "restored_text_files": 233, "public_files": 190,
+                      "source_bytes": 2689714, "omitted_documentation_pngs": 20,
+                      "destination": str(destination)}))
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, KeyError, TypeError, UnicodeError) as error:
+        print("Safwat reconstruction failed: " + str(error), file=sys.stderr)
+        sys.exit(1)
+```
