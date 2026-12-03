@@ -692,7 +692,13 @@
         if (returnTarget && !returnTarget.id) returnTarget.id = id;
         const opener = document.activeElement;
         editorOpener = opener && opener !== document.body && !editor.contains(opener) ? { context, el: opener } : null;
-        nextFrame(context, () => { if (generation === focusGeneration && editor.classList.contains('open') && !$('dupDlg')?.classList.contains('open')) $('rc_name')?.focus({ preventScroll: true }); });
+        nextFrame(context, () => {
+          if (generation !== focusGeneration || !editor.classList.contains('open') || $('dupDlg')?.classList.contains('open')) return;
+          // Staff may have already chosen a field before this opening frame.
+          // Keep that input target instead of redirecting their next keystroke.
+          if (editor.contains(document.activeElement)) return;
+          $('rc_name')?.focus({ preventScroll: true });
+        });
       } else returnToList();
     }).observe(editor, { attributes: true, attributeFilter: ['class'] });
     editor.addEventListener('keydown', event => {

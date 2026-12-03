@@ -118,6 +118,10 @@ body .app main .chart-card canvas { min-width: 0; max-width: 100% !important; }
 body .app main :is(#pipelineHeadline,#visaHeadline) { display: none; }
 body .app main .kpi-card .kpi-num { font: 500 28px/1.3 var(--ws-font) !important; color: var(--text) !important; font-variant-numeric: tabular-nums; }
 body .app main .kpi-card :is(.kpi-label,.kpi-sub) { font: 400 12px/1.4 var(--ws-font) !important; color: var(--text-soft) !important; text-transform: none !important; letter-spacing: 0; }
+/* The legacy sticky strip compacts in place at every width. A row below it
+   must not become the browser's scroll anchor: its height change otherwise
+   moves the page back across the threshold and repeatedly expands/collapses. */
+body .app #panel-pipeline { overflow-anchor: none; }
 /* The legacy strip captures its first surface inline; follow later theme changes. */
 body .app main #entR02Bar { background: var(--paper) !important; }
 body #entR02Bar.is-stuck #pipelineKpiGrid > * > *:not(:first-child) { color: var(--text-soft) !important; }
@@ -210,10 +214,6 @@ body:not(.ent-authenticated) :is(#ceoDashOv,#ceoModOv,#xdDrill,#pdCalPop,.ent-sl
   body .app main button.ws-metric:nth-child(-n+2) { border-block-end: 1px solid var(--rule) !important; }
 }
 @media(max-width:800px) {
-  /* The legacy sticky strip compacts in place. A row below it must not become
-     the browser's scroll anchor: its height change otherwise moves the page
-     back across the sticky threshold and repeatedly expands/collapses it. */
-  body .app #panel-pipeline { overflow-anchor: none; }
   /* Keep complete compact labels inside each mobile KPI cell. The legacy
      nowrap rule let the longest label paint over the adjacent value. */
   body #entR02Bar.is-stuck #pipelineKpiGrid > * { min-width: 0 !important; }
