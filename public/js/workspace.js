@@ -356,7 +356,7 @@
     const body = element('div', undefined, 'ws-copy-body');
     pane.append(head, actions, body, status);
     list.before(split); split.append(list, pane);
-    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '' };
+    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, toggle: null };
     copy.onclick = async () => {
       if (!signedIn() || !permitted(key) || !panel.selected) return;
       // Only copy visible, authorized detail text. Never copy hidden fields.
@@ -369,7 +369,8 @@
   }
   function closeInline(key) {
     const panel = inlinePanels.get(key); if (!panel) return;
-    panel.selected = null; panel.inspectedRole = '';
+    panel.selected = null; panel.inspectedRole = ''; panel.enabled = false;
+    if (panel.toggle) { panel.toggle.setAttribute('aria-pressed', 'false'); panel.toggle.textContent = 'Copy view'; }
     panel.split.classList.remove('ws-copy-active');
     panel.pane.hidden = true;
     panel.body.replaceChildren(); panel.title.textContent = key === 'visa' ? 'Visa details' : 'Candidate details';
@@ -382,7 +383,7 @@
     const record = records(key).find(r => String(r.id) === String(id)); if (!record) return;
     const panel = inline ? inlinePanel(key) : null;
     if (panel) {
-      panel.selected = String(id); panel.inspectedRole = role();
+      panel.selected = String(id); panel.inspectedRole = role(); panel.edit.hidden = false; panel.openRecord.hidden = false;
       panel.split.classList.add('ws-copy-active'); panel.pane.hidden = false;
       panel.status.textContent = '';
     } else { inspected = { kind, id: String(id) }; inspectedRole = role(); }
@@ -484,6 +485,21 @@
     const table = $(key + 'MainTable'), compact = $('ws-' + key + '-compact'), passports = $('ws-' + key + '-passports'), sort = $('ws-' + key + '-sort');
     if (!table || !compact || !passports) continue;
     const nativeOrder = new WeakMap(), hiddenColumns = new Set(); let orderIndex = 0, scheduled = false, columnsSignature = '';
+    // Opt-in copy view keeps the original table/modal workflows unchanged.
+    const copyToggle = button('Copy view', null, 'secondary');
+    copyToggle.setAttribute('aria-pressed', 'false');
+    copyToggle.setAttribute('aria-label', 'Show a compact record list and copyable details');
+    compact.closest('.ws-table-tools').append(copyToggle);
+    copyToggle.onclick = () => {
+      const pane = inlinePanel(key);
+      if (!pane) return;
+      if (pane.enabled) { closeInline(key); return; }
+      pane.enabled = true; pane.toggle = copyToggle;
+      copyToggle.textContent = 'Full table'; copyToggle.setAttribute('aria-pressed', 'true');
+      const first = [...table.tBodies[0]?.rows || []].find(tr => tr.dataset.wsRecordId);
+      if (first) inspect(key === 'visa' ? 'visa' : 'case', first.dataset.wsRecordId, true);
+      else { pane.split.classList.add('ws-copy-active'); pane.pane.hidden = false; pane.title.textContent = 'No records match'; pane.body.textContent = 'Adjust the filters to select a record.'; }
+    };
     const chooser = element('details', undefined, 'ws-columns'); chooser.append(element('summary', 'Columns'));
     const options = element('div', undefined, 'ws-column-options'); chooser.append(options);
     compact.closest('.ws-table-tools').append(chooser);
@@ -523,7 +539,7 @@
             const existingControl = cell.querySelector('button,a,input,select');
             if (!existingControl) {
               [...cell.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).forEach(node => node.remove());
-              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id, true), 'ws-record-link');
+              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id, !!inlinePanels.get(key)?.enabled), 'ws-record-link');
               link.dataset.wsInspect = id; link.setAttribute('aria-label', 'Inspect ' + (record.name || record.fullName || id));
               const nameNode = [...cell.children].find(node => /^(B|STRONG)$/.test(node.tagName) && node.textContent.trim() === (record.name || record.fullName || id));
               if (nameNode) nameNode.replaceWith(link); else cell.prepend(link);
@@ -539,7 +555,10 @@
         if (desired.some((row, i) => row !== rows[i])) body.append(...desired);
       }
       const pane = inlinePanels.get(key);
-      if (pane?.selected && ![...table.tBodies[0]?.rows || []].some(tr => tr.dataset.wsRecordId === pane.selected)) closeInline(key);
+      if (pane?.enabled && pane.selected && ![...table.tBodies[0]?.rows || []].some(tr => tr.dataset.wsRecordId === pane.selected)) {
+        pane.selected = null; pane.body.replaceChildren(); pane.title.textContent = 'Select a record'; pane.status.textContent = 'The previous record is outside the current filters.';
+        pane.edit.hidden = true; pane.openRecord.hidden = true;
+      }
       if (pane?.selected) for (const tr of table.tBodies[0]?.rows || []) {
         if (tr.dataset.wsRecordId === pane.selected) { tr.dataset.wsCopySelected = ''; tr.setAttribute('aria-selected', 'true'); }
       }
@@ -551,7 +570,7 @@
     table.addEventListener('click', e => {
       if (e.target.closest('button,a,input,select,label')) return;
       const row = e.target.closest('tbody tr[data-ws-record-id]');
-      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, true);
+      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, !!inlinePanels.get(key)?.enabled);
     });
     new MutationObserver(schedule).observe(table, { childList: true, subtree: true });
     const panel = $('panel-' + key);
