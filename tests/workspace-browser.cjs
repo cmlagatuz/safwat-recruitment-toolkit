@@ -110,6 +110,14 @@ function between(text, start, end) {
     assert.equal(await page.locator('#wsRecordEdit').isVisible(), true);
     await page.locator('#wsRecordEdit').click();
     assert.deepEqual(await page.evaluate(() => window.lastExistingForm), { kind: 'visa', id: 'VR-003' });
+    await page.locator('#panel-visa .ws-table-tools button').filter({ hasText: 'Copy view' }).click();
+    assert.equal(await page.locator('#visaMainTable thead th').nth(3).isVisible(), false, 'visa copy view hides wide columns');
+    await page.locator('#visaMainTable [data-ws-inspect="VR-003"]').click();
+    assert.match(await page.locator('#panel-visa .ws-copy-body').innerText(), /RC-002/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false);
+    await page.locator('#panel-visa .ws-copy-head button').click();
+    assert.equal(await page.locator('#visaMainTable thead th').nth(3).isVisible(), true);
+
 
     // Global search returns authorized loaded records only, never passport-query
     // matches, and escapes candidate strings. Closed dialogs clear query/results.
@@ -169,6 +177,18 @@ function between(text, start, end) {
     await page.locator('#pipelineMainTable [data-ws-inspect="RC-001"]').click();
     await page.locator('#wsRecordClose').click();
     assert.equal(await page.locator('#pipelineMainTable input.case-row-check[data-id="RC-001"]').isChecked(), true);
+
+    // Copy view switches the wide table into a compact name list and an inline
+    // record inspector. Existing edit routing and selection remain intact.
+    await page.locator('#panel-pipeline .ws-table-tools button').filter({ hasText: 'Copy view' }).click();
+    assert.equal(await page.locator('#panel-pipeline .ws-copy-layout').evaluate(el => el.classList.contains('ws-copy-active')), true);
+    assert.equal(await page.locator('#pipelineMainTable thead th').nth(3).isVisible(), false, 'wide columns hidden in copy view');
+    await page.locator('#pipelineMainTable [data-ws-inspect="RC-001"]').click();
+    assert.match(await page.locator('#panel-pipeline .ws-copy-body').innerText(), /RC-001/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'details stay inline');
+    assert.equal(await page.locator('#pipelineMainTable input.case-row-check[data-id="RC-001"]').isChecked(), true, 'selection preserved');
+    await page.locator('#panel-pipeline .ws-copy-head button').click();
+    assert.equal(await page.locator('#pipelineMainTable thead th').nth(3).isVisible(), true, 'full table restored');
 
     // Save text is taken from the existing coordinator, with explicit pending and
     // failed states; a connected network is never described as a successful save.

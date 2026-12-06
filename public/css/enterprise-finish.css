@@ -315,3 +315,26 @@ body:has(#rcOverlay.open) :is(#claireBtn,#claireChip,#claireBadge) { visibility:
   body #rcBody .rc-actions button { flex: 1; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { #pipelineMainTable tbody tr[data-ws-save] > td { transition: none; } }
+
+/* Read and copy a selected record without scrolling across the wide data table.
+   The original complete table returns unchanged with Full table. */
+.ws-copy-layout.ws-copy-active{display:grid;grid-template-columns:minmax(230px,28%) minmax(0,1fr);gap:12px;align-items:stretch;min-width:0}
+.ws-copy-active>.rowlist{min-width:0;max-width:100%;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;max-height:min(68dvh,720px);border:1px solid var(--rule);border-radius:8px}
+.ws-copy-active>.rowlist table{width:100%!important;min-width:0!important;table-layout:fixed!important}
+.ws-copy-active>.rowlist :is(th,td):nth-child(n+3){display:none!important}
+.ws-copy-active>.rowlist :is(th,td):first-child{width:32px!important;min-width:32px!important;max-width:32px!important}
+.ws-copy-active>.rowlist :is(th,td):nth-child(2){width:auto!important;min-width:0!important;max-width:none!important;white-space:normal!important;overflow-wrap:anywhere}
+.ws-copy-active>.rowlist tbody tr[data-ws-copy-selected]>td{background:color-mix(in srgb,var(--focus) 13%,var(--paper-raised))!important}
+.ws-copy-active>.rowlist [data-ws-inspect]{white-space:normal!important;overflow-wrap:anywhere;text-align:start}
+.ws-copy-pane{min-width:0;max-height:min(68dvh,720px);overflow-y:auto;overscroll-behavior:contain;background:var(--paper-raised);border:1px solid var(--rule);border-radius:8px;padding:16px 20px;color:var(--text);user-select:text}
+.ws-copy-pane[hidden]{display:none!important}
+.ws-copy-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.ws-copy-head h3{font-size:17px;line-height:1.4;font-weight:600;margin:0;overflow-wrap:anywhere}
+.ws-copy-head button{flex-shrink:0}
+.ws-copy-pane .ws-record-actions{position:static!important;top:auto!important;margin:12px 0!important;padding:10px 0!important;background:transparent!important;border-block-end:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:8px}
+.ws-copy-pane .ws-record-actions button{min-height:36px;font-size:12px}
+.ws-copy-pane .ws-copy-body{overflow-wrap:anywhere}
+.ws-copy-pane .ws-record-section{margin-block:16px}
+.ws-copy-pane .ws-record-fields dd{user-select:text;cursor:text}
+.ws-copy-status{display:block;min-height:18px;color:var(--text-soft);font-size:12px}
+@media(max-width:760px){.ws-copy-layout.ws-copy-active{grid-template-columns:1fr}.ws-copy-active>.rowlist{max-height:230px}.ws-copy-pane{max-height:55dvh}}
