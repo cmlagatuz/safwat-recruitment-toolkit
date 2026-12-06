@@ -329,13 +329,66 @@
     if (!dl.children.length) return null;
     section.append(element('h3', title), dl); return section;
   }
-  function inspect(kind, id) {
+  // Inline copy-friendly inspector beside the existing high-density table.
+  // The complete table, filters, and existing record editor remain available.
+  const inlinePanels = new Map();
+  function inlinePanel(key) {
+    if (inlinePanels.has(key)) return inlinePanels.get(key);
+    const table = $(key + 'MainTable'), list = table?.closest('.rowlist');
+    if (!list) return null;
+    const split = element('div', undefined, 'ws-copy-layout');
+    const pane = element('aside', undefined, 'ws-copy-pane');
+    pane.hidden = true;
+    pane.setAttribute('aria-label', key === 'visa' ? 'Selected visa details' : 'Selected candidate details');
+    const head = element('div', undefined, 'ws-copy-head');
+    const title = element('h3', key === 'visa' ? 'Visa details' : 'Candidate details');
+    title.tabIndex = -1;
+    const close = button('Full table', () => closeInline(key), 'secondary');
+    close.setAttribute('aria-label', 'Close record details and show all table columns');
+    head.append(title, close);
+    const actions = element('div', undefined, 'ws-record-actions');
+    const edit = button('Edit', null);
+    const openRecord = button('Open record workspace', null, 'secondary');
+    const copy = button('Copy details', null, 'secondary');
+    const status = element('span', '', 'ws-copy-status');
+    status.setAttribute('role', 'status');
+    actions.append(edit, openRecord, copy);
+    const body = element('div', undefined, 'ws-copy-body');
+    pane.append(head, actions, body, status);
+    list.before(split); split.append(list, pane);
+    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '' };
+    copy.onclick = async () => {
+      if (!signedIn() || !permitted(key) || !panel.selected) return;
+      // Only copy visible, authorized detail text. Never copy hidden fields.
+      const content = [title.textContent, body.innerText].filter(Boolean).join('\n\n');
+      try { await navigator.clipboard.writeText(content); status.textContent = 'Details copied.'; }
+      catch { status.textContent = 'Clipboard unavailable. Select and copy the detail text instead.'; }
+    };
+    inlinePanels.set(key, panel);
+    return panel;
+  }
+  function closeInline(key) {
+    const panel = inlinePanels.get(key); if (!panel) return;
+    panel.selected = null; panel.inspectedRole = '';
+    panel.split.classList.remove('ws-copy-active');
+    panel.pane.hidden = true;
+    panel.body.replaceChildren(); panel.title.textContent = key === 'visa' ? 'Visa details' : 'Candidate details';
+    panel.edit.onclick = null; panel.openRecord.onclick = null; panel.status.textContent = '';
+    panel.split.querySelectorAll('tr[data-ws-copy-selected]').forEach(tr => { tr.removeAttribute('data-ws-copy-selected'); tr.removeAttribute('aria-selected'); });
+  }
+  function inspect(kind, id, inline = false) {
     const key = kind === 'visa' ? 'visa' : 'pipeline';
     if (!permitted(key)) return;
     const record = records(key).find(r => String(r.id) === String(id)); if (!record) return;
-    inspected = { kind, id: String(id) }; inspectedRole = role();
-    $('wsRecordTitle').textContent = record.name || record.fullName || (kind === 'visa' ? 'Visa details' : 'Candidate details');
-    const body = $('wsRecordBody'); body.replaceChildren();
+    const panel = inline ? inlinePanel(key) : null;
+    if (panel) {
+      panel.selected = String(id); panel.inspectedRole = role();
+      panel.split.classList.add('ws-copy-active'); panel.pane.hidden = false;
+      panel.status.textContent = '';
+    } else { inspected = { kind, id: String(id) }; inspectedRole = role(); }
+    const title = panel?.title || $('wsRecordTitle');
+    title.textContent = record.name || record.fullName || (kind === 'visa' ? 'Visa details' : 'Candidate details');
+    const body = panel?.body || $('wsRecordBody'); body.replaceChildren();
     const summary = element('p', undefined, 'ws-record-summary');
     for (const part of (kind === 'visa' ? [record.statusVisa, record.client, record.id] : [record.stage, record.client, record.id]).filter(v => v != null && String(v).trim())) summary.append(element('bdi', String(part)));
     if (summary.children.length) body.append(summary);
@@ -364,8 +417,9 @@
       } else section.append(element('p', 'No milestone dates recorded. The current stage alone does not establish an event history.', 'ws-note'));
       body.append(section);
     }
-    $('wsRecordOpen').onclick = () => { recordDialog.close(); setScope(key, { type: 'id', value: String(id), label: 'Record: ' + String(id) }); };
-    const edit = $('wsRecordEdit');
+    const openRecord = panel?.openRecord || $('wsRecordOpen');
+    openRecord.onclick = () => { if (panel) closeInline(key); else recordDialog.close(); setScope(key, { type: 'id', value: String(id), label: 'Record: ' + String(id) }); };
+    const edit = panel?.edit || $('wsRecordEdit');
     const editFunction = kind === 'visa' ? 'openVisaForm' : typeof window._entEditCase === 'function' ? '_entEditCase' : 'openCaseForm';
     const editButton = () => [...($(key + 'MainTable')?.querySelectorAll('button[data-action][data-id]') || [])].find(b => b.dataset.action === (kind === 'visa' ? 'edit-visa' : 'edit-case') && String(b.dataset.id) === String(id) && controlAvailable(b));
     if (edit) {
@@ -376,7 +430,7 @@
         // Remember the list position before the dialog closes, and stay in
         // place when the record's workspace is already open.
         if (kind !== 'visa' && $('panel-pipeline')?.classList.contains('active')) rememberReturn(String(id));
-        recordDialog.close();
+        if (panel) closeInline(key); else recordDialog.close();
         if (!$('panel-' + key)?.classList.contains('active')) open(key);
         // Clicking the actual row control preserves later validation, lock and
         // editor interceptors, including the current R-02 case form.
@@ -385,7 +439,11 @@
         else if (typeof window[editFunction] === 'function') window[editFunction](String(id));
       };
     }
-    if (!recordDialog.open) recordDialog.showModal();
+    if (panel) {
+      panel.split.querySelectorAll('tr[data-ws-copy-selected]').forEach(tr => { tr.removeAttribute('data-ws-copy-selected'); tr.removeAttribute('aria-selected'); });
+      const row = [...($(key + 'MainTable')?.tBodies[0]?.rows || [])].find(tr => tr.dataset.wsRecordId === String(id));
+      if (row) { row.dataset.wsCopySelected = ''; row.setAttribute('aria-selected', 'true'); }
+    } else if (!recordDialog.open) recordDialog.showModal();
   }
   $('wsRecordClose').onclick = () => recordDialog.close();
   recordDialog.addEventListener('close', () => { inspected = null; $('wsRecordBody').replaceChildren(); $('wsRecordOpen').onclick = null; if ($('wsRecordEdit')) { $('wsRecordEdit').onclick = null; $('wsRecordEdit').hidden = true; } });
@@ -413,6 +471,7 @@
     if (!groups.size) board.append(element('p', 'No candidates match the current filters.', 'ws-note'));
   }
   function toggleBoard(show) {
+    if (show) closeInline('pipeline');
     $('wsBoard').hidden = !show;
     const table = $('pipelineMainTable'); if (table) table.closest('.rowlist').hidden = show;
     $('wsBoardToggle').setAttribute('aria-pressed', String(show)); $('wsBoardToggle').textContent = show ? 'Return to table' : 'Stage board';
@@ -464,7 +523,7 @@
             const existingControl = cell.querySelector('button,a,input,select');
             if (!existingControl) {
               [...cell.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).forEach(node => node.remove());
-              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id), 'ws-record-link');
+              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id, true), 'ws-record-link');
               link.dataset.wsInspect = id; link.setAttribute('aria-label', 'Inspect ' + (record.name || record.fullName || id));
               const nameNode = [...cell.children].find(node => /^(B|STRONG)$/.test(node.tagName) && node.textContent.trim() === (record.name || record.fullName || id));
               if (nameNode) nameNode.replaceWith(link); else cell.prepend(link);
@@ -479,6 +538,11 @@
         const desired = rows.slice().sort((a, b) => index < 0 ? nativeOrder.get(a) - nativeOrder.get(b) : (a.cells[index]?.textContent || '').localeCompare(b.cells[index]?.textContent || '', 'en', { numeric: true, sensitivity: 'base' }) * (sortValue === 'name-desc' ? -1 : 1));
         if (desired.some((row, i) => row !== rows[i])) body.append(...desired);
       }
+      const pane = inlinePanels.get(key);
+      if (pane?.selected && ![...table.tBodies[0]?.rows || []].some(tr => tr.dataset.wsRecordId === pane.selected)) closeInline(key);
+      if (pane?.selected) for (const tr of table.tBodies[0]?.rows || []) {
+        if (tr.dataset.wsRecordId === pane.selected) { tr.dataset.wsCopySelected = ''; tr.setAttribute('aria-selected', 'true'); }
+      }
       if (key === 'pipeline' && !$('wsBoard').hidden) updateBoard();
       renderScope(key);
     }
@@ -487,7 +551,7 @@
     table.addEventListener('click', e => {
       if (e.target.closest('button,a,input,select,label')) return;
       const row = e.target.closest('tbody tr[data-ws-record-id]');
-      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId);
+      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, true);
     });
     new MutationObserver(schedule).observe(table, { childList: true, subtree: true });
     const panel = $('panel-' + key);
@@ -514,6 +578,11 @@
     }
     const add = $('entAddCandidateBtn') || $('pipelineAddBtn');
     $('wsAddCandidate').hidden = !permitted('pipeline') || !window.DB || !controlAvailable(add) || !canEdit();
+    for (const [key, panel] of inlinePanels) {
+      if (!panel.selected) continue;
+      if (!permitted(key) || !records(key).some(row => String(row.id) === panel.selected)) closeInline(key);
+      else if (panel.inspectedRole !== role()) inspect(key === 'visa' ? 'visa' : 'case', panel.selected, true);
+    }
     if (recordDialog.open && inspected) {
       const key = inspected.kind === 'visa' ? 'visa' : 'pipeline';
       if (!permitted(key) || !records(key).some(row => String(row.id) === inspected.id)) recordDialog.close();
@@ -545,7 +614,7 @@
     const auth = signedIn();
     if (!auth) {
       if (previousAuth === false) return;
-      clearOverview(); recordDialog.close(); $('wsRecordBody').replaceChildren(); toggleBoard(false);
+      clearOverview(); recordDialog.close(); $('wsRecordBody').replaceChildren(); closeInline('pipeline'); closeInline('visa'); toggleBoard(false);
       recent = []; opened = false; lastDb = null; saveOutcome = '';
       $('wsRecent').replaceChildren(); $('wsResults').replaceChildren(); input.value = ''; dialog.close(); menu(false);
       for (const key of ['pipeline', 'visa']) { scopes[key] = null; $(scopeIds[key])?.replaceChildren(); if ($(scopeIds[key])) $(scopeIds[key]).hidden = true; }
