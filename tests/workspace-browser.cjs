@@ -110,6 +110,14 @@ function between(text, start, end) {
     assert.equal(await page.locator('#wsRecordEdit').isVisible(), true);
     await page.locator('#wsRecordEdit').click();
     assert.deepEqual(await page.evaluate(() => window.lastExistingForm), { kind: 'visa', id: 'VR-003' });
+    await page.locator('#panel-visa .ws-table-tools button').filter({ hasText: 'Copy view' }).click();
+    assert.equal(await page.locator('#visaMainTable thead th').nth(2).isVisible(), false, 'visa copy view hides wide columns');
+    await page.locator('#visaMainTable [data-ws-inspect="VR-003"]').click();
+    assert.match(await page.locator('#panel-visa .ws-copy-body').innerText(), /RC-002/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false);
+    await page.locator('#panel-visa .ws-copy-head button').click();
+    assert.equal(await page.locator('#visaMainTable thead th').nth(2).isVisible(), true);
+
 
     // Global search returns authorized loaded records only, never passport-query
     // matches, and escapes candidate strings. Closed dialogs clear query/results.
