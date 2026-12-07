@@ -174,6 +174,15 @@ function contrast(first, second) {
     await page.waitForSelector('#vupbBody table.vupb', { timeout: 10000 });
     assert.equal(await page.locator('#vupbBody table.vupb').isVisible(), true, 'Visa Usage Per Block table is visible');
     assert.equal(await page.locator('#vupbSection').isVisible(), true, 'Visa Usage section stays visible in R-01');
+    console.log('Visa expiration mount diagnostics:', JSON.stringify(await page.evaluate(() => {
+      const section = document.getElementById('vexpSection'), base = document.getElementById('visaExpiryTable');
+      const card = base?.closest('.card');
+      return { section: section ? { hidden: section.hidden, display: getComputedStyle(section).display, inline: section.style.display, height: section.getBoundingClientRect().height, parent: section.parentElement?.id || section.parentElement?.className, html: section.outerHTML.slice(0, 220) } : null,
+        base: base ? { display: getComputedStyle(base).display, parent: base.parentElement?.className } : null,
+        card: card ? { display: getComputedStyle(card).display, height: card.getBoundingClientRect().height, containsSection: card.contains(section) } : null,
+        allCards: [...document.querySelectorAll('#panel-visa .card')].length,
+        vupbVisible: !!document.querySelector('#vupbBody table.vupb') && getComputedStyle(document.querySelector('#vupbBody table.vupb')).display !== 'none' };
+    })));
     await page.waitForFunction(() => {
       const section = document.getElementById('vexpSection');
       return section && section.getBoundingClientRect().height > 0 && getComputedStyle(section).display !== 'none';
