@@ -356,7 +356,7 @@
     const body = element('div', undefined, 'ws-copy-body');
     pane.append(head, actions, body, status);
     list.before(split); split.append(list, pane);
-    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, toggle: null };
+    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, toggle: document.querySelector('[data-ws-copy-toggle="' + key + '"]') };
     copy.onclick = async () => {
       if (!signedIn() || !permitted(key) || !panel.selected) return;
       // Only copy visible, authorized detail text. Never copy hidden fields.
@@ -489,6 +489,7 @@
     const nativeOrder = new WeakMap(), hiddenColumns = new Set(); let orderIndex = 0, scheduled = false, columnsSignature = '';
     // Table names open details inline; the full column table remains available.
     const copyToggle = button('Copy view', null, 'secondary');
+    copyToggle.dataset.wsCopyToggle = key;
     copyToggle.setAttribute('aria-pressed', 'false');
     copyToggle.setAttribute('aria-label', 'Show a compact record list and copyable details');
     compact.closest('.ws-table-tools').append(copyToggle);
