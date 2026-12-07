@@ -449,6 +449,7 @@
           if (panel?.originalScroll && returnTarget) {
             returnTarget.y = panel.originalScroll.y;
             returnTarget.inner = panel.originalScroll.inner;
+            returnTarget.preserveExactScroll = true;
           }
         }
         if (panel) closeInline(key); else recordDialog.close();
@@ -780,7 +781,10 @@
       }
       const box = row.getBoundingClientRect(), frame = listScrollers()[0]?.getBoundingClientRect();
       const top = Math.max(64, frame ? frame.top : 0), bottom = Math.min(innerHeight - 48, frame ? frame.bottom : innerHeight);
-      if (box.top < top || box.bottom > bottom) row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      // The row was visibly selected before entering the inline pane. Reflowing
+      // the pane can alter row geometry; do not shift the original list to
+      // second-guess its deliberately captured scroll position.
+      if (!target.preserveExactScroll && (box.top < top || box.bottom > bottom)) row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       (row.querySelector('[data-ws-inspect]') || row.querySelector('button,input'))?.focus({ preventScroll: true });
       keepFocus = { context: target.context, id: target.id, until: Date.now() + 4000, inner: listScrollers().map(el => [el, el.scrollTop]) };
     }));
