@@ -377,7 +377,7 @@
     inlinePanels.set(key, panel);
     return panel;
   }
-  function closeInline(key) {
+  function closeInline(key, restoreScroll = true) {
     const panel = inlinePanels.get(key); if (!panel) return;
     const originalScroll = panel.originalScroll;
     panel.selected = null; panel.inspectedRole = ''; panel.enabled = false; panel.originalScroll = null;
@@ -387,7 +387,7 @@
     panel.body.replaceChildren(); panel.title.textContent = key === 'visa' ? 'Visa details' : 'Candidate details';
     panel.edit.onclick = null; panel.openRecord.onclick = null; panel.status.textContent = '';
     panel.split.querySelectorAll('tr[data-ws-copy-selected]').forEach(tr => { tr.removeAttribute('data-ws-copy-selected'); tr.removeAttribute('aria-selected'); });
-    if (originalScroll && signedIn()) {
+    if (restoreScroll && originalScroll && signedIn()) {
       window.scrollTo({ top: originalScroll.y, behavior: 'instant' });
       for (const [el, top] of originalScroll.inner) if (el.isConnected) el.scrollTop = top;
     }
@@ -456,7 +456,7 @@
             returnTarget.preserveExactScroll = true;
           }
         }
-        if (panel) closeInline(key); else recordDialog.close();
+        if (panel) closeInline(key, false); else recordDialog.close();
         if (!$('panel-' + key)?.classList.contains('active')) open(key);
         // Clicking the actual row control preserves later validation, lock and
         // editor interceptors, including the current R-02 case form.
