@@ -191,7 +191,9 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     await page.keyboard.press('Enter'); await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
     const duringInspect = await listState();
     assert.equal(duringInspect.y, beforeReopen.y, 'reopening inline details does not move the page');
-    await page.locator('#panel-pipeline .ws-copy-head button').click();
+    // The record's own inline pane also closes with Escape while the selected
+    // row is focused, even beneath the legacy sticky report toolbar.
+    await page.keyboard.press('Escape');
     await page.waitForFunction(() => document.querySelector('#panel-pipeline .ws-copy-pane')?.hidden && !document.getElementById('wsRecordDialog').open);
     now = await listState(); samePlace(now, start0, 'after escape sequence');
 
