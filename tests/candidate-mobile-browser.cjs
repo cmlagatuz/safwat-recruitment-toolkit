@@ -157,7 +157,7 @@ async function screenshot(page, name) {
         await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
         assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, prefix + ': inline details, no popup');
         await assertContained(page, prefix + ' inspector');
-        await assertHittable(page, '#panel-pipeline .ws-copy-pane .ws-record-actions button', prefix + ' inspector edit');
+        await assertHittable(page, '#panel-pipeline .ws-copy-pane .ws-record-actions button:first-child', prefix + ' inspector edit');
         assert.match(await page.locator('#panel-pipeline .ws-copy-body').textContent(), new RegExp(id));
         await screenshot(page, `after-candidate-inspector-${prefix}`);
 
