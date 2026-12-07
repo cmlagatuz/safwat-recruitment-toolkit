@@ -39,7 +39,9 @@ async function assertHittable(page, selector, label) {
   const result = await page.locator(selector).evaluate(el => {
     const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return { visible: r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight,
-      hit: hit === el || el.contains(hit), top: r.top, bottom: r.bottom };
+      hit: hit === el || el.contains(hit), top: r.top, bottom: r.bottom,
+      intercept: hit?.outerHTML.slice(0, 440) || null,
+      target: el.outerHTML.slice(0, 220) };
   });
   assert.ok(result.visible && result.hit, `${label}: visible and directly operable (${JSON.stringify(result)})`);
 }
@@ -154,15 +156,16 @@ async function screenshot(page, name) {
         await screenshot(page, `after-candidate-pipeline-${prefix}`);
         const box = await page.locator(selector).boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
+        await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
+        assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, prefix + ': inline details, no popup');
         await assertContained(page, prefix + ' inspector');
-        await assertHittable(page, '#wsRecordEdit', prefix + ' inspector edit');
-        assert.match(await page.locator('#wsRecordBody').textContent(), new RegExp(id));
+        await assertHittable(page, '#panel-pipeline .ws-copy-pane .ws-record-actions button:first-child', prefix + ' inspector edit');
+        assert.match(await page.locator('#panel-pipeline .ws-copy-body').textContent(), new RegExp(id));
         await screenshot(page, `after-candidate-inspector-${prefix}`);
 
         // Keyboard entry, focus visibility and wrapping are exercised with the
         // real legacy editor. It must stay usable above the bottom status strip.
-        await page.locator('#wsRecordEdit').focus();
+        await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().focus();
         await page.keyboard.press('Enter');
         await page.waitForSelector('#rcOverlay.open');
         await page.waitForFunction(() => document.activeElement?.id === 'rc_name');
@@ -189,9 +192,9 @@ async function screenshot(page, name) {
         assert.deepEqual(returned, place, prefix + ': Escape returns focus and both scroll positions');
         stable(await sampleScroll(page, place.y), place.y, prefix + ' returned list');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
+        await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
         await page.keyboard.press('Escape');
-        await page.waitForFunction(() => !document.getElementById('wsRecordDialog').open);
+        await page.waitForFunction(() => document.querySelector('#panel-pipeline .ws-copy-pane')?.hidden);
       }
     }
     assert.deepEqual(errors, [], 'no uncaught browser errors');

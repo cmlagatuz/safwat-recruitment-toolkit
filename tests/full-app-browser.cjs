@@ -152,9 +152,10 @@ function contrast(first, second) {
     await page.screenshot({ path: path.join(screenshotDir, 'after-pipeline-mobile.png') });
     await page.setViewportSize({ width:1440, height:1000 });
     await page.locator('#pipelineMainTable [data-ws-inspect]').first().click();
-    assert.match(await page.locator('#wsRecordBody').textContent(), /RC-000001/);
+    assert.match(await page.locator('#panel-pipeline .ws-copy-body').textContent(), /RC-000001/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'candidate details render in red zone');
     await page.screenshot({ path: path.join(screenshotDir, 'after-candidate-detail.png') });
-    await page.locator('#wsRecordEdit').click();
+    await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().click();
     console.log('Full-app fixture: candidate edit requested');
     await page.waitForSelector('#rcOverlay.open');
     assert.equal(await page.locator('#rc_name').inputValue(), 'Amina Demo 1');
@@ -170,6 +171,35 @@ function contrast(first, second) {
     console.log('Full-app fixture: visa report opened');
     await page.waitForSelector('#visaMainTable [data-ws-inspect]');
     assert.equal(await page.locator('#visaMainTable tbody tr').count(), 24);
+    await page.waitForSelector('#vupbBody table.vupb', { timeout: 10000 });
+    assert.equal(await page.locator('#vupbBody table.vupb').isVisible(), true, 'Visa Usage Per Block table is visible');
+    assert.equal(await page.locator('#vupbSection').isVisible(), true, 'Visa Usage section stays visible in R-01');
+    console.log('Visa expiration mount diagnostics:', JSON.stringify(await page.evaluate(() => {
+      const section = document.getElementById('vexpSection'), base = document.getElementById('visaExpiryTable');
+      const card = base?.closest('.card');
+      return { section: section ? { hidden: section.hidden, display: getComputedStyle(section).display, inline: section.style.display, height: section.getBoundingClientRect().height, parent: section.parentElement?.id || section.parentElement?.className, html: section.outerHTML.slice(0, 220) } : null,
+        base: base ? { display: getComputedStyle(base).display, parent: base.parentElement?.className } : null,
+        card: card ? { display: getComputedStyle(card).display, height: card.getBoundingClientRect().height, containsSection: card.contains(section) } : null,
+        allCards: [...document.querySelectorAll('#panel-visa .card')].length,
+        vupbVisible: !!document.querySelector('#vupbBody table.vupb') && getComputedStyle(document.querySelector('#vupbBody table.vupb')).display !== 'none' };
+    })));
+    await page.waitForFunction(() => {
+      const section = document.getElementById('vexpSection');
+      return section && section.getBoundingClientRect().height > 0 && getComputedStyle(section).display !== 'none';
+    }, null, { timeout: 10000 });
+    assert.equal(await page.locator('#vexpSection').isVisible(), true, 'Grouped upcoming expirations are preserved');
+    const visaSticky = await page.evaluate(() => {
+      const table = document.getElementById('visaMainTable');
+      const list = table.closest('.rowlist');
+      const name = table.tBodies[0].rows[0].cells[1], header = table.tHead.rows[0].cells[1];
+      const before = name.getBoundingClientRect().left;
+      list.scrollLeft = Math.min(600, list.scrollWidth - list.clientWidth);
+      const after = name.getBoundingClientRect().left;
+      const headerSticky = getComputedStyle(header).position === 'sticky';
+      return { before, after, delta: Math.abs(before - after), headerSticky, scroll: list.scrollLeft };
+    });
+    assert.equal(visaSticky.headerSticky, true, 'Visa name header stays sticky');
+    assert.ok(visaSticky.scroll > 0 && visaSticky.delta <= 2, 'Visa name column stays visible on horizontal scroll: ' + JSON.stringify(visaSticky));
     await page.evaluate(() => window.scrollTo(0,0));
     await page.screenshot({ path: path.join(screenshotDir, 'after-visa-desktop.png') });
     await page.setViewportSize({ width:390, height:844 });
@@ -178,8 +208,9 @@ function contrast(first, second) {
     await page.screenshot({ path: path.join(screenshotDir, 'after-visa-mobile.png') });
     await page.setViewportSize({ width:1440, height:1000 });
     await page.locator('#visaMainTable [data-ws-inspect]').first().click();
-    assert.match(await page.locator('#wsRecordBody').textContent(), /VR-000001/);
-    await page.locator('#wsRecordEdit').click();
+    assert.match(await page.locator('#panel-visa .ws-copy-body').textContent(), /VR-000001/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'visa details render in red zone');
+    await page.locator('#panel-visa .ws-copy-pane .ws-record-actions button').first().click();
     console.log('Full-app fixture: visa edit requested');
     await page.waitForSelector('#modalOverlay', { state: 'visible' });
     assert.equal(await page.locator('#vf_fullName').inputValue(), 'Amina Demo 1');
@@ -246,14 +277,14 @@ function contrast(first, second) {
     await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'admin');
     await page.locator('[data-tab="pipeline"]').click();
     await page.locator('#pipelineMainTable [data-ws-inspect]').first().click();
-    assert.match(await page.locator('#wsRecordBody').textContent(), /Employment and allowances/);
+    assert.match(await page.locator('#panel-pipeline .ws-copy-body').textContent(), /Employment and allowances/);
     await changeRole('viewer');
-    await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'viewer' && document.getElementById('wsRecordEdit').hidden);
-    assert.doesNotMatch(await page.locator('#wsRecordBody').textContent(), /Employment and allowances/);
+    await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'viewer' && document.querySelector('#panel-pipeline .ws-copy-pane .ws-record-actions button')?.hidden);
+    assert.doesNotMatch(await page.locator('#panel-pipeline .ws-copy-body').textContent(), /Employment and allowances/);
     for (const id of ['wsAccounts','wsHealth','wsBackups']) assert.equal(await page.locator('#'+id).isVisible(), false, id+': administrator proxy disappears on live downgrade');
     const refused = await page.evaluate(async () => { const before=JSON.stringify(window.DB), writes=window.__safwatMock.writes.length; const result=await window.CLAIRE.do('case.update',{id:'RC-000001',patch:{name:'Forbidden fixture edit'}}); return {result,unchanged:before===JSON.stringify(window.DB),writesUnchanged:writes===window.__safwatMock.writes.length}; });
     assert.equal(refused.result.code,'forbidden'); assert.equal(refused.unchanged,true); assert.equal(refused.writesUnchanged,true);
-    await page.locator('#wsRecordClose').click();
+    await page.locator('#panel-pipeline .ws-copy-head button').click();
     await changeRole('admin');
     await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'admin');
     // Populate real findings and the undo journal before sign-out so cleanup
@@ -270,6 +301,8 @@ function contrast(first, second) {
     await page.waitForFunction(() => !document.body.classList.contains('ent-authenticated'));
     assert.equal(await page.locator('.app').evaluate(el => getComputedStyle(el).visibility), 'hidden');
     assert.equal(await page.locator('#wsRecordBody').textContent(), '');
+    assert.equal(await page.locator('#panel-pipeline .ws-copy-body').textContent(), '', 'inline details clear on sign-out');
+    assert.equal(await page.locator('#panel-visa .ws-copy-body').textContent(), '', 'visa details clear on sign-out');
     assert.equal(await page.locator('#wsOverviewMetrics').textContent(), '');
     assert.equal(await page.evaluate(() => window.CLAIRE.findings().length), 0, 'CLAIRE findings clear on sign-out');
     assert.equal(await page.evaluate(() => window.CLAIRE.journal().length), 0, 'CLAIRE action journal clears on sign-out');

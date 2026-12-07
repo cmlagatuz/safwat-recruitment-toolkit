@@ -106,15 +106,15 @@ function between(text, start, end) {
     await page.locator('[data-ws-visa-status="USED"]').click();
     assert.deepEqual(await page.evaluate(() => getVisaFiltered().map(r => r.id)), ['VR-003']);
     await page.locator('#visaMainTable [data-ws-inspect]').click();
-    assert.match(await page.locator('#wsRecordBody').innerText(), /RC-002/);
-    assert.equal(await page.locator('#wsRecordEdit').isVisible(), true);
-    await page.locator('#wsRecordEdit').click();
+    assert.match(await page.locator('#panel-visa .ws-copy-body').innerText(), /RC-002/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'visa row never opens a modal');
+    assert.equal(await page.locator('#panel-visa .ws-copy-pane .ws-record-actions button').first().isVisible(), true);
+    assert.equal(await page.locator('#visaMainTable thead th').nth(3).isVisible(), false, 'visa copy view hides wide columns');
+    await page.locator('#panel-visa .ws-copy-pane .ws-record-actions button').first().click();
     assert.deepEqual(await page.evaluate(() => window.lastExistingForm), { kind: 'visa', id: 'VR-003' });
     await page.locator('#panel-visa .ws-table-tools button').filter({ hasText: 'Copy view' }).click();
-    assert.equal(await page.locator('#visaMainTable thead th').nth(3).isVisible(), false, 'visa copy view hides wide columns');
     await page.locator('#visaMainTable [data-ws-inspect="VR-003"]').click();
     assert.match(await page.locator('#panel-visa .ws-copy-body').innerText(), /RC-002/);
-    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false);
     await page.locator('#panel-visa .ws-copy-head button').click();
     assert.equal(await page.locator('#visaMainTable thead th').nth(3).isVisible(), true);
 
@@ -175,7 +175,9 @@ function between(text, start, end) {
     assert.equal(await page.locator('#pipelineMainTable th').filter({ hasText: /^Nationality$/ }).isVisible(), false);
     await page.locator('#panel-pipeline .ws-columns summary').click();
     await page.locator('#pipelineMainTable [data-ws-inspect="RC-001"]').click();
-    await page.locator('#wsRecordClose').click();
+    assert.match(await page.locator('#panel-pipeline .ws-copy-body').innerText(), /RC-001/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'candidate row never opens a popup');
+    await page.locator('#panel-pipeline .ws-copy-head button').click();
     assert.equal(await page.locator('#pipelineMainTable input.case-row-check[data-id="RC-001"]').isChecked(), true);
 
     // Copy view switches the wide table into a compact name list and an inline

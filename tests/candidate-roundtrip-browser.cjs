@@ -146,14 +146,16 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       await page.mouse.click(pointer.x, pointer.y);
     };
 
+    console.log('Scroll trace start:', JSON.stringify(start0));
     await click(`#pipelineMainTable [data-ws-inspect="${target}"]`);
-    await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
-    assert.equal(await page.locator('#wsRecordBody .ws-record-summary bdi').last().innerText(), target, 'pointer opens the exact selected candidate');
-    assert.equal(await page.locator('#wsRecordEdit').textContent(), 'Edit candidate');
-    assert.ok(await page.evaluate(() => { const r = document.getElementById('wsRecordEdit').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'Edit visible on open');
-    assert.match(await page.locator('#wsRecordBody').innerText(), /Riyadh/);
+    console.log('Scroll trace inline:', JSON.stringify(await listState()));
+    await page.waitForFunction(id => document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary bdi:last-child')?.textContent === id, target);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'table click opens inline details, no popup');
+    assert.equal(await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().textContent(), 'Edit candidate');
+    assert.match(await page.locator('#panel-pipeline .ws-copy-body').innerText(), /Riyadh/);
     if (shots) await page.screenshot({ path: path.join(shots, 'after-candidate-inspector-desktop.png') });
-    await click('#wsRecordEdit'); await page.waitForSelector('#rcOverlay.open');
+    await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().click(); await page.waitForSelector('#rcOverlay.open');
+    console.log('Scroll trace editor:', JSON.stringify(await listState()));
     assert.equal(await page.locator('#rcCard').getAttribute('role'), 'dialog');
     assert.equal(await page.locator('#rcCard').getAttribute('aria-modal'), 'true');
     await page.waitForFunction(() => document.activeElement?.id === 'rc_name');
@@ -166,29 +168,33 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     await page.waitForFunction(id => document.querySelector(`#pipelineMainTable tr[data-ws-record-id="${id}"]`)?.dataset.wsSave === 'saved', target);
     await settled(); await page.waitForTimeout(800); // realtime echo re-renders the table
     let now = await listState();
+    console.log('Scroll trace returned:', JSON.stringify(now));
     samePlace(now, start0, 'after save'); assert.equal(now.rows, start0.rows); assert.equal(now.focus, target, 'focus on the edited row');
     assert.equal((await backend(target)).phone, '0544444444'); assert.equal((await backend(target)).stage, storedStage);
     assert.match(await page.locator('#wsCaseLive').textContent(), /Saved\./);
     if (shots) await page.screenshot({ path: path.join(shots, 'after-candidate-returned-desktop.png') });
 
     // Cancel by pointer.
-    await click(`#pipelineMainTable [data-ws-inspect="${target}"]`); await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
-    await click('#wsRecordEdit'); await page.waitForSelector('#rcOverlay.open');
+    await click(`#pipelineMainTable [data-ws-inspect="${target}"]`); await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
+    await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().click(); await page.waitForSelector('#rcOverlay.open');
     await page.locator('#rc_phone').fill('0599999999'); await click('#rc_cancel'); await editorClosed();
     await page.waitForFunction(id => document.activeElement?.dataset?.wsInspect === id, target);
     now = await listState(); samePlace(now, start0, 'after cancel');
     assert.equal((await backend(target)).phone, '0544444444', 'cancel writes nothing');
 
     // Editor → Escape → reopen inspector by keyboard.
-    await page.keyboard.press('Enter'); await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
-    await page.locator('#wsRecordEdit').focus(); await page.keyboard.press('Enter'); await page.waitForSelector('#rcOverlay.open');
+    await page.keyboard.press('Enter'); await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
+    await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().focus(); await page.keyboard.press('Enter'); await page.waitForSelector('#rcOverlay.open');
     await page.keyboard.press('Escape'); await editorClosed();
     await page.waitForFunction(id => document.activeElement?.dataset?.wsInspect === id, target);
     const beforeReopen = await listState();
-    await page.keyboard.press('Enter'); await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
+    await page.keyboard.press('Enter'); await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
     const duringInspect = await listState();
-    assert.equal(duringInspect.y, beforeReopen.y, 'reopening the inspector does not move the page');
-    await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('wsRecordDialog').open && document.getElementById('wsRecordBody').childElementCount === 0);
+    assert.equal(duringInspect.y, beforeReopen.y, 'reopening inline details does not move the page');
+    // The record's own inline pane also closes with Escape while the selected
+    // row is focused, even beneath the legacy sticky report toolbar.
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('#panel-pipeline .ws-copy-pane')?.hidden && !document.getElementById('wsRecordDialog').open);
     now = await listState(); samePlace(now, start0, 'after escape sequence');
 
     // A record that leaves the active filter: filter kept, heading focused, explained.
@@ -196,9 +202,9 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     // that are directly clickable now, not the visibility snapshot at entry.
     const mover = (await hittable()).find(id => id !== target);
     assert.ok(mover, 'another candidate is directly clickable for the filter-exit edit');
-    await click(`#pipelineMainTable [data-ws-inspect="${mover}"]`); await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
-    assert.equal(await page.locator('#wsRecordBody .ws-record-summary bdi').last().innerText(), mover, 'filter-exit pointer opens the exact selected candidate');
-    await click('#wsRecordEdit'); await page.waitForSelector('#rcOverlay.open');
+    await click(`#pipelineMainTable [data-ws-inspect="${mover}"]`); await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
+    assert.equal(await page.locator('#panel-pipeline .ws-copy-body .ws-record-summary bdi').last().innerText(), mover, 'filter-exit pointer opens inline details');
+    await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().click(); await page.waitForSelector('#rcOverlay.open');
     await page.locator('#rc_client').fill('Demo Client South'); await click('#rc_save'); await editorClosed(); await settled();
     await page.waitForFunction(() => /not in the current filtered list|Not shown with the current filters/.test(document.getElementById('wsCaseLive').textContent));
     now = await listState();

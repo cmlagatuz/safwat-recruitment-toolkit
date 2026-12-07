@@ -336,6 +336,9 @@
     if (inlinePanels.has(key)) return inlinePanels.get(key);
     const table = $(key + 'MainTable'), list = table?.closest('.rowlist');
     if (!list) return null;
+    // Moving an existing scroll container into a new wrapper resets scrollTop.
+    // Capture the staff's place before the DOM reparent, not afterwards.
+    const initialScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
     const split = element('div', undefined, 'ws-copy-layout');
     const pane = element('aside', undefined, 'ws-copy-pane');
     pane.hidden = true;
@@ -356,7 +359,8 @@
     const body = element('div', undefined, 'ws-copy-body');
     pane.append(head, actions, body, status);
     list.before(split); split.append(list, pane);
-    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, toggle: null };
+    for (const [el, top] of initialScroll.inner) if (el.isConnected) el.scrollTop = top;
+    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, originalScroll: initialScroll, toggle: document.querySelector('[data-ws-copy-toggle="' + key + '"]') };
     copy.onclick = async () => {
       if (!signedIn() || !permitted(key) || !panel.selected) return;
       // Only copy visible, authorized detail text. Never copy hidden fields.
@@ -364,18 +368,29 @@
       try { await navigator.clipboard.writeText(content); status.textContent = 'Details copied.'; }
       catch { status.textContent = 'Clipboard unavailable. Select and copy the detail text instead.'; }
     };
+    pane.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); event.stopPropagation();
+      const id = panel.selected; closeInline(key);
+      if (id) [...table.tBodies[0]?.rows || []].find(row => row.dataset.wsRecordId === id)?.querySelector('[data-ws-inspect]')?.focus({ preventScroll: true });
+    });
     inlinePanels.set(key, panel);
     return panel;
   }
-  function closeInline(key) {
+  function closeInline(key, restoreScroll = true) {
     const panel = inlinePanels.get(key); if (!panel) return;
-    panel.selected = null; panel.inspectedRole = ''; panel.enabled = false;
+    const originalScroll = panel.originalScroll;
+    panel.selected = null; panel.inspectedRole = ''; panel.enabled = false; panel.originalScroll = null;
     if (panel.toggle) { panel.toggle.setAttribute('aria-pressed', 'false'); panel.toggle.textContent = 'Copy view'; }
     panel.split.classList.remove('ws-copy-active');
     panel.pane.hidden = true;
     panel.body.replaceChildren(); panel.title.textContent = key === 'visa' ? 'Visa details' : 'Candidate details';
     panel.edit.onclick = null; panel.openRecord.onclick = null; panel.status.textContent = '';
     panel.split.querySelectorAll('tr[data-ws-copy-selected]').forEach(tr => { tr.removeAttribute('data-ws-copy-selected'); tr.removeAttribute('aria-selected'); });
+    if (restoreScroll && originalScroll && signedIn()) {
+      window.scrollTo({ top: originalScroll.y, behavior: 'instant' });
+      for (const [el, top] of originalScroll.inner) if (el.isConnected) el.scrollTop = top;
+    }
   }
   function inspect(kind, id, inline = false) {
     const key = kind === 'visa' ? 'visa' : 'pipeline';
@@ -383,7 +398,10 @@
     const record = records(key).find(r => String(r.id) === String(id)); if (!record) return;
     const panel = inline ? inlinePanel(key) : null;
     if (panel) {
+      if (!panel.enabled && !panel.originalScroll) panel.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
       panel.selected = String(id); panel.inspectedRole = role(); panel.edit.hidden = false; panel.openRecord.hidden = false;
+      panel.enabled = true;
+      if (panel.toggle) { panel.toggle.textContent = 'Full table'; panel.toggle.setAttribute('aria-pressed', 'true'); }
       panel.split.classList.add('ws-copy-active'); panel.pane.hidden = false;
       panel.status.textContent = '';
     } else { inspected = { kind, id: String(id) }; inspectedRole = role(); }
@@ -430,8 +448,15 @@
         if (!permitted(key) || !canEdit() || !records(key).some(r => String(r.id) === String(id))) return;
         // Remember the list position before the dialog closes, and stay in
         // place when the record's workspace is already open.
-        if (kind !== 'visa' && $('panel-pipeline')?.classList.contains('active')) rememberReturn(String(id));
-        if (panel) closeInline(key); else recordDialog.close();
+        if (kind !== 'visa' && $('panel-pipeline')?.classList.contains('active')) {
+          rememberReturn(String(id));
+          if (panel?.originalScroll && returnTarget) {
+            returnTarget.y = panel.originalScroll.y;
+            returnTarget.inner = panel.originalScroll.inner;
+            returnTarget.preserveExactScroll = true;
+          }
+        }
+        if (panel) closeInline(key, false); else recordDialog.close();
         if (!$('panel-' + key)?.classList.contains('active')) open(key);
         // Clicking the actual row control preserves later validation, lock and
         // editor interceptors, including the current R-02 case form.
@@ -485,15 +510,18 @@
     const table = $(key + 'MainTable'), compact = $('ws-' + key + '-compact'), passports = $('ws-' + key + '-passports'), sort = $('ws-' + key + '-sort');
     if (!table || !compact || !passports) continue;
     const nativeOrder = new WeakMap(), hiddenColumns = new Set(); let orderIndex = 0, scheduled = false, columnsSignature = '';
-    // Opt-in copy view keeps the original table/modal workflows unchanged.
+    // Table names open details inline; the full column table remains available.
     const copyToggle = button('Copy view', null, 'secondary');
+    copyToggle.dataset.wsCopyToggle = key;
     copyToggle.setAttribute('aria-pressed', 'false');
     copyToggle.setAttribute('aria-label', 'Show a compact record list and copyable details');
     compact.closest('.ws-table-tools').append(copyToggle);
     copyToggle.onclick = () => {
+      if (!permitted(key)) return;
       const pane = inlinePanel(key);
       if (!pane) return;
       if (pane.enabled) { closeInline(key); return; }
+      if (!pane.originalScroll) pane.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
       pane.enabled = true; pane.toggle = copyToggle;
       copyToggle.textContent = 'Full table'; copyToggle.setAttribute('aria-pressed', 'true');
       const first = [...table.tBodies[0]?.rows || []].find(tr => tr.dataset.wsRecordId);
@@ -539,7 +567,7 @@
             const existingControl = cell.querySelector('button,a,input,select');
             if (!existingControl) {
               [...cell.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).forEach(node => node.remove());
-              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id, !!inlinePanels.get(key)?.enabled), 'ws-record-link');
+              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id, true), 'ws-record-link');
               link.dataset.wsInspect = id; link.setAttribute('aria-label', 'Inspect ' + (record.name || record.fullName || id));
               const nameNode = [...cell.children].find(node => /^(B|STRONG)$/.test(node.tagName) && node.textContent.trim() === (record.name || record.fullName || id));
               if (nameNode) nameNode.replaceWith(link); else cell.prepend(link);
@@ -567,10 +595,25 @@
     }
     function schedule() { if (scheduled) return; scheduled = true; queueMicrotask(apply); }
     compact.onchange = apply; passports.onchange = apply; if (sort) sort.onchange = apply;
+    // Legacy names sometimes render as links. Intercept their navigation before
+    // legacy handlers can open the modal, while leaving checkboxes/actions alone.
     table.addEventListener('click', e => {
-      if (e.target.closest('button,a,input,select,label')) return;
+      if (!permitted(key)) return;
+      const cell = e.target.closest('tbody td:nth-child(2)');
+      const row = cell?.closest('tr[data-ws-record-id]');
+      if (!row || e.target.closest('input,select,label')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, true);
+    }, true);
+    table.addEventListener('click', e => {
+      if (!permitted(key) || e.target.closest('button,a,input,select,label')) return;
       const row = e.target.closest('tbody tr[data-ws-record-id]');
-      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, !!inlinePanels.get(key)?.enabled);
+      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, true);
+    });
+    table.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !inlinePanels.get(key)?.enabled) return;
+      event.preventDefault(); event.stopPropagation();
+      closeInline(key);
     });
     new MutationObserver(schedule).observe(table, { childList: true, subtree: true });
     const panel = $('panel-' + key);
@@ -742,7 +785,10 @@
       }
       const box = row.getBoundingClientRect(), frame = listScrollers()[0]?.getBoundingClientRect();
       const top = Math.max(64, frame ? frame.top : 0), bottom = Math.min(innerHeight - 48, frame ? frame.bottom : innerHeight);
-      if (box.top < top || box.bottom > bottom) row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      // The row was visibly selected before entering the inline pane. Reflowing
+      // the pane can alter row geometry; do not shift the original list to
+      // second-guess its deliberately captured scroll position.
+      if (!target.preserveExactScroll && (box.top < top || box.bottom > bottom)) row.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       (row.querySelector('[data-ws-inspect]') || row.querySelector('button,input'))?.focus({ preventScroll: true });
       keepFocus = { context: target.context, id: target.id, until: Date.now() + 4000, inner: listScrollers().map(el => [el, el.scrollTop]) };
     }));
