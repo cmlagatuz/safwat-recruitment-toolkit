@@ -39,7 +39,9 @@ async function assertHittable(page, selector, label) {
   const result = await page.locator(selector).evaluate(el => {
     const r = el.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return { visible: r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight,
-      hit: hit === el || el.contains(hit), top: r.top, bottom: r.bottom };
+      hit: hit === el || el.contains(hit), top: r.top, bottom: r.bottom,
+      intercept: hit?.outerHTML.slice(0, 440) || null,
+      target: el.outerHTML.slice(0, 220) };
   });
   assert.ok(result.visible && result.hit, `${label}: visible and directly operable (${JSON.stringify(result)})`);
 }
