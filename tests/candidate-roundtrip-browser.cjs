@@ -146,13 +146,16 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       await page.mouse.click(pointer.x, pointer.y);
     };
 
+    console.log('Scroll trace start:', JSON.stringify(start0));
     await click(`#pipelineMainTable [data-ws-inspect="${target}"]`);
+    console.log('Scroll trace inline:', JSON.stringify(await listState()));
     await page.waitForFunction(id => document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary bdi:last-child')?.textContent === id, target);
     assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'table click opens inline details, no popup');
     assert.equal(await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().textContent(), 'Edit candidate');
     assert.match(await page.locator('#panel-pipeline .ws-copy-body').innerText(), /Riyadh/);
     if (shots) await page.screenshot({ path: path.join(shots, 'after-candidate-inspector-desktop.png') });
     await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().click(); await page.waitForSelector('#rcOverlay.open');
+    console.log('Scroll trace editor:', JSON.stringify(await listState()));
     assert.equal(await page.locator('#rcCard').getAttribute('role'), 'dialog');
     assert.equal(await page.locator('#rcCard').getAttribute('aria-modal'), 'true');
     await page.waitForFunction(() => document.activeElement?.id === 'rc_name');
@@ -165,6 +168,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     await page.waitForFunction(id => document.querySelector(`#pipelineMainTable tr[data-ws-record-id="${id}"]`)?.dataset.wsSave === 'saved', target);
     await settled(); await page.waitForTimeout(800); // realtime echo re-renders the table
     let now = await listState();
+    console.log('Scroll trace returned:', JSON.stringify(now));
     samePlace(now, start0, 'after save'); assert.equal(now.rows, start0.rows); assert.equal(now.focus, target, 'focus on the edited row');
     assert.equal((await backend(target)).phone, '0544444444'); assert.equal((await backend(target)).stage, storedStage);
     assert.match(await page.locator('#wsCaseLive').textContent(), /Saved\./);
