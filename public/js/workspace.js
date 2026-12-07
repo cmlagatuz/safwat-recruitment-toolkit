@@ -364,6 +364,12 @@
       try { await navigator.clipboard.writeText(content); status.textContent = 'Details copied.'; }
       catch { status.textContent = 'Clipboard unavailable. Select and copy the detail text instead.'; }
     };
+    pane.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); event.stopPropagation();
+      const id = panel.selected; closeInline(key);
+      if (id) [...table.tBodies[0]?.rows || []].find(row => row.dataset.wsRecordId === id)?.querySelector('[data-ws-inspect]')?.focus({ preventScroll: true });
+    });
     inlinePanels.set(key, panel);
     return panel;
   }
@@ -585,6 +591,11 @@
       if (!permitted(key) || e.target.closest('button,a,input,select,label')) return;
       const row = e.target.closest('tbody tr[data-ws-record-id]');
       if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, true);
+    });
+    table.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !inlinePanels.get(key)?.enabled) return;
+      event.preventDefault(); event.stopPropagation();
+      closeInline(key);
     });
     new MutationObserver(schedule).observe(table, { childList: true, subtree: true });
     const panel = $('panel-' + key);
