@@ -389,3 +389,17 @@ body:has(#rcOverlay.open) :is(#claireBtn,#claireChip,#claireBadge) { visibility:
   min-width: 0 !important; width: auto !important; max-width: none !important;
 }
 #vupbSection:not([hidden]) #vupbBody table.vupb { display: table !important; }
+
+/* Keep the copy-detail controls above the fold when the table is deep down
+   the page, without overlapping the existing sticky Pipeline/Visa toolbars. */
+@media (min-width: 761px) {
+  .ws-copy-layout.ws-copy-active > .ws-copy-pane {
+    position: sticky;
+    top: 155px;
+    align-self: start;
+    max-height: calc(100dvh - 180px);
+    scroll-margin-top: 170px;
+  }
+}
+.ws-copy-layout .ws-copy-head button,
+.ws-copy-layout .ws-record-actions button { scroll-margin-top: 180px; }
