@@ -516,6 +516,7 @@
       const pane = inlinePanel(key);
       if (!pane) return;
       if (pane.enabled) { closeInline(key); return; }
+      pane.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
       pane.enabled = true; pane.toggle = copyToggle;
       copyToggle.textContent = 'Full table'; copyToggle.setAttribute('aria-pressed', 'true');
       const first = [...table.tBodies[0]?.rows || []].find(tr => tr.dataset.wsRecordId);
