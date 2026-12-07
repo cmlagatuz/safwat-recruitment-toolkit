@@ -10,10 +10,10 @@
   const COMBINED='UNUSED_ALLOCATED';
   let _blockStatus='';
 
-  function visaRecordsTable(){ for(const t of document.querySelectorAll('table')){ const heads=[...t.querySelectorAll('th')].map(th=>upc(th.textContent)); const isVisa=heads.some(h=>h.includes('VISA DOC'))&&(heads.some(h=>h.includes('SPONSOR ID'))||heads.some(h=>h.includes('CATEGORY'))); const isPipe=heads.some(h=>h.includes('STAGE'))&&heads.some(h=>h.includes('POSITION')); if(isVisa&&!isPipe) return t; } return null; }
-  function visaPanel(){ const t=visaRecordsTable(); if(!t) return null; return t.closest('.panel, section, #panel-visa')||t.parentElement; }
+  function visaRecordsTable(){ return $('visaMainTable'); }
+  function visaPanel(){ return $('panel-visa'); }
   function panelVisible(p){ if(!p) return false; return p.offsetParent!==null && p.getBoundingClientRect().height>0; }
-  function visaRecordsCard(){ const t=visaRecordsTable(); if(!t) return null; return t.closest('.card, section, div[style*="border"]')||t.parentElement; }
+  function visaRecordsCard(){ return visaRecordsTable()?.closest('.card')||null; }
 
   function readFilters(){
     const out={}; const panel=visaPanel()||document;
@@ -39,7 +39,7 @@
     view.sort((a,b)=>{ const av=a[_sortKey],bv=b[_sortKey]; if(typeof av==='number'&&typeof bv==='number') return (av-bv)*_sortDir; return String(av).localeCompare(String(bv))*_sortDir; });
     const tot=view.reduce((t,b)=>{['used','unused','allocated','expired','cancelled','total'].forEach(k=>t[k]+=b[k]);return t;},{used:0,unused:0,allocated:0,expired:0,cancelled:0,total:0});
     const sig=_sortKey+'|'+_sortDir+'|'+_search+'|'+_blockStatus+'|'+view.length+'|'+view.reduce((s,b)=>s+b.doc+b.sid+b.used+b.unused+b.allocated+b.expired+b.cancelled,'').length+'|'+(tot.used+tot.unused+tot.allocated+tot.expired+tot.cancelled+tot.total);
-    if(sig===_lastSig) return; _lastSig=sig;
+    if(sig===_lastSig && host.querySelector('table.vupb') && getComputedStyle(host.querySelector('table.vupb')).display!=='none') return; _lastSig=sig;
     if(!view.length){ host.innerHTML='<div class="vupb-empty">No visa blocks match the current filters.</div>'; const c=$('vupbCount'); if(c)c.textContent='0 blocks'; return; }
     const c=$('vupbCount'); if(c)c.textContent=view.length+' block(s) · '+tot.total+' visas';
     const th=COLS.map(col=>{ const arrow=(_sortKey===col.k)?('<span class="arrow">'+(_sortDir>0?'▲':'▼')+'</span>'):''; return '<th class="'+(col.num?'right':'')+'" data-k="'+col.k+'">'+esc(col.label)+arrow+'</th>'; }).join('');
@@ -63,7 +63,7 @@
 
   /* ═══ GROUPED UPCOMING EXPIRATIONS ═══ */
   let _expSig='';
-  function expCard(){ const el=[...document.querySelectorAll('*')].find(x=>/upcoming expirations/i.test(x.textContent||'') && x.children.length<40 && x.getBoundingClientRect().height<1400); if(!el) return null; return el.closest('.card, section, div[style*="border"]')||el.parentElement; }
+  function expCard(){ return $('visaExpiryTable')?.closest('.card')||null; }
   function expWindowDays(){ const card=expCard(); if(!card) return 90; const sel=[...card.querySelectorAll('select')].find(s=>/day/i.test(s.textContent||'')||/next/i.test(s.value||'')||/day/i.test((s.options[s.selectedIndex]||{}).text||'')); if(sel){ const t=(sel.options[sel.selectedIndex]||{}).text||sel.value||''; const m=t.match(/(\d+)/); if(m) return parseInt(m[1],10); } return 90; }
   function buildExpGroups(){
     const now=new Date(); const win=expWindowDays();
@@ -85,7 +85,7 @@
     host.innerHTML='<table class="vexp"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody></table>';
   }
   /* hide the base expirations table (its long per-visa list) once, keep our grouped one */
-  function hideBaseExpTable(){ const card=expCard(); if(!card) return; const our=$('vexpSection'); card.querySelectorAll('table').forEach(t=>{ if(our&&our.contains(t)) return; const heads=[...t.querySelectorAll('th')].map(th=>upc(th.textContent)); if(heads.some(h=>h.includes('DAYS LEFT'))||heads.some(h=>h.includes('VISA DOC'))){ t.style.display='none'; const sc=t.closest('div[style*="overflow"], .scroll, .table-scroll'); if(sc&&sc!==card) sc.style.display='none'; } }); }
+  function hideBaseExpTable(){ const t=$('visaExpiryTable'); if(!t || !expCard()) return; t.style.display='none'; const sc=t.closest('.rowlist'); if(sc && expCard().contains(sc)) sc.style.display='none'; /* Never hide tables belonging to Visa Usage Per Block or All visa records. */ }
 
   /* ═══ debounced render ═══ */
   let _t=null; function schedule(){ clearTimeout(_t); _t=setTimeout(()=>{ render(); renderExp(); hideBaseExpTable(); }, 200); }
