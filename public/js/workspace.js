@@ -356,7 +356,7 @@
     const body = element('div', undefined, 'ws-copy-body');
     pane.append(head, actions, body, status);
     list.before(split); split.append(list, pane);
-    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, toggle: document.querySelector('[data-ws-copy-toggle="' + key + '"]') };
+    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, originalScroll: null, toggle: document.querySelector('[data-ws-copy-toggle="' + key + '"]') };
     copy.onclick = async () => {
       if (!signedIn() || !permitted(key) || !panel.selected) return;
       // Only copy visible, authorized detail text. Never copy hidden fields.
@@ -375,13 +375,18 @@
   }
   function closeInline(key) {
     const panel = inlinePanels.get(key); if (!panel) return;
-    panel.selected = null; panel.inspectedRole = ''; panel.enabled = false;
+    const originalScroll = panel.originalScroll;
+    panel.selected = null; panel.inspectedRole = ''; panel.enabled = false; panel.originalScroll = null;
     if (panel.toggle) { panel.toggle.setAttribute('aria-pressed', 'false'); panel.toggle.textContent = 'Copy view'; }
     panel.split.classList.remove('ws-copy-active');
     panel.pane.hidden = true;
     panel.body.replaceChildren(); panel.title.textContent = key === 'visa' ? 'Visa details' : 'Candidate details';
     panel.edit.onclick = null; panel.openRecord.onclick = null; panel.status.textContent = '';
     panel.split.querySelectorAll('tr[data-ws-copy-selected]').forEach(tr => { tr.removeAttribute('data-ws-copy-selected'); tr.removeAttribute('aria-selected'); });
+    if (originalScroll && signedIn()) {
+      window.scrollTo({ top: originalScroll.y, behavior: 'instant' });
+      for (const [el, top] of originalScroll.inner) if (el.isConnected) el.scrollTop = top;
+    }
   }
   function inspect(kind, id, inline = false) {
     const key = kind === 'visa' ? 'visa' : 'pipeline';
@@ -389,6 +394,7 @@
     const record = records(key).find(r => String(r.id) === String(id)); if (!record) return;
     const panel = inline ? inlinePanel(key) : null;
     if (panel) {
+      if (!panel.enabled) panel.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
       panel.selected = String(id); panel.inspectedRole = role(); panel.edit.hidden = false; panel.openRecord.hidden = false;
       panel.enabled = true;
       if (panel.toggle) { panel.toggle.textContent = 'Full table'; panel.toggle.setAttribute('aria-pressed', 'true'); }
@@ -438,7 +444,13 @@
         if (!permitted(key) || !canEdit() || !records(key).some(r => String(r.id) === String(id))) return;
         // Remember the list position before the dialog closes, and stay in
         // place when the record's workspace is already open.
-        if (kind !== 'visa' && $('panel-pipeline')?.classList.contains('active')) rememberReturn(String(id));
+        if (kind !== 'visa' && $('panel-pipeline')?.classList.contains('active')) {
+          rememberReturn(String(id));
+          if (panel?.originalScroll && returnTarget) {
+            returnTarget.y = panel.originalScroll.y;
+            returnTarget.inner = panel.originalScroll.inner;
+          }
+        }
         if (panel) closeInline(key); else recordDialog.close();
         if (!$('panel-' + key)?.classList.contains('active')) open(key);
         // Clicking the actual row control preserves later validation, lock and
