@@ -9,8 +9,8 @@ const FIRST = 'RC-000001', SECOND = 'RC-000002';
 
 async function openEditor(page, id, waitForFocus = true) {
   await page.locator(`#pipelineMainTable [data-ws-inspect="${id}"]`).click();
-  await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
-  await page.locator('#wsRecordEdit').click();
+  await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
+  await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().click();
   await page.waitForSelector('#rcOverlay.open');
   if (waitForFocus) await page.waitForFunction(() => document.activeElement?.id === 'rc_name');
 }
