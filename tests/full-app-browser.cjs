@@ -171,6 +171,22 @@ function contrast(first, second) {
     console.log('Full-app fixture: visa report opened');
     await page.waitForSelector('#visaMainTable [data-ws-inspect]');
     assert.equal(await page.locator('#visaMainTable tbody tr').count(), 24);
+    await page.waitForSelector('#vupbBody table.vupb', { timeout: 10000 });
+    assert.equal(await page.locator('#vupbBody table.vupb').isVisible(), true, 'Visa Usage Per Block table is visible');
+    assert.equal(await page.locator('#vupbSection').isVisible(), true, 'Visa Usage section stays visible in R-01');
+    assert.equal(await page.locator('#vexpSection').isVisible(), true, 'Grouped upcoming expirations are preserved');
+    const visaSticky = await page.evaluate(() => {
+      const table = document.getElementById('visaMainTable');
+      const list = table.closest('.rowlist');
+      const name = table.tBodies[0].rows[0].cells[1], header = table.tHead.rows[0].cells[1];
+      const before = name.getBoundingClientRect().left;
+      list.scrollLeft = Math.min(600, list.scrollWidth - list.clientWidth);
+      const after = name.getBoundingClientRect().left;
+      const headerSticky = getComputedStyle(header).position === 'sticky';
+      return { before, after, delta: Math.abs(before - after), headerSticky, scroll: list.scrollLeft };
+    });
+    assert.equal(visaSticky.headerSticky, true, 'Visa name header stays sticky');
+    assert.ok(visaSticky.scroll > 0 && visaSticky.delta <= 2, 'Visa name column stays visible on horizontal scroll: ' + JSON.stringify(visaSticky));
     await page.evaluate(() => window.scrollTo(0,0));
     await page.screenshot({ path: path.join(screenshotDir, 'after-visa-desktop.png') });
     await page.setViewportSize({ width:390, height:844 });
