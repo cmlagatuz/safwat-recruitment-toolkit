@@ -412,3 +412,11 @@ body:has(#rcOverlay.open) :is(#claireBtn,#claireChip,#claireBadge) { visibility:
   z-index: 9999 !important;
   isolation: isolate;
 }
+
+/* CLAIRE's floating status chip sometimes covers the inline Edit action on
+   phone widths. Keep the save engine active, but suppress only its floating
+   affordances while the record's own copy/inspect workspace is in use. */
+body:has(.ws-copy-layout.ws-copy-active) :is(#claireBtn,#claireChip,#claireBadge) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
