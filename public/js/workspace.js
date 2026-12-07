@@ -336,6 +336,9 @@
     if (inlinePanels.has(key)) return inlinePanels.get(key);
     const table = $(key + 'MainTable'), list = table?.closest('.rowlist');
     if (!list) return null;
+    // Moving an existing scroll container into a new wrapper resets scrollTop.
+    // Capture the staff's place before the DOM reparent, not afterwards.
+    const initialScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
     const split = element('div', undefined, 'ws-copy-layout');
     const pane = element('aside', undefined, 'ws-copy-pane');
     pane.hidden = true;
@@ -356,7 +359,8 @@
     const body = element('div', undefined, 'ws-copy-body');
     pane.append(head, actions, body, status);
     list.before(split); split.append(list, pane);
-    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, originalScroll: null, toggle: document.querySelector('[data-ws-copy-toggle="' + key + '"]') };
+    for (const [el, top] of initialScroll.inner) if (el.isConnected) el.scrollTop = top;
+    const panel = { key, split, pane, title, close, actions, edit, openRecord, copy, status, body, selected: null, inspectedRole: '', enabled: false, originalScroll: initialScroll, toggle: document.querySelector('[data-ws-copy-toggle="' + key + '"]') };
     copy.onclick = async () => {
       if (!signedIn() || !permitted(key) || !panel.selected) return;
       // Only copy visible, authorized detail text. Never copy hidden fields.
@@ -394,7 +398,7 @@
     const record = records(key).find(r => String(r.id) === String(id)); if (!record) return;
     const panel = inline ? inlinePanel(key) : null;
     if (panel) {
-      if (!panel.enabled) panel.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
+      if (!panel.enabled && !panel.originalScroll) panel.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
       panel.selected = String(id); panel.inspectedRole = role(); panel.edit.hidden = false; panel.openRecord.hidden = false;
       panel.enabled = true;
       if (panel.toggle) { panel.toggle.textContent = 'Full table'; panel.toggle.setAttribute('aria-pressed', 'true'); }
@@ -517,7 +521,7 @@
       const pane = inlinePanel(key);
       if (!pane) return;
       if (pane.enabled) { closeInline(key); return; }
-      pane.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
+      if (!pane.originalScroll) pane.originalScroll = { y: window.scrollY, inner: listScrollers().map(el => [el, el.scrollTop]) };
       pane.enabled = true; pane.toggle = copyToggle;
       copyToggle.textContent = 'Full table'; copyToggle.setAttribute('aria-pressed', 'true');
       const first = [...table.tBodies[0]?.rows || []].find(tr => tr.dataset.wsRecordId);
