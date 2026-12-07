@@ -420,3 +420,10 @@ body:has(.ws-copy-layout.ws-copy-active) :is(#claireBtn,#claireChip,#claireBadge
   visibility: hidden !important;
   pointer-events: none !important;
 }
+
+/* Suppress the floating parent as well as its children. Even when the status
+   chip is invisible, #claireDock has a fixed hit-testing box on phones. */
+body:has(.ws-copy-layout.ws-copy-active) #claireDock {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
