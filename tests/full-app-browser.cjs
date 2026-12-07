@@ -174,6 +174,10 @@ function contrast(first, second) {
     await page.waitForSelector('#vupbBody table.vupb', { timeout: 10000 });
     assert.equal(await page.locator('#vupbBody table.vupb').isVisible(), true, 'Visa Usage Per Block table is visible');
     assert.equal(await page.locator('#vupbSection').isVisible(), true, 'Visa Usage section stays visible in R-01');
+    await page.waitForFunction(() => {
+      const section = document.getElementById('vexpSection');
+      return section && section.getBoundingClientRect().height > 0 && getComputedStyle(section).display !== 'none';
+    }, null, { timeout: 10000 });
     assert.equal(await page.locator('#vexpSection').isVisible(), true, 'Grouped upcoming expirations are preserved');
     const visaSticky = await page.evaluate(() => {
       const table = document.getElementById('visaMainTable');
