@@ -103,7 +103,9 @@
 
     /* Grouped Upcoming Expirations — inside the base expirations card, after its header */
     const ec=expCard();
-    if(ec){ if(!es){ const s=document.createElement('div'); s.id='vexpSection'; s.innerHTML='<h3>Upcoming Expirations — grouped by quantity</h3><div class="vexp-explain">Visas expiring in the selected window, grouped by Visa Doc # · Sponsor ID · Category · Nationality · City · Gender · Client. Quantity = how many in that group; Days Left = the soonest-expiring visa in the group.</div><div class="vexp-toolbar"><span class="vexp-count" id="vexpCount">—</span></div><div class="vexp-scroll" id="vexpBody"></div>'; /* insert at end of the exp card so it sits below the Window dropdown */ ec.appendChild(s); log('Grouped Upcoming Expirations inserted'); } else es.style.display=''; hideBaseExpTable(); }
+    if(ec){ if(!es){ const s=document.createElement('div'); s.id='vexpSection'; s.innerHTML='<h3>Upcoming Expirations — grouped by quantity</h3><div class="vexp-explain">Visas expiring in the selected window, grouped by Visa Doc # · Sponsor ID · Category · Nationality · City · Gender · Client. Quantity = how many in that group; Days Left = the soonest-expiring visa in the group.</div><div class="vexp-toolbar"><span class="vexp-count" id="vexpCount">—</span></div><div class="vexp-scroll" id="vexpBody"></div>'; /* The original expiration card may be hidden by legacy duplicate cleanup.
+      Insert the grouped report beside it, never inside the hidden card. */
+      ec.before(s); log('Grouped Upcoming Expirations inserted'); } else { if(ec.contains(es)) ec.before(es); es.style.display=''; } hideBaseExpTable(); }
     else if(es){ es.style.display='none'; }
 
     render(); renderExp();
