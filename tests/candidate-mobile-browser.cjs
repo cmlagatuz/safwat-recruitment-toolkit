@@ -154,15 +154,16 @@ async function screenshot(page, name) {
         await screenshot(page, `after-candidate-pipeline-${prefix}`);
         const box = await page.locator(selector).boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
+        await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
+        assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, prefix + ': inline details, no popup');
         await assertContained(page, prefix + ' inspector');
-        await assertHittable(page, '#wsRecordEdit', prefix + ' inspector edit');
-        assert.match(await page.locator('#wsRecordBody').textContent(), new RegExp(id));
+        await assertHittable(page, '#panel-pipeline .ws-copy-pane .ws-record-actions button', prefix + ' inspector edit');
+        assert.match(await page.locator('#panel-pipeline .ws-copy-body').textContent(), new RegExp(id));
         await screenshot(page, `after-candidate-inspector-${prefix}`);
 
         // Keyboard entry, focus visibility and wrapping are exercised with the
         // real legacy editor. It must stay usable above the bottom status strip.
-        await page.locator('#wsRecordEdit').focus();
+        await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().focus();
         await page.keyboard.press('Enter');
         await page.waitForSelector('#rcOverlay.open');
         await page.waitForFunction(() => document.activeElement?.id === 'rc_name');
@@ -189,9 +190,9 @@ async function screenshot(page, name) {
         assert.deepEqual(returned, place, prefix + ': Escape returns focus and both scroll positions');
         stable(await sampleScroll(page, place.y), place.y, prefix + ' returned list');
         await page.keyboard.press('Enter');
-        await page.waitForFunction(() => document.getElementById('wsRecordDialog').open);
+        await page.waitForFunction(() => !!document.querySelector('#panel-pipeline .ws-copy-pane:not([hidden]) .ws-record-summary'));
         await page.keyboard.press('Escape');
-        await page.waitForFunction(() => !document.getElementById('wsRecordDialog').open);
+        await page.waitForFunction(() => document.querySelector('#panel-pipeline .ws-copy-pane')?.hidden);
       }
     }
     assert.deepEqual(errors, [], 'no uncaught browser errors');
