@@ -384,6 +384,8 @@
     const panel = inline ? inlinePanel(key) : null;
     if (panel) {
       panel.selected = String(id); panel.inspectedRole = role(); panel.edit.hidden = false; panel.openRecord.hidden = false;
+      panel.enabled = true;
+      if (panel.toggle) { panel.toggle.textContent = 'Full table'; panel.toggle.setAttribute('aria-pressed', 'true'); }
       panel.split.classList.add('ws-copy-active'); panel.pane.hidden = false;
       panel.status.textContent = '';
     } else { inspected = { kind, id: String(id) }; inspectedRole = role(); }
@@ -485,12 +487,13 @@
     const table = $(key + 'MainTable'), compact = $('ws-' + key + '-compact'), passports = $('ws-' + key + '-passports'), sort = $('ws-' + key + '-sort');
     if (!table || !compact || !passports) continue;
     const nativeOrder = new WeakMap(), hiddenColumns = new Set(); let orderIndex = 0, scheduled = false, columnsSignature = '';
-    // Opt-in copy view keeps the original table/modal workflows unchanged.
+    // Table names open details inline; the full column table remains available.
     const copyToggle = button('Copy view', null, 'secondary');
     copyToggle.setAttribute('aria-pressed', 'false');
     copyToggle.setAttribute('aria-label', 'Show a compact record list and copyable details');
     compact.closest('.ws-table-tools').append(copyToggle);
     copyToggle.onclick = () => {
+      if (!permitted(key)) return;
       const pane = inlinePanel(key);
       if (!pane) return;
       if (pane.enabled) { closeInline(key); return; }
@@ -539,7 +542,7 @@
             const existingControl = cell.querySelector('button,a,input,select');
             if (!existingControl) {
               [...cell.childNodes].filter(node => node.nodeType === Node.TEXT_NODE).forEach(node => node.remove());
-              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id, !!inlinePanels.get(key)?.enabled), 'ws-record-link');
+              const link = button(record.name || record.fullName || id, () => inspect(key === 'visa' ? 'visa' : 'case', id, true), 'ws-record-link');
               link.dataset.wsInspect = id; link.setAttribute('aria-label', 'Inspect ' + (record.name || record.fullName || id));
               const nameNode = [...cell.children].find(node => /^(B|STRONG)$/.test(node.tagName) && node.textContent.trim() === (record.name || record.fullName || id));
               if (nameNode) nameNode.replaceWith(link); else cell.prepend(link);
@@ -567,10 +570,20 @@
     }
     function schedule() { if (scheduled) return; scheduled = true; queueMicrotask(apply); }
     compact.onchange = apply; passports.onchange = apply; if (sort) sort.onchange = apply;
+    // Legacy names sometimes render as links. Intercept their navigation before
+    // legacy handlers can open the modal, while leaving checkboxes/actions alone.
     table.addEventListener('click', e => {
-      if (e.target.closest('button,a,input,select,label')) return;
+      if (!permitted(key)) return;
+      const cell = e.target.closest('tbody td:nth-child(2)');
+      const row = cell?.closest('tr[data-ws-record-id]');
+      if (!row || e.target.closest('input,select,label')) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, true);
+    }, true);
+    table.addEventListener('click', e => {
+      if (!permitted(key) || e.target.closest('button,a,input,select,label')) return;
       const row = e.target.closest('tbody tr[data-ws-record-id]');
-      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, !!inlinePanels.get(key)?.enabled);
+      if (row) inspect(key === 'visa' ? 'visa' : 'case', row.dataset.wsRecordId, true);
     });
     new MutationObserver(schedule).observe(table, { childList: true, subtree: true });
     const panel = $('panel-' + key);
