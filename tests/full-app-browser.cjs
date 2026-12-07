@@ -152,9 +152,10 @@ function contrast(first, second) {
     await page.screenshot({ path: path.join(screenshotDir, 'after-pipeline-mobile.png') });
     await page.setViewportSize({ width:1440, height:1000 });
     await page.locator('#pipelineMainTable [data-ws-inspect]').first().click();
-    assert.match(await page.locator('#wsRecordBody').textContent(), /RC-000001/);
+    assert.match(await page.locator('#panel-pipeline .ws-copy-body').textContent(), /RC-000001/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'candidate details render in red zone');
     await page.screenshot({ path: path.join(screenshotDir, 'after-candidate-detail.png') });
-    await page.locator('#wsRecordEdit').click();
+    await page.locator('#panel-pipeline .ws-copy-pane .ws-record-actions button').first().click();
     console.log('Full-app fixture: candidate edit requested');
     await page.waitForSelector('#rcOverlay.open');
     assert.equal(await page.locator('#rc_name').inputValue(), 'Amina Demo 1');
@@ -178,8 +179,9 @@ function contrast(first, second) {
     await page.screenshot({ path: path.join(screenshotDir, 'after-visa-mobile.png') });
     await page.setViewportSize({ width:1440, height:1000 });
     await page.locator('#visaMainTable [data-ws-inspect]').first().click();
-    assert.match(await page.locator('#wsRecordBody').textContent(), /VR-000001/);
-    await page.locator('#wsRecordEdit').click();
+    assert.match(await page.locator('#panel-visa .ws-copy-body').textContent(), /VR-000001/);
+    assert.equal(await page.locator('#wsRecordDialog').evaluate(el => el.open), false, 'visa details render in red zone');
+    await page.locator('#panel-visa .ws-copy-pane .ws-record-actions button').first().click();
     console.log('Full-app fixture: visa edit requested');
     await page.waitForSelector('#modalOverlay', { state: 'visible' });
     assert.equal(await page.locator('#vf_fullName').inputValue(), 'Amina Demo 1');
@@ -246,14 +248,14 @@ function contrast(first, second) {
     await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'admin');
     await page.locator('[data-tab="pipeline"]').click();
     await page.locator('#pipelineMainTable [data-ws-inspect]').first().click();
-    assert.match(await page.locator('#wsRecordBody').textContent(), /Employment and allowances/);
+    assert.match(await page.locator('#panel-pipeline .ws-copy-body').textContent(), /Employment and allowances/);
     await changeRole('viewer');
-    await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'viewer' && document.getElementById('wsRecordEdit').hidden);
-    assert.doesNotMatch(await page.locator('#wsRecordBody').textContent(), /Employment and allowances/);
+    await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'viewer' && document.querySelector('#panel-pipeline .ws-copy-pane .ws-record-actions button')?.hidden);
+    assert.doesNotMatch(await page.locator('#panel-pipeline .ws-copy-body').textContent(), /Employment and allowances/);
     for (const id of ['wsAccounts','wsHealth','wsBackups']) assert.equal(await page.locator('#'+id).isVisible(), false, id+': administrator proxy disappears on live downgrade');
     const refused = await page.evaluate(async () => { const before=JSON.stringify(window.DB), writes=window.__safwatMock.writes.length; const result=await window.CLAIRE.do('case.update',{id:'RC-000001',patch:{name:'Forbidden fixture edit'}}); return {result,unchanged:before===JSON.stringify(window.DB),writesUnchanged:writes===window.__safwatMock.writes.length}; });
     assert.equal(refused.result.code,'forbidden'); assert.equal(refused.unchanged,true); assert.equal(refused.writesUnchanged,true);
-    await page.locator('#wsRecordClose').click();
+    await page.locator('#panel-pipeline .ws-copy-head button').click();
     await changeRole('admin');
     await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'admin');
     // Populate real findings and the undo journal before sign-out so cleanup
@@ -270,6 +272,8 @@ function contrast(first, second) {
     await page.waitForFunction(() => !document.body.classList.contains('ent-authenticated'));
     assert.equal(await page.locator('.app').evaluate(el => getComputedStyle(el).visibility), 'hidden');
     assert.equal(await page.locator('#wsRecordBody').textContent(), '');
+    assert.equal(await page.locator('#panel-pipeline .ws-copy-body').textContent(), '', 'inline details clear on sign-out');
+    assert.equal(await page.locator('#panel-visa .ws-copy-body').textContent(), '', 'visa details clear on sign-out');
     assert.equal(await page.locator('#wsOverviewMetrics').textContent(), '');
     assert.equal(await page.evaluate(() => window.CLAIRE.findings().length), 0, 'CLAIRE findings clear on sign-out');
     assert.equal(await page.evaluate(() => window.CLAIRE.journal().length), 0, 'CLAIRE action journal clears on sign-out');
