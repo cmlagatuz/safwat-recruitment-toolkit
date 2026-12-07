@@ -403,3 +403,12 @@ body:has(#rcOverlay.open) :is(#claireBtn,#claireChip,#claireBadge) { visibility:
 }
 .ws-copy-layout .ws-copy-head button,
 .ws-copy-layout .ws-record-actions button { scroll-margin-top: 180px; }
+
+/* The legacy R-01/R-02 sticky bars are painted above ordinary card content.
+   Elevate only the ACTIVE inline inspector, never the entire report card, so
+   its Edit/Copy/Full table controls remain clickable at deep scroll positions. */
+#panel-visa .ws-copy-layout.ws-copy-active > .ws-copy-pane,
+#panel-pipeline .ws-copy-layout.ws-copy-active > .ws-copy-pane {
+  z-index: 9999 !important;
+  isolation: isolate;
+}
