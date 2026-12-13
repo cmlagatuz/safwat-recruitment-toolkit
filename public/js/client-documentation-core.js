@@ -36,13 +36,15 @@
     const words = String(client || '').normalize('NFKC').match(/[\p{L}\p{N}]+/gu) || [];
     const useful = words.filter(word => !corporateSuffixes.has(word.toLocaleUpperCase('en')));
     const source = useful.length ? useful : words;
-    const initials = source.slice(0, 3).map(word => Array.from(word)[0].toLocaleUpperCase('en'));
-    for (const ch of Array.from(source.join('').toLocaleUpperCase('en'))) {
-      if (initials.length >= 3) break;
-      initials.push(ch);
+    if (source.length >= 3) {
+      return source.slice(0,3).map(word=>Array.from(word)[0].toLocaleUpperCase('en')).join('');
     }
-    while (initials.length < 3) initials.push('X');
-    return initials.slice(0,3).join('');
+    if (source.length === 2) {
+      const firstWord=Array.from(source[0].toLocaleUpperCase('en'));
+      const secondWord=Array.from(source[1].toLocaleUpperCase('en'));
+      return (firstWord.slice(0,2).join('')+secondWord[0]).padEnd(3,'X').slice(0,3);
+    }
+    return Array.from((source[0]||'CLT').toLocaleUpperCase('en')).slice(0,3).join('').padEnd(3,'X');
   }
   function svpState(record, stage) {
     // Only the recorded result/outset milestones or explicit in-progress stage
