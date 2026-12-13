@@ -47,6 +47,7 @@ jobs:
           node-version: '22'
       - run: npm install --no-save --ignore-scripts playwright@1.56.1 pdf-lib@1.17.1 jszip@3.10.1 pizzip@3.2.0 docxtemplater@3.66.4 papaparse@5.5.3 chart.js@4.4.4 xlsx@0.18.5 file-saver@2.0.5
       - run: npx playwright install --with-deps chromium
+      - run: node tests/client-documentation-browser.cjs
       - run: node tests/client-status-browser.cjs
       - run: node tests/applicant-package-browser.cjs
       - run: node tests/browser-smoke.cjs
