@@ -187,6 +187,16 @@
 #panel-client-status #ctOverview :is(.cs-metrics,.cs-columns,.cs-scroll) {max-width:100%;}
 #panel-client-status #ctOverview .cs-metric {background:#fff;}
 #panel-client-status #ctOverview .cs-columns section {background:#fff;}
+/* The previous R-05 version used a modal. The new profile is a full view. */
+#panel-client-status #ctProfile {
+  max-width:none;width:100%;max-height:none;overflow:visible;
+  box-sizing:border-box;padding:0;margin:0;border:0;box-shadow:none;
+  border-radius:0;background:transparent;color:#15233a;
+}
+#panel-client-status #ctProfileBody {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  margin:0;gap:16px;min-width:0;
+}
 #panel-client-status .ct-profile-header {
   background:#fff;border:1px solid #dfe5ef;border-radius:10px;
   padding:18px 22px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;
@@ -243,7 +253,7 @@
   display:grid;gap:9px;padding-left:23px;}
 #panel-client-status .ct-timeline li {padding-left:6px;}
 @media(max-width:990px) {
-  #panel-client-status .ct-profile-grid {grid-template-columns:1fr;}
+  #panel-client-status #ctProfileBody {grid-template-columns:1fr;}
   #panel-client-status .ct-profile-header {padding:15px;}
   #panel-client-status .ct-project-intro .ct-internal {margin-left:0;}
 }
