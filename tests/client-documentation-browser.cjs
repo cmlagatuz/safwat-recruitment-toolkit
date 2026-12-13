@@ -52,7 +52,18 @@ const fixture = {
     },fixture);
     await page.locator('[data-tab="client-status"]').click();
     await page.locator('.cs-project').filter({hasText:'Construction Demo'}).click();
-    assert.equal(await page.locator('#ctRows tr').count(),2);
+    const firstRowCount = await page.locator('#ctRows tr').count();
+    if (firstRowCount !== 2) {
+      console.error('R-05 tracker diagnostics:', await page.evaluate(() => ({
+        selected: document.getElementById('csClient')?.value,
+        status: document.getElementById('ctStatus')?.textContent,
+        summaryVisible: !document.getElementById('csSummary')?.hidden,
+        trackerPresent: !!document.getElementById('ctTracker'),
+        authenticated: document.body.classList.contains('ent-authenticated'),
+        derivedReportCount: window.SafwatDocumentationCore?.tracking(window.DB,{client:'Construction Demo'})?.rows?.length
+      })), errors);
+    }
+    assert.equal(firstRowCount,2);
     assert.equal(await page.locator('#ctColumns th').count(),23);
     const initial=await page.locator('#ctRows').innerText();
     assert.match(initial,/Applicant 001/);
