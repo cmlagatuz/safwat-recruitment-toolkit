@@ -68,7 +68,7 @@ const fixture = {
     assert.equal(await page.locator('#ctProject').isVisible(), false);
     mark('selecting first client');
     await page.locator('.cs-project').filter({ hasText: 'Alpha Demo' }).click();
-    await page.locator('#ctOverview summary').click(); // expand optional legacy aggregate
+    await page.locator('#ctOverview > summary').click(); // expand optional legacy aggregate
     assert.equal(await page.locator('#ctDirectory').isVisible(), false);
     assert.equal(await page.locator('#ctProject').isVisible(), true);
     assert.match(await page.locator('.ct-bluehead').innerText(), /Applicants/);
