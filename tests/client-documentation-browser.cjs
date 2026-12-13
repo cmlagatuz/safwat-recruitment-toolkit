@@ -10,7 +10,7 @@ const fixture = {
     { id:'RC-001', name:'SECRET ALPHA NAME', client:'Construction Demo', position:'MASON',
       nationality:'FILIPINO', stage:'VISA ON PROGRESS', passport:'PASSPORT-SECRET-111',
       linkedVisaId:'VR-001', policeClearanceStatus:'Completed', tasheerStatus:'Processing',
-      mofaStatus:'Pending', medicalFitDate:'2026-08-01', medicalExpiryDate:'2027-02-01',
+      mofaStatus:'Pending', medicalFitDate:'2026-08-01', medicalExpiryDate:'2026-04-30',
       dateOfBirth:'1995-01-01', dateOfferSent:'2026-10-01', probableFlightDate:'2027-01-01',
       updatedAt:'2026-12-11' },
     { id:'RC-002', name:'SECRET SECOND NAME', client:'Construction Demo', position:'DRIVER',
@@ -36,8 +36,9 @@ const fixture = {
   const errors=[], external=[];
   page.on('pageerror', e=>errors.push(e.message));
   await page.route('**/*',route=>{external.push(route.request().url());route.abort();});
+  await page.route('https://safwat.test/',route=>route.fulfill({status:200,contentType:'text/html',body:markup}));
   try {
-    await page.setContent(markup);
+    await page.goto('https://safwat.test/',{waitUntil:'domcontentloaded'});
     await page.addStyleTag({path:'public/css/client-status.css'});
     await page.addStyleTag({path:'public/css/client-documentation.css'});
     await page.addStyleTag({path:'public/css/client-portal-v2.css'});
@@ -57,6 +58,7 @@ const fixture = {
     await page.locator('.cs-project').filter({hasText:'Construction Demo'}).click();
     assert.equal(await page.locator('#ctDirectory').isVisible(),false);
     assert.equal(await page.locator('#ctProject').isVisible(),true);
+    assert.match(page.url(),/#r05\/project\/Construction%20Demo$/);
     assert.match(await page.locator('.ct-bluehead').innerText(),/Applicants/);
     assert.equal(await page.locator('.ct-table-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
     const firstRowCount = await page.locator('#ctRows tr').count();
@@ -87,7 +89,14 @@ const fixture = {
       'Visa Information','Flight Information','Remark','Recorded milestones']) {
       assert.match(await page.locator('#ctProfileBody').innerText(),new RegExp(heading));
     }
+    assert.match(page.url(),/\/applicant\/0$/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/);
     assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
+    await page.goBack();
+    await page.waitForFunction(()=>!document.querySelector('#ctProject').hidden);
+    assert.equal(await page.locator('#ctProfile').isVisible(),false);
+    await page.locator('#ctRows [data-ct-ordinal="0"]').click();
+    assert.equal(await page.locator('#ctProfile').isVisible(),true);
     await page.locator('#ctClose').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
     await page.locator('#ctReveal').check();
@@ -107,7 +116,7 @@ const fixture = {
     const redacted=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
     assert.match(redacted,/Construction Demo/);
     assert.match(redacted,/Police clearance/);
-    assert.doesNotMatch(redacted,/PASSPORT-SECRET|VISA-SECRET|MOFA-SECRET|SECRET ALPHA NAME|FOREIGN CLIENT SECRET|2026-08-01/);
+    assert.doesNotMatch(redacted,/PASSPORT-SECRET|VISA-SECRET|MOFA-SECRET|SECRET ALPHA NAME|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30/);
     assert.doesNotMatch(redacted,/<script|<iframe|<img/i);
 
     await page.locator('#csNames').check();
