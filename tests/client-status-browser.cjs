@@ -47,10 +47,14 @@ const fixture = {
     mark('loading HTML');
     await page.setContent(markup);
     await page.addStyleTag({ path: 'public/css/client-status.css' });
+    await page.addStyleTag({ path: 'public/css/client-documentation.css' });
+    await page.addStyleTag({ path: 'public/css/client-portal-v2.css' });
     await page.addScriptTag({ path: 'public/js/toolkit-core.js' });
     await page.addScriptTag({ path: 'public/js/legacy/004-navigation.js' });
     await page.addScriptTag({ path: 'public/js/client-status-core.js' });
     await page.addScriptTag({ path: 'public/js/client-status.js' });
+    await page.addScriptTag({ path: 'public/js/client-documentation-core.js' });
+    await page.addScriptTag({ path: 'public/js/client-documentation.js' });
     assert.ok(await page.locator('[data-tab="client-status"]').count());
     await page.evaluate(data => {
       window.DB = data;
@@ -60,12 +64,18 @@ const fixture = {
     await page.locator('[data-tab="client-status"]').click();
     assert.equal(await page.locator('#panel-client-status').evaluate(el => el.classList.contains('active')), true);
     assert.equal(await page.locator('.cs-project').count(), 2);
+    assert.equal(await page.locator('#ctDirectory').isVisible(), true);
+    assert.equal(await page.locator('#ctProject').isVisible(), false);
     mark('selecting first client');
     await page.locator('.cs-project').filter({ hasText: 'Alpha Demo' }).click();
+    assert.equal(await page.locator('#ctDirectory').isVisible(), false);
+    assert.equal(await page.locator('#ctProject').isVisible(), true);
+    assert.match(await page.locator('.ct-bluehead').innerText(), /Applicants/);
+    assert.equal(await page.locator('#ctRows tr').count(),2);
     assert.match(await page.locator('#csStatus').innerText(), /Alpha Demo only/);
     assert.equal(await page.locator('#csRows tr').count(), 2);
     assert.equal(await page.locator('#csRows tr').first().locator('td').nth(1).innerText(), 'Hidden');
-    assert.match(await page.locator('#csMetrics').innerText(), /Applicants/);
+    assert.match(await page.locator('#csMetrics').textContent(), /Applicants/);
     assert.equal(await page.locator('#csRows').innerText().then(s => s.includes('Other Client Secret')), false);
     assert.match(await page.locator('#csRows tr').nth(1).innerText(), /Not linked/, 'foreign-client visa must not join');
 
@@ -96,6 +106,7 @@ const fixture = {
     assert.match(named, /Alpha Private Name/);
     assert.doesNotMatch(named, /Other Client Secret|PRIVATE-PASSPORT|PRIVATE-VISA-DOCUMENT/);
 
+    await page.locator('#ctOverview summary').click();
     await page.locator('#csRowSearch').fill('Nurse');
     assert.equal(await page.locator('#csRows tr').count(), 1);
     // Printing must represent every candidate for the selected client, not just the screen's page/filters.
@@ -112,6 +123,7 @@ const fixture = {
     // Changing the selected client must never preserve the former client's candidate content.
     await page.locator('#csClient').selectOption('Beta Demo');
     assert.equal(await page.locator('#csRows tr').count(), 1);
+    assert.equal(await page.locator('#ctRows tr').count(), 1);
     assert.match(await page.locator('#csRows').innerText(), /Other Client Secret/);
     assert.doesNotMatch(await page.locator('#csRows').innerText(), /Alpha Private Name/);
 
