@@ -20,6 +20,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-13 — F-13 applicant ZIP transport, verified multipart delivery (PR #12)
+
+- Added F-13 Applicant Package Optimizer under existing File utilities, in [PR #12](https://github.com/cmlagatuz/safwat-recruitment-toolkit/pull/12). Source: `public/js/applicant-package-core.js`, `public/js/applicant-package.js`, `public/css/applicant-package.css`; browser acceptance: `tests/applicant-package-browser.cjs`. Uses already-loaded JSZip with standard ZIP DEFLATE, not a native zpaqfranz executable; no new vendor/backend, upload, Firebase write, RTDB changes or format changes to other tools.
+- Staff may select parent applicant folders, individual documents, or top-level ordinary ZIPs; a verified, Windows-compatible ZIP is produced without changing original file bytes. SHA-256 matches are checked after re-extraction. If the ZIP exceeds the selected 20/24/25/30 MB budget, numbered `.zip.001` parts and a `.sfmanifest.json` are generated; F-13 restore verifies each part digest, whole ZIP digest and CRC before download. Every part is necessary and must be reassembled in F-13 before ordinary extraction. Multipart splitting does not reduce total bytes, nor does it bypass the email's per-message size limit. Default is 24 MB per part.
+- Important limitations: browser guardrails cap selected input at 160 MB, 1,500 files, expanded content at 220 MB, and 250 parts; this is not ZPAQ, PKZIP split volume, encryption or server-side storage. Large batches may need smaller source groups. On sign-out, local file selections and generated URL links are cleared. Do not use production applicant documents in CI.
+- Next verification: check PR #12 browser, static/unit and RTDB emulator CI gates; merge only when passed. Verify matching tested `main` Hosting release and served live F-13 script before stating that F-13 is deployed.
+
 ### 2026-12-13 — Lossless PDF compression and PDF page resizing (PR #11)
 
 - F-11 Compress PDF and F-12 Resize PDF Pages are browser-only document utilities in the existing File utilities group. They use the already loaded pdf-lib engine, introduce no backend, API key, network upload, database write or change to existing F-01–F-10 behavior.
