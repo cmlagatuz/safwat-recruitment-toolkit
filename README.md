@@ -22,6 +22,7 @@ GitHub `main` is the source of truth. After any push to `main`, `.github/workflo
 | R-01 Visa Report | Visa inventory, candidate assignments, filters and exports |
 | R-02 Recruitment Pipeline | Candidate progress, salary details and bulk editing |
 | **R-03 Operations (new)** | Client delivery snapshots, follow-up queue, visa deadlines and CSV summaries |
+| **R-05 Client Status Center** | Authenticated client-grouped recruitment and visa progress with redacted snapshot reports |
 | **R-04 Toolkit Guide (new)** | Searchable directory of tools visible to your account |
 | F-01 | Offer-letter generation |
 | F-10 | Batch PDF offer signing with signature and stamp images |
@@ -30,6 +31,10 @@ GitHub `main` is the source of truth. After any push to `main`, `.github/workflo
 | **F-11–F-12** | Local PDF optimization and page resizing (A4/presets/custom) |
 | **F-13** | Applicant ZIP package optimization, email-size splitting and SHA-256-verified restoration |
 | CLAIRE | Existing assistant, local query engine and save-status interface |
+
+## R-05 Client Status Center
+
+Open the authenticated Client Status Center to select one client and review recruitment stages, linked visa inventory status and explicitly recorded milestones. Candidate names are hidden in reports by default; allow them only for an approved recipient. Copy an aggregate-only status summary, download an offline client-specific HTML snapshot or print/save a PDF. Snapshots are dated and are not live externally hosted links. No passport numbers, visa document numbers, salaries, contacts or attachments are exported. No new account role, Firebase rule, database write or external upload is introduced. **Do not invite external customers as ordinary Firebase viewers**: the current rules still give approved viewers access to the full shared database. A real live external portal requires separately scoped server-enforced access and authenticated staging. See [Client Status Portal specification](docs/CLIENT_STATUS_PORTAL.md).
 
 ## Local PDF utilities (F-11 and F-12)
 

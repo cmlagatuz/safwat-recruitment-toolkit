@@ -5,6 +5,7 @@
     visa: 'Visa inventory, expiry dates, assignments and reports',
     pipeline: 'Candidate stages, recruitment details and bulk editing',
     operations: 'Client delivery summaries, overdue follow-ups and deadlines',
+    'client-status': 'Client-specific recruitment and visa snapshots, copied status updates and privacy-aware PDF/HTML report exports',
     offer: 'Create offer letters using a template and candidate data',
     'offer-signing': 'Batch sign PDF employment offers with authorized signature and company stamp images',
     extract: 'Extract selected file types from folders',

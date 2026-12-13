@@ -9,6 +9,7 @@ This is an authenticated single-page application. A search-engine sitemap would 
 | R-01 Visa Report | `panel-visa` | Inventory, assignments, expiry reporting |
 | R-02 Recruitment Pipeline | `panel-pipeline` | Candidate stages and recruitment details |
 | R-03 Operations | `panel-operations` | Client summaries, follow-ups and deadlines |
+| R-05 Client Status Center | `panel-client-status` | Authenticated client-by-client status directory and privacy-safe snapshot exports |
 | R-04 Toolkit Guide | `panel-guide` | Search and open tools permitted by current navigation |
 | F-01 Offer Letter Creation | `panel-offer` | Template-driven offer letters |
 | F-10 Offer Signing | `panel-offer-signing` | Batch PDF signature/stamp placement and export |
