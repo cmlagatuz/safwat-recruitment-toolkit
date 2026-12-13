@@ -332,7 +332,7 @@
       } finally { state.restoring=false; }
     }
     const changed=client!==state.client;
-    if(changed)revoke();
+    if(changed){revoke();$('ctExportDocs').checked=false;}
     state.client=client;state.ordinal=null;
     try{projectModel(changed||reset);}catch(e){goDirectory(false);pageMessage.textContent=e.message;return;}
     show('project');
