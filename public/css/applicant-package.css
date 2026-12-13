@@ -1,0 +1,11 @@
+/* F-13 — Applicant Package Optimizer, shared workspace theme tokens. */
+.apkg .apkg-downloads { display:flex; flex-direction:column; gap:10px; margin-top:15px; min-width:0; }
+.apkg .apkg-downloads a { display:block; max-width:100%; padding:11px 13px; border-radius:6px; background:var(--focus); color:var(--paper-raised)!important; font-size:13px; font-weight:600; overflow-wrap:anywhere; text-decoration:none; }
+.apkg .apkg-downloads a:focus-visible { outline:2px solid var(--focus); outline-offset:3px; }
+.apkg .apkg-restore-card { max-width:1100px; margin:20px 0 0; padding:24px; background:var(--paper-raised); color:var(--text); }
+.apkg .apkg-restore-card h3 { color:var(--text); }
+.apkg .apkg-restore-card>button { margin-top:14px; min-height:44px; }
+.apkg .apkg-restore-card [hidden] { display:none!important; }
+.apkg .pdfu-result .apkg-downloads a { line-height:1.5; }
+@media (max-width:550px) { .apkg .apkg-restore-card { padding:16px; } }
+@media print { .apkg { display:none!important; } }
