@@ -129,6 +129,7 @@
     '<div class="ct-table-scroll" tabindex="0" aria-label="Scrollable recruitment applicant table">' +
     '<table class="ct-table"><thead><tr id="ctColumns"></tr></thead>' +
     '<tbody id="ctRows"></tbody></table></div>' +
+    '<p id="ctEmpty" class="ct-empty" role="status" hidden></p>' +
     '<div class="ct-pager"><span id="ctPage" role="status"></span>' +
     '<button type="button" id="ctPrev" class="secondary">Previous</button>' +
     '<button type="button" id="ctNext" class="secondary">Next</button></div>' +
@@ -199,7 +200,8 @@
     $('ctReveal').checked=false;$('ctProfileReveal').checked=false;
     $('ctProfileBody').replaceChildren();$('ctProfileTitle').textContent='';
     $('ctProfileSubtitle').textContent='';$('ctAvatar').textContent='A';
-    $('ctPage').textContent='';$('ctPrev').disabled=true;
+    $('ctPage').textContent='';$('ctEmpty').hidden=true;$('ctEmpty').textContent='';
+    $('ctPrev').disabled=true;
     $('ctNext').disabled=true;$('ctDownload').disabled=true;
     show('directory');
   }
@@ -208,6 +210,7 @@
     revoke();
     state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctReveal').checked=false;
+    $('ctEmpty').hidden=true;$('ctEmpty').textContent='';
     $('ctProfileBody').replaceChildren();$('ctProfileReveal').checked=false;
     $('ctSearch').value='';
     $('ctFilter').replaceChildren(new Option('All stages',''));
@@ -250,6 +253,10 @@
       action.append(btn);tr.append(action);frag.append(tr);
     }
     $('ctRows').replaceChildren(frag);
+    $('ctEmpty').hidden=filtered.length>0;
+    $('ctEmpty').textContent=filtered.length ? '' : (state.model.rows.length===0
+      ? 'No applicant records are assigned to this client. Visa inventory may still be available in Recruitment overview below.'
+      : 'No applicants match the current search or stage. Clear the filters to see the full client list.');
     $('ctPrev').disabled=state.page===0;
     $('ctNext').disabled=state.page>=pages-1;
     $('ctPage').textContent=filtered.length
