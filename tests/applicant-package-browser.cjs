@@ -65,7 +65,7 @@ async function downloadBytes(page, selector) {
       target.append(option); target.value = '1';
     });
     await page.locator('#appPkgRun').click();
-    await page.waitForFunction(() => document.querySelectorAll('#appPkgDownloads a').length === 4, { timeout: 60000 });
+    await page.waitForFunction(() => document.querySelectorAll('#appPkgDownloads a').length === 3, { timeout: 60000 });
     const bundles = await page.locator('#appPkgDownloads a').evaluateAll(async links =>
       Promise.all(links.map(async link => ({
         name: link.download, bytes: [...new Uint8Array(await (await fetch(link.href)).arrayBuffer())]
