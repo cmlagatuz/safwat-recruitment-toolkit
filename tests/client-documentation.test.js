@@ -14,7 +14,7 @@ const db = {
       notes:'PRIVATE CASE NOTES', salary:3000000 },
     { id:'RC-000002', client:'Construction A', name:'SECOND SECRET NAME', position:'FITTER',
       nationality:'INDIAN', stage:'MEDICAL ON PROGRESS',dateSvpOutset:'2026-12-03',
-      linkedVisaId:'VR-000002', passport:'ANOTHER SECRET 9999' },
+      linkedVisaId:'VR-000002', passport:'ANOTHER SECRET 9999', tasheerStatus:'Pending' },
     { id:'RC-000003', client:'Resturant B', name:'OTHER CLIENT SECRET',
       linkedVisaId:'VR-000002', stage:'DEPLOYED', passport:'OTHER PASSPORT' }
   ],
