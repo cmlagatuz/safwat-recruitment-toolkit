@@ -11,7 +11,7 @@ The application shell loads classic scripts in the same order as before extracti
 | `public/js/persistence.js` | Immutable snapshots, revision checks and dirty-data guard |
 | `public/js/operations.js` | Read-only Operations dashboard |
 | `public/js/client-status-core.js`, `public/js/client-status.js`, `public/css/client-status.css` | R-05 internal client-scoped read-only recruitment/visa status reports and snapshot exports |
-| `public/js/client-documentation-core.js`, `public/js/client-documentation.js`, `public/css/client-documentation.css` | R-05 detailed applicant document tracker, internal profile dialog, safe dated client export |
+| `public/js/client-documentation-core.js`, `public/js/client-documentation.js`, `public/css/client-documentation.css`, `public/css/client-portal-v2.css` | R-05 client-directory → applicant tracker → full applicant profile navigation, internal history, safe dated client export |
 | `public/js/toolkit-guide.js` | Searchable permission-aware tool directory |
 | `public/js/workspace.js`, `public/css/workspace.css` | Overview, navigation, record search/scopes, Pipeline board, table controls and record inspectors |
 | `public/js/interface-polish.js`, `public/css/enterprise-finish.css` | Shared final styling, real-control icons, focus handling and session presentation cleanup |
