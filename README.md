@@ -27,6 +27,7 @@ GitHub `main` is the source of truth. After any push to `main`, `.github/workflo
 | F-10 | Batch PDF offer signing with signature and stamp images |
 | F-02–F-06 | Extract, sort, rename, create folders and list files |
 | F-07–F-09 | PDF merging, conversion workflow and Word-file cleanup |
+| **F-11–F-12** | Local PDF optimization and page resizing (A4/presets/custom) |
 | CLAIRE | Existing assistant, local query engine and save-status interface |
 
 ## Run locally
