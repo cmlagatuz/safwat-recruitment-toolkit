@@ -131,13 +131,11 @@ async function checkActionAlignment(page,mode) {
   // The aggregate report test may have scrolled the page below the tracker.
   // Bring the real button into view before checking the browser hit target.
   const button=page.locator('#ctRows tr:first-child button.ct-view');
-  await button.scrollIntoViewIfNeeded();
-  const hit=await button.evaluate(button=>{
-    const r=button.getBoundingClientRect();
-    const element=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
-    return element===button || button.contains(element);
-  });
-  assert.ok(hit,mode+' View button must remain clickable at partial horizontal scroll');
+  // A real Playwright trial click tests the same actionability as user input:
+  // visibility, viewport scrolling, pointer hit target and no interception.
+  // Unlike elementFromPoint at a cached coordinate, it handles independently
+  // scrolling the page and the horizontal table without triggering navigation.
+  await button.click({trial:true,timeout:10000});
 }
 (async ()=>{
   const browser=await chromium.launch({headless:true,
