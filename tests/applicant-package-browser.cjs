@@ -44,7 +44,7 @@ async function downloadBytes(page, selector) {
     ]);
     assert.equal(await page.locator('#appPkgRun').isEnabled(), true);
     await page.locator('#appPkgRun').click();
-    await page.waitForFunction(() => document.querySelector('#appPkgDownloads a'), { timeout: 60000 });
+    await page.waitForFunction(() => /Package verified|Could not package/.test(document.getElementById('appPkgStatus').textContent), null, { timeout: 60000 });
     assert.match(await page.locator('#appPkgStatus').innerText(), /Package verified/);
     const smallZip = await downloadBytes(page, '#appPkgDownloads a');
     const checkZip = await JSZip.loadAsync(smallZip);
