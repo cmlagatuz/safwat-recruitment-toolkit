@@ -116,9 +116,52 @@ const fixture = {
     await page.locator('#ctDownload').click();
     const redacted=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
     assert.match(redacted,/Construction Demo/);
-    assert.match(redacted,/Police clearance/);
+    assert.match(redacted,/Police Clearance/);
+    assert.match(redacted,/Applicant Reference/);
+    assert.match(redacted,/Visa Issued Date/);
+    assert.match(redacted,/Last Record Activity/);
+    assert.match(redacted,/class="table-scroll"/);
+    assert.match(redacted,/class="status ongoing">Ongoing/);
+    assert.doesNotMatch(redacted,/Expected visa stamping|Visa inventory status|Manpower status/i);
     assert.doesNotMatch(redacted,/PASSPORT-SECRET|VISA-SECRET|MOFA-SECRET|SECRET ALPHA NAME|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30/);
     assert.doesNotMatch(redacted,/<script|<iframe|<img/i);
+
+    // Exercise the downloaded HTML as a document, not only a string:
+    // header cells must be wide enough to read and fit within a local
+    // horizontal scroll region on desktop and mobile without clipped text.
+    const offline=await browser.newPage({viewport:{width:1280,height:860}});
+    try {
+      await offline.setContent(redacted,{waitUntil:'domcontentloaded'});
+      assert.equal(await offline.locator('thead th').count(),17);
+      const wide=await offline.evaluate(()=>{
+        const box=document.querySelector('.table-scroll');
+        const table=box.querySelector('table');
+        const name=table.querySelectorAll('thead th')[1];
+        const ref=table.querySelectorAll('thead th')[0];
+        const rect=box.getBoundingClientRect();
+        return {width:table.getBoundingClientRect().width,
+          viewport:window.innerWidth,scrollWidth:box.scrollWidth,
+          clientWidth:box.clientWidth,left:rect.left,right:rect.right,
+          nameWidth:name.getBoundingClientRect().width,
+          referenceWidth:ref.getBoundingClientRect().width};
+      });
+      assert.ok(wide.scrollWidth>wide.clientWidth,'offline report scrolls, not compresses every column');
+      assert.ok(wide.nameWidth>=178 && wide.referenceWidth>=110,
+        'candidate and reference columns have legible widths: '+JSON.stringify(wide));
+      await offline.setViewportSize({width:390,height:800});
+      const narrow=await offline.evaluate(()=>{
+        const box=document.querySelector('.table-scroll').getBoundingClientRect();
+        const sc=document.querySelector('.table-scroll');
+        return {left:box.left,right:box.right,viewport:innerWidth,
+          scrollWidth:sc.scrollWidth,clientWidth:sc.clientWidth};
+      });
+      assert.ok(narrow.left>=-1 && narrow.right<=narrow.viewport+1,
+        'report does not overflow phone viewport: '+JSON.stringify(narrow));
+      assert.ok(narrow.scrollWidth>narrow.clientWidth,'mobile report retains horizontal scrolling');
+      assert.match(await offline.locator('thead').innerText(),/Passport #/);
+      assert.match(await offline.locator('tbody').innerText(),/Ongoing/);
+    }finally{await offline.close();}
+
 
     await page.locator('#csNames').check();
     assert.match(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME/);
@@ -128,6 +171,38 @@ const fixture = {
     const named=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
     assert.match(named,/SECRET ALPHA NAME/);
     assert.doesNotMatch(named,/FOREIGN CLIENT SECRET|PASSPORT-SECRET|VISA-SECRET/);
+    // Staff can deliberately include passport and MOFA application numbers in
+    // an offline file, independently of the on-screen identifier reveal.
+    assert.equal(await page.locator('#ctExportDocs').isChecked(),false);
+    await page.locator('#ctExportDocs').check();
+    await page.locator('#ctDownload').click();
+    const approved=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
+    assert.match(approved,/PASSPORT-SECRET-111/);
+    assert.match(approved,/MOFA-SECRET-112/);
+    assert.match(approved,/SECRET ALPHA NAME/);
+    assert.doesNotMatch(approved,/FOREIGN CLIENT SECRET|PASSPORT-OTHER|VISA-SECRET-123/);
+    await page.locator('#ctExportDocs').uncheck();
+    await page.locator('#ctDownload').click();
+    const redactedAgain=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
+    assert.doesNotMatch(redactedAgain,/PASSPORT-SECRET-111|MOFA-SECRET-112/);
+
+    // An internal live link is only a route within the approved staff app; it
+    // never publishes a guest token or fetches the entire DB for a customer.
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,'clipboard',{configurable:true,
+        value:{writeText:async text=>{window.__staffLink=text;}}});
+    });
+    await page.locator('#ctCopyInternal').click();
+    assert.equal(await page.evaluate(()=>window.__staffLink),
+      'https://safwat.test/#r05/project/Construction%20Demo');
+    // The hosted staff view refreshes from the latest in-memory cloud state.
+    await page.evaluate(()=>{
+      window.DB.recruitmentCases[0].tasheerStatus='Completed';
+    });
+    await page.locator('#ctRefresh').click();
+    assert.match(await page.locator('#ctRows').innerText(),/Completed/);
+    assert.match(await page.locator('#csStatus').innerText(),/latest records loaded/);
+
 
     await page.locator('#ctFilter').selectOption('MEDICAL ON PROGRESS');
     assert.equal(await page.locator('#ctRows tr').count(),1);
@@ -141,6 +216,7 @@ const fixture = {
     await page.locator('.cs-project').filter({hasText:'Restaurant Demo'}).click();
     assert.equal(await page.locator('#ctProject').isVisible(),true);
     assert.equal(await page.locator('#ctReveal').isChecked(),false,'identifiers reset on client change');
+    assert.equal(await page.locator('#ctExportDocs').isChecked(),false,'recipient document consent resets on client change');
     assert.equal(await page.locator('#ctReveal').isChecked(),false,'sensitive display resets on client change');
     assert.equal(await page.locator('#ctRows tr').count(),1);
     assert.doesNotMatch(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME|PASSPORT-SECRET-111/);
@@ -150,6 +226,7 @@ const fixture = {
     await page.waitForFunction(()=>document.querySelectorAll('#ctRows tr').length===0);
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
     assert.equal(await page.locator('#ctReveal').isChecked(),false);
+    assert.equal(await page.locator('#ctExportDocs').isChecked(),false);
     assert.equal(await page.locator('#ctProfileBody').innerText(),'');
     assert.deepEqual(errors,[],'no page exceptions');
     assert.deepEqual(external,[],'no applicant data sent to a server');

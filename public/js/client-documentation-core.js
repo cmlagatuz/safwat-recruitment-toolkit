@@ -31,6 +31,30 @@
   };
   const show = value => value || unknown;
   const clientOf = record => trim(record && record.client);
+  const corporateSuffixes = new Set(['COMPANY','CO','LTD','LIMITED','LLC','INC','CORPORATION','CORP','ESTABLISHMENT','EST']);
+  function clientCode(client) {
+    const words = String(client || '').normalize('NFKC').match(/[\p{L}\p{N}]+/gu) || [];
+    const useful = words.filter(word => !corporateSuffixes.has(word.toLocaleUpperCase('en')));
+    const source = useful.length ? useful : words;
+    if (source.length >= 3) {
+      return source.slice(0,3).map(word=>Array.from(word)[0].toLocaleUpperCase('en')).join('');
+    }
+    if (source.length === 2) {
+      const firstWord=Array.from(source[0].toLocaleUpperCase('en'));
+      const secondWord=Array.from(source[1].toLocaleUpperCase('en'));
+      return (firstWord.slice(0,2).join('')+secondWord[0]).padEnd(3,'X').slice(0,3);
+    }
+    return Array.from((source[0]||'CLT').toLocaleUpperCase('en')).slice(0,3).join('').padEnd(3,'X');
+  }
+  function svpState(record, stage) {
+    // Only the recorded result/outset milestones or explicit in-progress stage
+    // establish a status. Later stages do not automatically prove SVP completion.
+    if (firstDate(record,['dateSvpResult'])) return 'Completed';
+    if (firstDate(record,['dateSvpOutset']) ||
+        /^SVP\/QVP ON PROGRESS$/i.test(stage)) return 'Ongoing';
+    if (/^FOR SKILLS VERIFICATION APPOINTMENT$/i.test(stage)) return 'Scheduled';
+    return unknown;
+  }
   const compare = (a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' });
   const same = (db, client) => {
     if (!db || !Array.isArray(db.recruitmentCases) || !Array.isArray(db.visaRecords)) {
@@ -55,7 +79,7 @@
       (!vid || trim(v.id) === vid)) : [];
     return reverse.length === 1 ? reverse[0] : null;
   }
-  function buildRow(c, v, index, includeNames, reveal) {
+  function buildRow(c, v, index, includeNames, reveal, selected) {
     const recordedDate = (record, keys) => show(firstDate(record, keys));
     const tracked = (record, keys) => show(first(record, keys));
     const privateText = (record, keys) => reveal ? tracked(record, keys) : restricted;
@@ -66,8 +90,10 @@
     return {
       ordinal: index,
       reference: 'Applicant ' + String(index + 1).padStart(3, '0'),
+      clientReference: clientCode(selected) + '-' + String(index + 1).padStart(3, '0'),
       uid: reveal ? show(first(c, ['id'])) : 'Applicant ' + String(index + 1).padStart(3, '0'),
       name, position: tracked(c, ['position']), nationality: tracked(c, ['nationality']),
+      svp: svpState(c,caseStage),
       passport: privateText(c, ['passport']),
       birthDate: privateDate(c, ['birthDate', 'dateOfBirth']),
       passportIssue: privateDate(c, ['passportIssueDate', 'passportDateOfIssue']),
@@ -126,7 +152,7 @@
     return {
       client: selected,
       columns,
-      rows: cases.map((record, index) => buildRow(record, linkedVisa(record, visas), index, includeNames, reveal)),
+      rows: cases.map((record, index) => buildRow(record, linkedVisa(record, visas), index, includeNames, reveal, selected)),
       count: cases.length, includeNames, revealIdentifiers: reveal
     };
   }
@@ -181,47 +207,86 @@
     return { client: model.client, reference: row.reference, name: row.name,
       stage: row.stage, visaStatus: row.visaStatus, groups, events };
   }
-  // Deliberately different from internal profile: no identifiers, dates of birth,
-  // medical dates, passports, source IDs, visa numbers or raw record objects.
+  // An offline report is a local copy. It never fetches remote data or gains
+  // a Firebase permission merely because it contains a client name.
   const safeColumns = Object.freeze([
-    ['reference','Applicant reference'], ['name','Candidate'],
-    ['position','Position'], ['nationality','Nationality'],
-    ['stage','Recruitment stage'], ['visaStatus','Visa inventory status'],
-    ['police','Police clearance'], ['tasheer','Tasheer'], ['mofa','MOFA'],
-    ['training','Training / fingerprint'], ['manpower','Manpower status'],
-    ['expectedStamp','Expected visa stamping'], ['actualStamp','Candidate visa date (recorded)'],
-    ['visaExpiry','Candidate visa expiry'], ['probableFlight','Probable flight'],
-    ['confirmedFlight','Confirmed flight'], ['agency','Agent / office'],
-    ['recordUpdated','Last record activity']
+    ['clientReference','Applicant Reference',116],
+    ['name','Name',190],
+    ['passport','Passport #',144],
+    ['position','Position',174],
+    ['svp','SVP/QVP',120],
+    ['nationality','Nationality',118],
+    ['police','Police Clearance',140],
+    ['tasheer','Tasheer',126],
+    ['mofaApplication','MOFA App #',145],
+    ['training','Training / Fingerprint',155],
+    ['actualStamp','Visa Issued Date',148],
+    ['visaExpiry','Candidate Visa Expiry',158],
+    ['probableFlight','Probable Flight',142],
+    ['confirmedFlight','Confirmed Flight',142],
+    ['agency','Agent / Office',248],
+    ['stage','Recruitment Stage',194],
+    ['recordUpdated','Last Record Activity',150]
   ]);
-  function exportHtml(db, options) {
-    // Always rebuild without sensitive reveal, regardless of the caller's option.
-    const report = tracking(db, { client: options && options.client,
-      includeNames: options && options.includeNames === true, revealIdentifiers: false });
-    const h = C.escapeHtml;
-    const allowed = safeColumns.filter(column => report.includeNames || column[0] !== 'name');
-    const trs = report.rows.map(row =>
-      '<tr>' + allowed.map(([key]) => '<td>' + h(row[key] || unknown) + '</td>').join('') + '</tr>').join('');
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
-      '<meta name="viewport" content="width=device-width,initial-scale=1">' +
-      '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">' +
-      '<title>Safwat client applicant tracking — ' + h(report.client) + '</title>' +
-      '<style>body{font:13px system-ui,sans-serif;max-width:1300px;margin:25px auto;color:#23323d}' +
-      'header{border-bottom:4px solid #b98a2e;padding-bottom:12px}h1{font-size:23px}' +
-      'p{color:#526474}table{border-collapse:collapse;width:100%;font-size:11px}' +
-      'th,td{border:1px solid #d3dde0;padding:8px;vertical-align:top;text-align:left;overflow-wrap:anywhere}' +
-      'thead{background:#193342;color:white}tr{break-inside:avoid}' +
-      '@media print{@page{size:A3 landscape;margin:12mm}body{margin:0;max-width:none}}' +
-      '</style></head><body><header><h1>SAFWAT — Visa and Recruitment Tracker</h1>' +
-      '<h2>' + h(report.client) + '</h2><p>Snapshot generated ' +
-      h(new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',
-        dateStyle:'medium',timeStyle:'short'}).format(new Date())) +
-      ' Riyadh. This is not a live link.</p></header>' +
-      '<p>Only records assigned to this client are included. Missing dates and statuses are not assumed complete.' +
-      ' Passport numbers, personal dates, medical details, visa numbers, internal identifiers and source documents are excluded.</p>' +
-      '<table><thead><tr>' + allowed.map(([,label])=>'<th>'+h(label)+'</th>').join('') +
-      '</tr></thead><tbody>' + trs + '</tbody></table>' +
-      '<p>Confidential client update — share with an authorized recipient only.</p></body></html>';
+  function progressStatus(value) {
+    const text=String(value || '').trim();
+    if (!text || ['Not recorded','Not linked','Restricted','Hidden'].includes(text))
+      return { text:'Not recorded',tone:'neutral' };
+    if (/^(completed|complete|done|cleared|approved|verified|passed)$/i.test(text))
+      return { text:'Completed',tone:'done' };
+    if (/^(ongoing|on going|processing|in progress|on progress|under review)$/i.test(text))
+      return { text:'Ongoing',tone:'ongoing' };
+    if (/^(pending|awaiting|scheduled|for appointment)$/i.test(text))
+      return { text:text.toLowerCase()==='scheduled'?'Scheduled':'Pending',tone:'pending' };
+    return { text:text,tone:'neutral' };
   }
-  return Object.freeze({ columns, safeColumns, tracking, profile, exportHtml });
+  function exportHtml(db, options) {
+    const safeOptions=options||{};
+    // Export permissions are separate from the internal on-screen reveal.
+    // Documents default to withheld and require an affirmative recipient opt-in.
+    const withIdentifiers = safeOptions.includeDocumentIds===true;
+    const report=tracking(db,{client:safeOptions.client,
+      includeNames:safeOptions.includeNames===true,revealIdentifiers:withIdentifiers});
+    const h=C.escapeHtml;
+    const privateKeys=new Set(['passport','mofaApplication']);
+    const statusKeys=new Set(['svp','police','tasheer']);
+    const rows=report.rows.map(row=>'<tr>'+safeColumns.map(([key])=>{
+      const raw=privateKeys.has(key)&&!withIdentifiers ? 'Withheld' :
+        key==='name'&&!report.includeNames ? 'Withheld' : row[key];
+      if (statusKeys.has(key)) {
+        const status=progressStatus(raw);
+        return '<td><span class="status '+status.tone+'">'+h(status.text)+'</span></td>';
+      }
+      const cell=raw==='Restricted'?'Withheld':raw==='Hidden'?'Withheld':raw;
+      const absent=cell==null || cell==='' || cell==='Not linked' || cell==='Not recorded';
+      return '<td'+(key==='agency'?' dir="auto"':'')+'>'+
+        (absent?'<span class="muted">'+h(cell||'Not recorded')+'</span>':h(cell))+'</td>';
+    }).join('')+'</tr>').join('');
+    const generated=new Intl.DateTimeFormat('en-GB',{
+      timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'
+    }).format(new Date());
+    const styles="\n:root{color-scheme:light;--ink:#173044;--secondary:#53677c;--line:#dce5ee;--pale:#f3f7fb;--accent:#b48937}\n*{box-sizing:border-box}\nbody{margin:0;background:#f5f7fa;color:var(--ink);font:14px/1.5 system-ui,-apple-system,\"Segoe UI\",Arial,sans-serif}\n.report{max-width:1600px;margin:32px auto;padding:34px 36px;background:#fff;border:1px solid #e1e8f0;border-radius:14px;box-shadow:0 8px 34px #24384e0a}\n.report-head{padding-bottom:20px;border-bottom:3px solid var(--accent)}\n.eyebrow{font-size:11px;letter-spacing:.16em;font-weight:800;color:#80601e}\nh1{font-size:25px;line-height:1.2;margin:8px 0 17px;font-weight:780}\nh2{font-size:19px;margin:0;overflow-wrap:anywhere}\n.report-heading{display:flex;flex-wrap:wrap;gap:12px;align-items:center}\n.snapshot{display:inline-block;background:#edf3f9;color:#395575;padding:5px 11px;border-radius:100px;font-size:10px;font-weight:760;letter-spacing:.09em}\n.meta{font-size:12px;margin:10px 0 0;color:var(--secondary)}\n.guide{margin:20px 0 17px;padding:13px 17px;background:var(--pale);border-left:3px solid #5485b8;border-radius:0 8px 8px 0}\n.guide strong{font-size:13px}\n.guide p{margin:5px 0 0;color:#506780;font-size:12px;max-width:105ch}\n.table-scroll{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;max-height:72vh;border:1px solid var(--line);border-radius:9px;scrollbar-color:#8395a8 #f1f4f8}\n.table-scroll:focus-visible{outline:3px solid #3277c5;outline-offset:2px}\ntable{border-collapse:separate;border-spacing:0;table-layout:fixed;width:2600px;min-width:100%;font-size:12px}\ncaption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}\nth,td{vertical-align:middle;text-align:left;padding:12px 13px;border-bottom:1px solid var(--line);border-right:1px solid #e7edf3;overflow-wrap:anywhere;word-break:normal;white-space:normal}\nth:last-child,td:last-child{border-right:0}\nthead th{position:sticky;top:0;z-index:2;background:#193747;color:white;font-size:11px;line-height:1.4;font-weight:720}\ntbody td{background:#fff}\ntbody tr:nth-child(even) td{background:#f7f9fc}\ntbody tr:hover td{background:#edf4fa}\ntbody tr:last-child td{border-bottom:0}\n.muted{color:#697a8b;font-style:italic}\n.status{display:inline-flex;align-items:center;justify-content:center;border-radius:99px;font-weight:720;font-size:11px;line-height:1.2;padding:6px 10px;white-space:nowrap}\n.status.done{color:#096633;background:#d9f5e5}\n.status.ongoing{color:#205c9b;background:#deecfc}\n.status.pending{color:#8b5b13;background:#fff0ce}\n.status.neutral{color:#54657a;background:#e9eef3}\nfooter{margin-top:18px;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;color:#52687d;font-size:11px}\n.foot-secondary{color:#738498}\n@media(max-width:750px){body{background:white}.report{padding:16px;margin:0;border:0;border-radius:0;box-shadow:none}h1{font-size:21px}.table-scroll{max-height:74vh}footer{display:block}.foot-secondary{display:block;margin-top:7px}}\n@media print{@page{size:A2 landscape;margin:12mm}body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.report{max-width:none;margin:0;padding:0;border:0;box-shadow:none}.table-scroll{overflow:visible;max-height:none;border:0}table{width:100%;min-width:0;font-size:10px}th,td{padding:5px 6px}thead th{position:static}tr{break-inside:avoid}footer{margin-top:10px}}\n";
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8">'+
+      '<meta name="viewport" content="width=device-width,initial-scale=1">'+
+      '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">'+
+      '<title>SAFWAT · '+h(report.client)+' · Visa and Recruitment Tracker</title>'+
+      '<style>'+styles+'</style></head><body><main class="report">'+
+      '<header class="report-head"><div class="eyebrow">SAFWAT · CLIENT STATUS</div>'+
+      '<h1>Visa and Recruitment Tracker</h1><div class="report-heading">'+
+      '<h2>'+h(report.client)+'</h2><span class="snapshot">OFFLINE SNAPSHOT</span></div>'+
+      '<p class="meta">Generated '+h(generated)+' Riyadh · '+report.count+
+      ' applicant'+(report.count===1?'':'s')+' · This copy does not update automatically.</p></header>'+
+      '<section class="guide" aria-label="Report information"><strong>Reading this report</strong>'+
+      '<p>Information comes from recorded Safwat recruitment cases and explicitly linked visa records. '+
+      'Missing status or dates do not mean completion. Name and document identifiers are withheld unless separately approved for the recipient.</p></section>'+
+      '<div class="table-scroll" role="region" tabindex="0" aria-label="Applicant tracker; scroll horizontally to see every column">'+
+      '<table><caption>Applicant tracker for '+h(report.client)+'</caption><colgroup>'+
+      safeColumns.map(([key,,width])=>'<col class="col-'+h(key)+'" style="width:'+width+'px">').join('')+
+      '</colgroup><thead><tr>'+safeColumns.map(([,label])=>'<th scope="col">'+h(label)+'</th>').join('')+
+      '</tr></thead><tbody>'+rows+'</tbody></table></div>'+
+      '<footer>Confidential status report · Share only with an authorized recipient.'+
+      '<span class="foot-secondary">For continuous updates, use an approved authenticated Safwat live view instead of forwarding this offline file.</span>'+
+      '</footer></main></body></html>';
+  }
+  return Object.freeze({ columns, safeColumns, clientCode, tracking, profile, exportHtml });
 });

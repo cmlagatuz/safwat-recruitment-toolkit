@@ -7,14 +7,14 @@ const db = {
       nationality:'FILIPINO', passport:'SECRET-PASSPORT-1234', linkedVisaId:'VR-000001',
       stage:'VISA ON PROGRESS', dateOfBirth:'1991-01-02', passportIssueDate:'2025-01-03',
       medicalFitDate:'2026-08-01', medicalExpiryDate:'2027-02-01',
-      policeClearanceStatus:'Completed', tasheerStatus:'Processing',
+      policeClearanceStatus:'Completed', tasheerStatus:'Processing',dateSvpResult:'2026-11-25',
       mofaStatus:'Pending', trainingFingerStatus:'Scheduled',
       expectedVisaStampDate:'2026-12-20', probableFlightDate:'2027-01-05',
       agency:'AGENCY A', updatedAt:'2026-12-10', dateOfferSent:'2026-09-01',
       notes:'PRIVATE CASE NOTES', salary:3000000 },
     { id:'RC-000002', client:'Construction A', name:'SECOND SECRET NAME', position:'FITTER',
-      nationality:'INDIAN', stage:'MEDICAL ON PROGRESS',
-      linkedVisaId:'VR-000002', passport:'ANOTHER SECRET 9999' },
+      nationality:'INDIAN', stage:'MEDICAL ON PROGRESS',dateSvpOutset:'2026-12-03',
+      linkedVisaId:'VR-000002', passport:'ANOTHER SECRET 9999', tasheerStatus:'Pending' },
     { id:'RC-000003', client:'Resturant B', name:'OTHER CLIENT SECRET',
       linkedVisaId:'VR-000002', stage:'DEPLOYED', passport:'OTHER PASSPORT' }
   ],
@@ -33,6 +33,9 @@ test('document tracker scopes to one client and explicit visa links', () => {
   const report = tracker.tracking(db,{client:'Construction A'});
   assert.equal(report.count,2);
   assert.equal(report.rows[0].reference,'Applicant 001');
+  assert.equal(report.rows[0].clientReference,'COA-001');
+  assert.equal(report.rows[0].svp,'Completed');
+  assert.equal(report.rows[1].svp,'Ongoing');
   assert.equal(report.rows[0].uid,'Applicant 001');
   assert.equal(report.rows[0].visaStatus,'ALLOCATED');
   assert.equal(report.rows[0].actualStamp,'2026-12-01');
@@ -76,7 +79,8 @@ test('individual profile has recorded timeline and verifies ordinal scope', () =
 test('detailed HTML reports exclude secrets even with screen reveal enabled', () => {
   const html=tracker.exportHtml(db,{client:'Construction A',includeNames:false,revealIdentifiers:true});
   assert.match(html,/Construction A/);
-  assert.match(html,/Police clearance/);
+  assert.match(html,/Police Clearance/);
+  assert.match(html,/Visa Issued Date/);
   assert.match(html,/Not recorded/);
   for(const secret of ['ALPHA SECRET NAME','SECOND SECRET NAME','OTHER CLIENT SECRET',
     'SECRET-PASSPORT-1234','ANOTHER SECRET 9999','RC-000001','VR-000001',
@@ -98,4 +102,53 @@ test('active content from data is escaped in downloaded reports', () => {
   const html=tracker.exportHtml(input,{client:'Client X',includeNames:true});
   assert.match(html,/&lt;img/);
   assert.doesNotMatch(html,/<img|<script/i);
+});
+
+test('shareable table uses requested field order, descriptive widths and a 3-letter client code', () => {
+  assert.deepEqual(tracker.safeColumns.map(([,label])=>label),[
+    'Applicant Reference','Name','Passport #','Position','SVP/QVP','Nationality',
+    'Police Clearance','Tasheer','MOFA App #','Training / Fingerprint','Visa Issued Date',
+    'Candidate Visa Expiry','Probable Flight','Confirmed Flight','Agent / Office',
+    'Recruitment Stage','Last Record Activity'
+  ]);
+  const source={recruitmentCases:[
+    {id:'EMP-A',client:'GULF UNION FOODS COMPANY',position:'COOK',name:'SAMPLE ALPHA'},
+    {id:'EMP-B',client:'GULF UNION FOODS COMPANY',position:'DRIVER',name:'SAMPLE BETA'}
+  ],visaRecords:[]};
+  const report=tracker.exportHtml(source,{client:'GULF UNION FOODS COMPANY',includeNames:true});
+  assert.match(report,/GUF-001/);assert.match(report,/GUF-002/);
+  assert.doesNotMatch(report,/EMP-A|EMP-B/);
+  assert.match(report,/class="table-scroll"/);
+  assert.match(report,/table-layout:fixed/);
+  assert.match(report,/width:2600px/);
+  assert.doesNotMatch(report,/<script\b|<iframe\b|fetch\(/i);
+  for(const removed of ['Expected visa stamping','Visa inventory status','Manpower status']){
+    assert.doesNotMatch(report,new RegExp('>'+removed+'<','i'));
+  }
+});
+test('status capsules show evidence-based progress and keep unknown unknown', () => {
+  const report=tracker.exportHtml(db,{client:'Construction A'});
+  assert.match(report,/class="status done">Completed/);
+  assert.match(report,/class="status ongoing">Ongoing/);
+  assert.match(report,/class="status neutral">Not recorded/);
+  assert.match(report,/class="status pending">Pending/);
+});
+test('passport and MOFA numbers are released only by separate explicit export opt-in', () => {
+  const defaultHtml=tracker.exportHtml(db,{
+    client:'Construction A',includeNames:true,revealIdentifiers:true
+  });
+  assert.doesNotMatch(defaultHtml,/SECRET-PASSPORT|PRIVATE-MOFA-NUMBER/);
+  const approved=tracker.exportHtml(db,{
+    client:'Construction A',includeNames:true,includeDocumentIds:true
+  });
+  assert.match(approved,/SECRET-PASSPORT-1234/);
+  assert.match(approved,/PRIVATE-MOFA-NUMBER/);
+  assert.doesNotMatch(approved,/PRIVATE-VISA-NUMBER|PRIVATE-DOCUMENT-NUMBER|PRIVATE CASE NOTES|3000000/);
+  assert.doesNotMatch(approved,/OTHER PASSPORT|OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET/);
+  const anonymous=tracker.exportHtml(db,{
+    client:'Construction A',includeNames:false,includeDocumentIds:true
+  });
+  assert.doesNotMatch(anonymous,/ALPHA SECRET NAME/);
+  assert.match(anonymous,/SECRET-PASSPORT-1234/);
+  assert.match(anonymous,/Withheld/);
 });

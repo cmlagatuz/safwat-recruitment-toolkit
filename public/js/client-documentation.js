@@ -18,7 +18,7 @@
   const privateKeys = new Set(['passport','birthDate','passportIssue','passportExpiry',
     'medicalFit','medicalExpiry','individualVisa']);
   const state = { client:'', screen:'directory', ordinal:null, model:null,
-    page:0, download:null, active:false, restoring:false };
+    page:0, download:null, active:false, restoring:false, sourceSignature:'' };
   const authenticated = () => document.body.classList.contains('ent-authenticated') &&
     Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
   const node = (tag,value,cls) => {
@@ -133,8 +133,13 @@
     '<div class="ct-pager"><span id="ctPage" role="status"></span>' +
     '<button type="button" id="ctPrev" class="secondary">Previous</button>' +
     '<button type="button" id="ctNext" class="secondary">Next</button></div>' +
+    '<div class="ct-export-policy"><label for="ctExportDocs">' +
+    '<input id="ctExportDocs" type="checkbox"> Include passport numbers and MOFA application numbers in the downloaded report (approved recipient only)</label>' +
+    '<p>Leave unchecked for redacted reports. Candidate names have a separate checkbox above.</p></div>' +
     '<div class="ct-actions"><button type="button" id="ctDownload">Download client tracker (.html)</button>' +
-    '<p class="ct-footnote">Client-specific offline snapshot; no live public link is created.</p></div>';
+    '<button type="button" id="ctCopyInternal" class="secondary">Copy internal live link</button>' +
+    '<button type="button" id="ctRefresh" class="secondary">Refresh records</button>' +
+    '<p class="ct-footnote">The HTML download is an offline snapshot. The link requires approved staff sign-in and never grants client access.</p></div>';
   summary.insertBefore(tracker,info.nextSibling);
   const headers=displayColumns.concat([['action','Actions']]);
   for(const [,label] of headers){
@@ -197,7 +202,8 @@
     revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctSearch').value='';
     $('ctFilter').replaceChildren(new Option('All stages',''));
-    $('ctReveal').checked=false;$('ctProfileReveal').checked=false;
+    $('ctReveal').checked=false;$('ctProfileReveal').checked=false;$('ctExportDocs').checked=false;
+    state.sourceSignature='';
     $('ctProfileBody').replaceChildren();$('ctProfileTitle').textContent='';
     $('ctProfileSubtitle').textContent='';$('ctAvatar').textContent='A';
     $('ctPage').textContent='';$('ctEmpty').hidden=true;$('ctEmpty').textContent='';
@@ -210,6 +216,7 @@
     revoke();
     state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctReveal').checked=false;
+    $('ctExportDocs').checked=false;state.sourceSignature='';
     $('ctEmpty').hidden=true;$('ctEmpty').textContent='';
     $('ctProfileBody').replaceChildren();$('ctProfileReveal').checked=false;
     $('ctSearch').value='';
@@ -217,6 +224,33 @@
     show('directory');
     if(push)pushRoute(routeDirectory);
     pageMessage.textContent='Choose a client card to open its applicant tracking table.';
+  }
+  function sourceSignature() {
+    if(!authenticated()||!state.client)return '';
+    // In-memory copies are updated by the existing authenticated cloud sync.
+    // Checking the selected client's records prevents a foreign client's
+    // changes from changing this page or a downloaded snapshot.
+    const sameClient=record=>record&&String(record.client||'').trim()===state.client;
+    return JSON.stringify([
+      window.DB.recruitmentCases.filter(sameClient),
+      window.DB.visaRecords.filter(sameClient)
+    ]);
+  }
+  function refreshFromLoaded(force) {
+    if(!authenticated()||!state.client)return;
+    const stamp=sourceSignature();
+    if(!force && stamp===state.sourceSignature)return;
+    const screen=state.screen,ordinal=state.ordinal,client=state.client;
+    revoke();
+    // The original aggregate report is still sourced from the same DB.
+    state.restoring=true;
+    try { $('csClient').dispatchEvent(new Event('change')); }
+    finally { state.restoring=false; }
+    goProject(client,false,false);
+    if(screen==='applicant' && ordinal!==null)goApplicant(ordinal,false);
+    state.sourceSignature=stamp;
+    $('csStatus').textContent='Showing the latest records loaded for '+client+
+      '. Cloud changes appear after the toolkit receives them.';
   }
   function recordModel(){
     if(!authenticated()||!state.client)throw new Error('Choose an authorized client first.');
@@ -298,10 +332,11 @@
       } finally { state.restoring=false; }
     }
     const changed=client!==state.client;
-    if(changed)revoke();
+    if(changed){revoke();$('ctExportDocs').checked=false;}
     state.client=client;state.ordinal=null;
     try{projectModel(changed||reset);}catch(e){goDirectory(false);pageMessage.textContent=e.message;return;}
     show('project');
+    state.sourceSignature=sourceSignature();
     if(push)pushRoute(routeClient(client));
   }
   function profileLine(list,label,value,key){
@@ -431,17 +466,47 @@
   },true);
   window.addEventListener('afterprint',()=>{overview.open=overviewWasOpen;});
   $('csNames').addEventListener('change',revoke);
+  $('ctExportDocs').addEventListener('change',revoke);
+  $('ctRefresh').addEventListener('click',()=>refreshFromLoaded(true));
+  $('ctCopyInternal').addEventListener('click',async()=>{
+    if(!authenticated()||!state.client)return scrub();
+    // This link is inside the staff-only app; it conveys no access rights.
+    const url=window.location.origin+window.location.pathname+routeClient(state.client);
+    try{
+      if(!navigator.clipboard?.writeText)throw Error('Secure clipboard is unavailable');
+      await navigator.clipboard.writeText(url);
+      $('csStatus').textContent='Copied staff-only live link for '+state.client+
+        '. Recipients must already have an approved Safwat staff account.';
+    }catch(_){
+      $('csStatus').textContent='Unable to copy. Use the current project URL from the address bar, and share only with approved internal staff.';
+    }
+  });
+  // Poll only the active, authorized client screen. This reads the toolkit's
+  // already-synced DB; it never performs extra database reads or publishes data.
+  window.setInterval(()=>{
+    if(!document.hidden&&panel.classList.contains('active')&&state.screen!=='directory'
+       &&authenticated()){
+      try{refreshFromLoaded(false);}catch(_){/* retain existing data on transient load */}
+    }
+  },20000);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&panel.classList.contains('active')&&authenticated()){
+      try{refreshFromLoaded(false);}catch(_){/* the user can use Refresh records */}
+    }
+  });
   $('ctDownload').addEventListener('click',()=>{
     if(!authenticated()||!state.client)return scrub();
     try{
       const html=core.exportHtml(window.DB,{
-        client:state.client,includeNames:$('csNames').checked
+        client:state.client,includeNames:$('csNames').checked,
+        includeDocumentIds:$('ctExportDocs').checked
       });
       revoke();state.download=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
       const a=document.createElement('a');
       a.download='Safwat-Applicants-'+state.client.replace(/[^a-z0-9_-]/gi,'-').slice(0,60)+'.html';
       a.href=state.download;a.click();
-      $('csStatus').textContent='Downloaded a minimized '+state.client+' report. Verify the intended recipient.';
+      $('csStatus').textContent='Downloaded '+state.client+' offline snapshot.'+
+        ($('ctExportDocs').checked?' Passport and MOFA application numbers included — verify recipient authorization.':' Identifiers withheld by default.');
     }catch(e){$('csStatus').textContent='Unable to export: '+e.message;}
   });
   const tab=document.querySelector('[data-tab="client-status"]');
