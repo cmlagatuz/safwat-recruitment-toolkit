@@ -2,9 +2,27 @@
    Intentionally scoped so existing dark/light themes and other reports are unchanged. */
 #panel-client-status { overflow-x:hidden; }
 #panel-client-status .ct-portal {
-  --ct-blue:#2673ee; --ct-deep:#2339d9; --ct-line:#e0e5ee;
-  --ct-ink:#152339; --ct-soft:#52647c; --ct-pale:#f7f9fc;
+  /* Follow the SAME palette as the workspace: Graphite, Midnight and Light. */
+  --ct-blue:var(--focus); --ct-deep:var(--focus); --ct-line:var(--rule);
+  --ct-ink:var(--text); --ct-soft:var(--text-soft);
+  --ct-surface:var(--paper-raised); --ct-muted-surface:var(--paper);
+  --ct-hover:color-mix(in srgb,var(--focus) 12%,var(--paper-raised));
+  --ct-accent:var(--focus);
+  --ct-good-bg:#dbfae7; --ct-good-text:#087a39;
+  --ct-info-bg:#dbeeff; --ct-info-text:#2163a5;
+  --ct-wait-bg:#fff1cc; --ct-wait-text:#835307;
+  --ct-bad-bg:#ffe3e3; --ct-bad-text:#a52b34;
+  --ct-neutral-bg:#edf0f3; --ct-neutral-text:#4d5968;
   max-width:100%; color:var(--ct-ink); box-sizing:border-box;
+}
+/* Status meanings retain their colors while meeting contrast on dark surfaces. */
+body[data-appearance="dark"] #panel-client-status .ct-portal,
+body[data-appearance="black"] #panel-client-status .ct-portal {
+  --ct-good-bg:#163e2c; --ct-good-text:#a0ecc0;
+  --ct-info-bg:#1b3550; --ct-info-text:#a9d5ff;
+  --ct-wait-bg:#403015; --ct-wait-text:#ffdd91;
+  --ct-bad-bg:#46242a; --ct-bad-text:#ffc0c6;
+  --ct-neutral-bg:#2c303b; --ct-neutral-text:#d0d6e0;
 }
 #panel-client-status .ct-portal [hidden] { display:none!important; }
 #panel-client-status .ct-breadcrumbs {
@@ -20,7 +38,7 @@
 #panel-client-status .ct-view { min-width:0; }
 #panel-client-status .ct-view .cs-picker,
 #panel-client-status .ct-view .cs-report {
-  border:1px solid var(--ct-line);background:#fff;color:var(--ct-ink);
+  border:1px solid var(--ct-line);background:var(--ct-surface);color:var(--ct-ink);
   box-shadow:0 2px 10px rgba(22,40,72,.05);padding:20px;
   margin:0 0 18px;border-radius:10px;min-width:0;
 }
@@ -29,26 +47,26 @@
 #panel-client-status .ct-view .cs-muted { color:var(--ct-soft); }
 #panel-client-status .ct-page-message {
   margin:0 0 13px;border-left:3px solid var(--ct-blue);color:var(--ct-soft);
-  background:#eef5ff;padding:10px 14px;border-radius:0 6px 6px 0;font-size:13px;
+  background:var(--ct-muted-surface);padding:10px 14px;border-radius:0 6px 6px 0;font-size:13px;
 }
 #panel-client-status .ct-view .cs-projects {
   display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));
   max-height:none;overflow:visible;gap:15px;padding:4px 0;
 }
 #panel-client-status .ct-view .cs-project {
-  min-height:152px;padding:19px 20px;box-sizing:border-box;background:#fff;
+  min-height:152px;padding:19px 20px;box-sizing:border-box;background:var(--ct-surface);
   border:1px solid var(--ct-line);border-radius:12px;
   box-shadow:0 3px 9px rgba(20,39,72,.04);position:relative;
   gap:8px;transition:box-shadow .15s,border-color .15s,transform .15s;
 }
 #panel-client-status .ct-view .cs-project::before {
   content:'✈';font-size:17px;line-height:32px;text-align:center;
-  color:var(--ct-blue);background:#eaf2ff;display:block;
+  color:var(--ct-blue);background:var(--ct-muted-surface);display:block;
   width:36px;height:36px;border-radius:10px;margin-bottom:2px;
 }
 #panel-client-status .ct-view .cs-project::after {
   content:'View applicants  →';font-size:12px;font-weight:650;
-  color:#215df0;display:block;margin-top:auto;
+  color:var(--ct-accent);display:block;margin-top:auto;
 }
 #panel-client-status .ct-view .cs-project:hover,
 #panel-client-status .ct-view .cs-project:focus-visible {
@@ -58,14 +76,14 @@
 #panel-client-status .ct-view .cs-project-name {
   color:var(--ct-ink);font-size:14px;line-height:1.35;
 }
-#panel-client-status .ct-view .cs-project strong { color:#2560dd;font-size:17px; }
+#panel-client-status .ct-view .cs-project strong { color:var(--ct-accent);font-size:17px; }
 #panel-client-status .ct-view .cs-project small { color:var(--ct-soft); }
 #panel-client-status .ct-view :is(input[type="search"], select){
-  background:#fff;color:#172a43;border:1px solid #cbd5e2;border-radius:7px;
+  background:var(--ct-surface);color:var(--ct-ink);border:1px solid var(--ct-line);border-radius:7px;
 }
 #panel-client-status .ct-bluehead {
   margin:-20px -20px 18px;min-height:55px;padding:12px 22px;
-  background:linear-gradient(105deg,#2e80fa 0%,#245fee 62%,#3839cc 100%);
+  background:linear-gradient(105deg,#225acb 0%,#214db7 62%,#2e3c9f 100%);
   color:white;display:flex;align-items:center;gap:10px;
   border-radius:9px 9px 0 0;font-size:16px;box-sizing:border-box;
 }
@@ -83,25 +101,25 @@
 #panel-client-status .ct-project-intro h3 { font-size:19px;margin:0 0 2px; }
 #panel-client-status .ct-project-intro p { margin:0;color:var(--ct-soft);font-size:12px; }
 #panel-client-status .ct-back {
-  background:#edf4ff;color:#235bc6;border:1px solid #d4e2ff;
+  background:var(--ct-muted-surface);color:var(--ct-accent);border:1px solid var(--ct-line);
   padding:8px 13px;min-height:37px;border-radius:7px;font-size:13px;
   box-shadow:none;
 }
-#panel-client-status .ct-back:hover { background:#dceafe; }
+#panel-client-status .ct-back:hover { background:var(--ct-hover); }
 #panel-client-status .ct-internal {
-  margin-left:auto;font-size:11px;color:#526780;border:1px solid #d6dfeb;
-  border-radius:50px;padding:7px 11px;background:#f4f7fa;
+  margin-left:auto;font-size:11px;color:var(--ct-soft);border:1px solid var(--ct-line);
+  border-radius:50px;padding:7px 11px;background:var(--ct-muted-surface);
 }
 #panel-client-status .ct-project-intro + .cs-titleline { display:none!important; }
 #panel-client-status .ct-view .cs-check,
 #panel-client-status .ct-view .cs-status {
-  color:#475569;background:#f7f9fc;border-color:#e0e7ef;
+  color:var(--ct-soft);background:var(--ct-muted-surface);border-color:var(--ct-line);
 }
 #panel-client-status .ct-view #csHeading {font-size:0;height:0;margin:0;overflow:hidden;}
-#panel-client-status .ct-view #csPrepared {font-size:12px;color:#65748a;margin:4px 0 8px;}
+#panel-client-status .ct-view #csPrepared {font-size:12px;color:var(--ct-soft);margin:4px 0 8px;}
 #panel-client-status .ct-information {
-  padding:9px 13px;background:#eef5ff;border-radius:6px;
-  border-left:3px solid #367cea;color:#445c7b;font-size:12px;margin:12px 0 16px;
+  padding:9px 13px;background:var(--ct-muted-surface);border-radius:6px;
+  border-left:3px solid #367cea;color:var(--ct-soft);font-size:12px;margin:12px 0 16px;
 }
 #panel-client-status .ct-tracker { margin:0;padding:0;border:0; }
 #panel-client-status .ct-table-controls {
@@ -109,30 +127,30 @@
 }
 #panel-client-status .ct-table-controls label {
   display:flex;flex:1 1 195px;flex-direction:column;gap:4px;
-  font-size:12px;color:#334155;font-weight:650;margin:0;
+  font-size:12px;color:var(--ct-ink);font-weight:650;margin:0;
 }
 #panel-client-status .ct-table-controls .ct-reveal {
   display:flex;flex:1.2 1 215px;flex-direction:row;align-items:center;
-  gap:10px;min-height:43px;padding:9px 11px;background:#f6faff;
-  border:1px solid #d6e4f9;border-radius:7px;cursor:pointer;box-sizing:border-box;
+  gap:10px;min-height:43px;padding:9px 11px;background:var(--ct-muted-surface);
+  border:1px solid var(--ct-line);border-radius:7px;cursor:pointer;box-sizing:border-box;
 }
 #panel-client-status .ct-reveal input {
   flex:none;width:17px;height:17px;accent-color:#2563eb;
 }
-#panel-client-status .ct-privacy {font-size:12px;color:#617188;margin:5px 0 14px;line-height:1.55;}
+#panel-client-status .ct-privacy {font-size:12px;color:var(--ct-soft);margin:5px 0 14px;line-height:1.55;}
 #panel-client-status .ct-table-scroll {
   position:relative;overflow:auto;max-height:575px;max-width:100%;
   border:1px solid var(--ct-line);border-radius:8px;
-  scrollbar-color:#949494 #f0f2f6;scrollbar-width:thin;
+  scrollbar-color:var(--ct-soft) var(--ct-muted-surface);scrollbar-width:thin;
 }
 #panel-client-status .ct-table {
   border-collapse:separate;border-spacing:0;width:max-content;
   min-width:2550px;font:12px/1.45 'IBM Plex Sans',system-ui,sans-serif;
-  color:#121826;
+  color:var(--ct-ink);
 }
 #panel-client-status .ct-table thead th {
   position:sticky;top:0;z-index:2;min-width:120px;
-  color:#111827;background:#f0f2f5;border-bottom:1px solid #e2e6ed;
+  color:var(--ct-ink);background:var(--ct-muted-surface);border-bottom:1px solid var(--ct-line);
   border-right:none;padding:14px 15px;
   text-align:center;white-space:nowrap;font-weight:600;
 }
@@ -140,67 +158,98 @@
 #panel-client-status .ct-table td {
   min-width:120px;max-width:230px;padding:16px 15px;
   text-align:center;vertical-align:middle;white-space:nowrap;
-  background:#fff;border-right:none;border-bottom:1px solid #e3e6eb;
+  background:var(--ct-surface);border-right:none;border-bottom:1px solid var(--ct-line);
   overflow-wrap:normal;font-size:12px;
 }
-#panel-client-status .ct-table tbody tr:nth-child(even) td { background:#f7f9fc; }
-#panel-client-status .ct-table tbody tr:hover td { background:#edf4ff; }
+#panel-client-status .ct-table tbody tr:nth-child(even) td { background:var(--ct-muted-surface); }
+#panel-client-status .ct-table tbody tr:hover td { background:var(--ct-muted-surface); }
 #panel-client-status .ct-table :is(th,td):first-child {
   position:static;min-width:125px;background:inherit;font-weight:500;
 }
 #panel-client-status .ct-table thead th:first-child {
-  position:sticky;top:0;left:auto;z-index:2;background:#f0f2f5;
+  position:sticky;top:0;left:auto;z-index:2;background:var(--ct-muted-surface);
 }
 #panel-client-status .ct-table :is(th,td):last-child { position:static;right:auto;min-width:76px; }
-#panel-client-status .ct-table thead th:last-child {position:sticky;top:0;z-index:2;background:#f0f2f5;}
-#panel-client-status .ct-missing {color:#87919f;font-weight:400;font-style:normal;}
+#panel-client-status .ct-table thead th:last-child {position:sticky;top:0;z-index:2;background:var(--ct-muted-surface);}
+#panel-client-status .ct-missing {color:var(--ct-soft);font-weight:400;font-style:normal;}
 #panel-client-status .ct-pill {
   display:inline-block;padding:4px 12px;border-radius:999px;
   font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap;
 }
-#panel-client-status .ct-status-good { background:#dbfae7;color:#087a39; }
-#panel-client-status .ct-status-info { background:#dbeeff;color:#2163a5; }
-#panel-client-status .ct-status-wait { background:#fff1cc;color:#95600d; }
-#panel-client-status .ct-status-bad { background:#ffe3e3;color:#af2934; }
-#panel-client-status .ct-status-neutral { background:#eff0f3;color:#5d6979; }
+#panel-client-status .ct-status-good { background:var(--ct-good-bg);color:var(--ct-good-text); }
+#panel-client-status .ct-status-info { background:var(--ct-info-bg);color:var(--ct-info-text); }
+#panel-client-status .ct-status-wait { background:var(--ct-wait-bg);color:var(--ct-wait-text); }
+#panel-client-status .ct-status-bad { background:var(--ct-bad-bg);color:var(--ct-bad-text); }
+#panel-client-status .ct-status-neutral { background:var(--ct-neutral-bg);color:var(--ct-neutral-text); }
 #panel-client-status .ct-view .ct-view {
   background:transparent;border:none;min-height:26px;
-  color:#255ae6;font-weight:600;padding:1px 5px;
+  color:var(--ct-accent);font-weight:600;padding:1px 5px;
 }
 #panel-client-status .ct-view .ct-view:hover { text-decoration:underline; }
+/* All controls must use matching foreground and background, even with legacy
+   body.ent-dark rules and the full workspace stylesheet loaded. */
+#panel-client-status .ct-portal .ct-view button.ct-view,
+#panel-client-status .ct-portal .ct-back,
+#panel-client-status .ct-portal .ct-crumb {
+  background:var(--ct-muted-surface);
+  color:var(--ct-accent);
+  border:1px solid var(--ct-line);
+}
+#panel-client-status .ct-portal .ct-view button.ct-view:hover,
+#panel-client-status .ct-portal .ct-back:hover,
+#panel-client-status .ct-portal .ct-crumb:hover {
+  background:var(--ct-hover);
+}
+#panel-client-status .ct-portal .ct-pager button {
+  background:var(--ct-muted-surface);
+  border:1px solid var(--ct-line);
+  color:var(--ct-ink);
+}
+#panel-client-status .ct-portal #ctDownload {
+  background:var(--focus);
+  border:1px solid var(--focus);
+  color:var(--paper);
+}
+#panel-client-status .ct-portal #ctDownload:hover {
+  filter:brightness(.93);
+}
+#panel-client-status .ct-portal :is(.ct-table,.ct-table td,.ct-detail-card,.ct-fields dd) {
+  color:var(--ct-ink);
+}
+
 #panel-client-status .ct-pager {
   display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;
-  gap:14px;padding:14px 0;font-size:12px;color:#51627a;
+  gap:14px;padding:14px 0;font-size:12px;color:var(--ct-soft);
 }
 #panel-client-status .ct-pager button {min-height:33px;padding:5px 11px;}
 #panel-client-status .ct-actions {
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0;
 }
-#panel-client-status .ct-footnote {font-size:12px;color:#60718a;line-height:1.55;margin:10px 0;}
+#panel-client-status .ct-footnote {font-size:12px;color:var(--ct-soft);line-height:1.55;margin:10px 0;}
 #panel-client-status #ctOverview {
-  margin:22px 0;border:1px solid #e0e6ef;border-radius:8px;padding:0 16px 12px;
-  background:#fafbfc;color:#142439;
+  margin:22px 0;border:1px solid var(--ct-line);border-radius:8px;padding:0 16px 12px;
+  background:var(--ct-muted-surface);color:var(--ct-ink);
 }
 #panel-client-status #ctOverview>summary {
-  cursor:pointer;font-size:14px;font-weight:700;padding:15px 0;color:#1d4bbb;
+  cursor:pointer;font-size:14px;font-weight:700;padding:15px 0;color:var(--ct-accent);
 }
 #panel-client-status #ctOverview :is(.cs-metrics,.cs-columns,.cs-scroll) {max-width:100%;}
-#panel-client-status #ctOverview .cs-metric {background:#fff;}
-#panel-client-status #ctOverview .cs-columns section {background:#fff;}
+#panel-client-status #ctOverview .cs-metric {background:var(--ct-surface);}
+#panel-client-status #ctOverview .cs-columns section {background:var(--ct-surface);}
 /* The previous R-05 version used a modal. The new profile is a full view. */
 #panel-client-status #ctProfile {
   max-width:none;width:100%;max-height:none;overflow:visible;
   box-sizing:border-box;padding:0;margin:0;border:0;box-shadow:none;
-  border-radius:0;background:transparent;color:#15233a;
+  border-radius:0;background:transparent;color:var(--ct-ink);
 }
 #panel-client-status #ctProfileBody {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
   margin:0;gap:16px;min-width:0;
 }
 #panel-client-status .ct-profile-header {
-  background:#fff;border:1px solid #dfe5ef;border-radius:10px;
+  background:var(--ct-surface);border:1px solid var(--ct-line);border-radius:10px;
   padding:18px 22px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;
-  color:#15233a;margin-bottom:16px;
+  color:var(--ct-ink);margin-bottom:16px;
 }
 #panel-client-status .ct-profile-hero {
   display:flex;align-items:center;gap:16px;flex:1 1 280px;min-width:0;
@@ -211,16 +260,16 @@
   color:white;font-size:26px;font-weight:700;
 }
 #panel-client-status .ct-profile-header h2 {
-  color:#15233a;font-size:23px;line-height:1.2;
+  color:var(--ct-ink);font-size:23px;line-height:1.2;
   overflow-wrap:anywhere;margin:3px 0;
 }
-#panel-client-status .ct-profile-header p {margin:0;color:#5b6980;font-size:13px;}
+#panel-client-status .ct-profile-header p {margin:0;color:var(--ct-soft);font-size:13px;}
 #panel-client-status .ct-label {font-size:11px!important;text-transform:uppercase;
-  letter-spacing:.08em;font-weight:700;color:#2e64dc!important;}
+  letter-spacing:.08em;font-weight:700;color:var(--ct-accent)!important;}
 #panel-client-status .ct-profile-reveal {
-  font-size:12px;display:flex;align-items:center;gap:8px;color:#24344d;
-  padding:8px;border-radius:7px;background:#f2f6ff;
-  border:1px solid #d5e1fa;cursor:pointer;
+  font-size:12px;display:flex;align-items:center;gap:8px;color:var(--ct-ink);
+  padding:8px;border-radius:7px;background:var(--ct-muted-surface);
+  border:1px solid var(--ct-line);cursor:pointer;
 }
 #panel-client-status .ct-profile-reveal input {accent-color:#2563eb;}
 #panel-client-status .ct-profile-grid {
@@ -228,28 +277,28 @@
   gap:16px;min-width:0;
 }
 #panel-client-status .ct-detail-card {
-  min-width:0;background:#fff;border:1px solid #dfe5ef;
-  border-radius:10px;padding:20px 22px;color:#15233a;
+  min-width:0;background:var(--ct-surface);border:1px solid var(--ct-line);
+  border-radius:10px;padding:20px 22px;color:var(--ct-ink);
   box-shadow:0 2px 8px rgba(22,50,85,.04);
 }
 #panel-client-status .ct-detail-card h3 {
-  font-size:16px;font-weight:750;color:#1f56cf;
-  padding-bottom:11px;border-bottom:1px solid #e5e8f1;margin:0 0 12px;
+  font-size:16px;font-weight:750;color:var(--ct-accent);
+  padding-bottom:11px;border-bottom:1px solid var(--ct-line);margin:0 0 12px;
 }
 #panel-client-status .ct-fields {
   display:grid;grid-template-columns:1fr 1.15fr;gap:12px 16px;
   align-items:start;font-size:13px;margin:0;
 }
-#panel-client-status .ct-fields dt {margin:0;color:#65758b;font-weight:500;}
-#panel-client-status .ct-fields dd {margin:0;min-width:0;color:#1a2b45;
+#panel-client-status .ct-fields dt {margin:0;color:var(--ct-soft);font-weight:500;}
+#panel-client-status .ct-fields dd {margin:0;min-width:0;color:var(--ct-ink);
   overflow-wrap:anywhere;font-weight:650;}
 #panel-client-status .ct-remark {grid-column:1/-1;}
 #panel-client-status .ct-remark-copy {
-  padding:14px;border:1px solid #e2e9f3;border-radius:6px;
-  background:#f8fafc;white-space:pre-wrap;overflow-wrap:anywhere;
+  padding:14px;border:1px solid var(--ct-line);border-radius:6px;
+  background:var(--ct-muted-surface);white-space:pre-wrap;overflow-wrap:anywhere;
 }
 #panel-client-status .ct-timeline {grid-column:1/-1;}
-#panel-client-status .ct-timeline ol {font-size:13px;color:#425b7f;
+#panel-client-status .ct-timeline ol {font-size:13px;color:var(--ct-soft);
   display:grid;gap:9px;padding-left:23px;}
 #panel-client-status .ct-timeline li {padding-left:6px;}
 @media(max-width:990px) {
@@ -271,6 +320,15 @@
   body.cs-print .ct-bluehead,body.cs-print .ct-project-intro,
   body.cs-print .ct-breadcrumbs,body.cs-print #ctOverview>summary { display:none!important; }
   body.cs-print #ctProject,body.cs-print #ctOverview { display:block!important; }
+  body.cs-print #panel-client-status .ct-portal {
+    --ct-surface:#fff;--ct-muted-surface:#f5f7fa;
+    --ct-ink:#192435;--ct-soft:#536174;--ct-line:#d6dee7;
+    --ct-accent:#214ca0;
+  }
+  body.cs-print #panel-client-status .ct-portal .cs-report,
+  body.cs-print #panel-client-status .ct-portal #ctOverview {
+    background:#fff!important;color:#192435!important;
+  }
   body.cs-print #ctOverview {border:0!important;background:white!important;}
   body.cs-print #csSummary>h3 {height:auto!important;font-size:16px!important;overflow:visible!important;}
 }
