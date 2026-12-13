@@ -232,6 +232,13 @@
       td.append(node('span',value==='Restricted'?'••••':value==='Not recorded'?'—':value,'ct-missing'));
     }else if(/^\d{4}-\d{2}-\d{2}$/.test(value)){
       td.textContent=formatDate(value);
+    }else if(key==='agency'){
+      // Agency/office names and license identifiers can be much longer than
+      // one table column. A bounded block wraps the entire recorded value
+      // instead of painting text beneath the adjacent View button.
+      td.classList.add('ct-agency-cell');
+      const label=node('span',String(value),'ct-agency-name');
+      td.append(label);
     }else td.textContent=String(value);
     return td;
   }
