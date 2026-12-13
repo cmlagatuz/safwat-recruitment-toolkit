@@ -13,6 +13,7 @@
     merge: 'Merge PDF files by folder', convert: 'Word and PDF conversion workflow',
     'pdf-compress': 'Lossless PDF compression with automatic or requested MB target, processed locally',
     'pdf-resize': 'Resize PDF pages to A4, Letter, other standards or custom dimensions, processed locally',
+    'applicant-package': 'Lossless applicant ZIP compression, numbered email-size parts and SHA-256 verified reassembly, entirely on device',
     delete: 'Delete Word files with the existing confirmation workflow'
   };
   const list = document.getElementById('guideTools'), search = document.getElementById('guideSearch');
