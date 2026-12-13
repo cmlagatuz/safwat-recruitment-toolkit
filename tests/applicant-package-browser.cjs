@@ -18,9 +18,14 @@ async function downloadBytes(page, selector) {
   const page = await browser.newPage({ viewport: { width: 1366, height: 900 } });
   const errors = [], blocked = [];
   page.on('pageerror', e => errors.push(e.message));
-  page.on('request', req => blocked.push(req.url()));
+  page.on('request', req => { if (!req.url().startsWith('https://safwat.test/')) blocked.push(req.url()); });
+  await page.route('https://safwat.test/', route => route.fulfill({
+    status: 200, contentType: 'text/html', body: markup
+  }));
   try {
-    await page.setContent(markup);
+    await page.goto('https://safwat.test/');
+    assert.equal(await page.evaluate(() => isSecureContext && !!crypto.subtle), true,
+      'SHA-256 checks require secure HTTPS context');
     await page.addStyleTag({ path: 'public/css/pdf-utilities.css' });
     await page.addStyleTag({ path: 'public/css/applicant-package.css' });
     await page.addScriptTag({ path: require.resolve('jszip/dist/jszip.min.js') });
