@@ -193,7 +193,9 @@
   });
   // Existing R-05 controls run their handlers before the bubbling panel listener.
   panel.addEventListener('click', event => {
-    if (event.target.closest('#csRefresh, #csProjects .cs-project')) render(true);
+    // R-05 redraws/replaces the clicked project button before the click bubbles.
+    // Match the detached project button itself, not its former #csProjects ancestry.
+    if (event.target.closest('#csRefresh, .cs-project')) render(true);
   });
   panel.addEventListener('change', event => {
     if (event.target.matches('#csClient')) render(true);
