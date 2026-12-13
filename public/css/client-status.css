@@ -1,0 +1,56 @@
+/* R-05 client status: responsive read-only reporting, Graphite/Midnight/Light. */
+#panel-client-status { color:var(--text); }
+#panel-client-status .cs-picker, #panel-client-status .cs-report { margin:0 0 20px; background:var(--paper-raised); color:var(--text); }
+#panel-client-status h3 { font-size:18px; margin:0 0 8px; color:var(--text); }
+#panel-client-status h4 { font-size:15px; color:var(--text); margin:18px 0 12px; }
+#panel-client-status label:not(.cs-check) { display:block; font-size:13px; font-weight:600; margin:12px 0 7px; }
+#panel-client-status input[type="search"], #panel-client-status select { padding:11px 13px; min-height:44px; max-width:100%; box-sizing:border-box; width:100%; background:var(--paper); color:var(--text); border:1px solid var(--rule); border-radius:6px; font:inherit; }
+#panel-client-status button { min-height:42px; border-radius:6px; cursor:pointer; }
+#panel-client-status :is(button,input,select):focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+#panel-client-status .cs-titleline { display:flex; justify-content:space-between; gap:14px; align-items:flex-start; flex-wrap:wrap; }
+#panel-client-status .cs-muted { color:var(--text-soft); font-size:13px; line-height:1.6; margin:6px 0 13px; }
+#panel-client-status .cs-projects { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; max-height:400px; overflow:auto; padding:3px; }
+#panel-client-status .cs-project { border:1px solid var(--rule); background:var(--paper); color:var(--text); text-align:left; display:flex; flex-direction:column; gap:6px; padding:16px; min-width:0; }
+#panel-client-status .cs-project:hover, #panel-client-status .cs-project.cs-current { border-color:var(--focus); box-shadow:inset 3px 0 0 var(--focus); }
+#panel-client-status .cs-project-name { font-weight:700; font-size:14px; line-height:1.35; overflow-wrap:anywhere; }
+#panel-client-status .cs-project strong { font-size:20px; }
+#panel-client-status .cs-project small { color:var(--text-soft); font-size:12px; }
+#panel-client-status .cs-check { display:flex; align-items:center; gap:9px; margin:14px 0; color:var(--text); font-size:13px; }
+#panel-client-status .cs-check input { width:18px; height:18px; flex-shrink:0; accent-color:var(--focus); }
+#panel-client-status .cs-status { padding:12px 14px; background:var(--paper); color:var(--text); border:1px solid var(--rule); border-radius:6px; margin:12px 0; font-size:13px; line-height:1.5; }
+#panel-client-status .cs-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0; }
+#panel-client-status .cs-metric { background:var(--paper); border:1px solid var(--rule); border-top:3px solid var(--focus); border-radius:7px; padding:14px; min-width:0; }
+#panel-client-status .cs-metric strong { display:block; font-size:23px; color:var(--text); font-variant-numeric:tabular-nums; }
+#panel-client-status .cs-metric span { display:block; font-size:12px; color:var(--text-soft); margin-top:4px; }
+#panel-client-status .cs-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+#panel-client-status .cs-columns section { padding:12px 18px; border:1px solid var(--rule); border-radius:7px; min-width:0; }
+#panel-client-status .cs-columns ul { list-style:none; padding:0; margin:0; }
+#panel-client-status .cs-columns li { display:flex; justify-content:space-between; gap:12px; align-items:center; border-bottom:1px solid var(--rule); padding:8px 0; font-size:13px; }
+#panel-client-status .cs-columns li:last-child { border-bottom:0; }
+#panel-client-status .cs-scroll { overflow:auto; max-height:550px; border:1px solid var(--rule); border-radius:7px; }
+#panel-client-status .cs-table { width:100%; border-collapse:collapse; font-size:12px; }
+#panel-client-status .cs-table th, #panel-client-status .cs-table td { padding:10px; text-align:left; vertical-align:top; border-bottom:1px solid var(--rule); overflow-wrap:anywhere; min-width:80px; }
+#panel-client-status .cs-table thead th { background:var(--ink); color:#fff; position:sticky; top:0; z-index:1; white-space:nowrap; }
+#panel-client-status .cs-table details summary { cursor:pointer; }
+#panel-client-status .cs-table details ul { margin:7px 0 0; padding-left:18px; min-width:180px; }
+#panel-client-status .cs-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:18px; }
+#panel-client-status [hidden] { display:none!important; }
+@media (min-width:1050px) { #panel-client-status .cs-metrics { grid-template-columns:repeat(5,minmax(0,1fr)); } }
+@media (max-width:710px) { #panel-client-status .cs-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } #panel-client-status .cs-columns { grid-template-columns:1fr; } #panel-client-status .cs-projects { grid-template-columns:1fr; } }
+@media print {
+  body.cs-print * { visibility:hidden!important; }
+  body.cs-print #panel-client-status, body.cs-print #panel-client-status * { visibility:visible!important; }
+  body.cs-print #panel-client-status { position:absolute!important; left:0!important; top:0!important; display:block!important; width:100%!important; padding:0!important; margin:0!important; background:#fff!important; color:#111!important; }
+  body.cs-print #panel-client-status .cs-picker, body.cs-print #panel-client-status .cs-actions,
+  body.cs-print #panel-client-status .cs-check, body.cs-print #panel-client-status .cs-status,
+  body.cs-print #panel-client-status input, body.cs-print #panel-client-status select,
+  body.cs-print #panel-client-status label, body.cs-print #panel-client-status button { display:none!important; }
+  body.cs-print #panel-client-status .cs-report { padding:0!important; margin:0!important; background:#fff!important; box-shadow:none!important; }
+  body.cs-print #panel-client-status .cs-scroll { max-height:none!important; overflow:visible!important; }
+  body.cs-print #panel-client-status .cs-table thead th { position:static; background:#eee!important; color:#111!important; }
+  body.cs-print #panel-client-status .cs-metric { background:#fafafa!important; color:#111!important; }
+  body.cs-print #panel-client-status .cs-metric strong, body.cs-print #panel-client-status :is(h2,h3,h4) { color:#111!important; }
+  body.cs-print #panel-client-status .cs-table { font-size:9px; }
+  body.cs-print #panel-client-status .cs-projects { display:none!important; }
+  @page { size:A4 landscape; margin:12mm; }
+}
