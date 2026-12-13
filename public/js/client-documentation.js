@@ -79,7 +79,9 @@
     }catch(_){return null;}
   }
   function pushRoute(hash){
-    if(window.location.hash!==hash) window.history.pushState({safwatR05:true},'',base+hash);
+    // The unit Chromium fixture uses about:blank. Production routes use the real HTTP origin.
+    if(!/^https?:$/.test(window.location.protocol))return;
+    if(window.location.hash!==hash)window.history.pushState({safwatR05:true},'',base+hash);
   }
 
   const portal=node('div',undefined,'ct-portal');
