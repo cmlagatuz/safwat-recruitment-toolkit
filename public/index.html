@@ -91,6 +91,7 @@
       <button class="tab" data-tab="convert"><span class="idx">F-08</span> Word ⇄ PDF Conversion</button>
       <button class="tab" data-tab="pdf-compress"><span class="idx">F-11</span> Compress PDF (Lossless)</button>
       <button class="tab" data-tab="pdf-resize"><span class="idx">F-12</span> Resize PDF Pages</button>
+      <button class="tab" data-tab="applicant-package"><span class="idx">F-13</span> Applicant Package Optimizer</button>
       <button class="tab danger" data-tab="delete"><span class="idx">F-09</span> Delete Word Files</button>
       <div class="navgroup-label">Administration</div>
       <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
@@ -725,6 +726,68 @@
             <a id="pdfResizeDownload" class="pdfu-download" download hidden>Download PDF</a>
             <a id="pdfResizePreview" target="_blank" rel="noopener" hidden>Preview locally</a>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel dw-utility pdfu apkg" id="panel-applicant-package" aria-labelledby="appPkgTitle">
+      <div class="panel-head">
+        <div class="eyebrow">F-13 · File utilities</div>
+        <h2 id="appPkgTitle">Applicant Package Optimizer</h2>
+        <p class="desc">Losslessly compress applicant documents into a standard ZIP, optionally split the archive into numbered email-sized parts and reconstruct the original ZIP. All files stay on this device.</p>
+      </div>
+      <div class="pdfu-layout">
+        <div class="card">
+          <h3>1. Choose applicant documents</h3>
+          <label for="appPkgFolder">Select a parent folder (includes subfolders)</label>
+          <input id="appPkgFolder" type="file" webkitdirectory directory multiple>
+          <label for="appPkgFiles">Or select multiple applicant ZIPs / individual documents</label>
+          <input id="appPkgFiles" type="file" multiple>
+          <p id="appPkgSelection" class="pdfu-note">No files selected.</p>
+          <h3>2. Lossless compression</h3>
+          <div class="pdfu-grid">
+            <div>
+              <label for="appPkgLevel">ZIP compression</label>
+              <select id="appPkgLevel">
+                <option value="6">Standard — faster</option>
+                <option value="9" selected>Maximum — smaller when possible</option>
+              </select>
+            </div>
+            <div>
+              <label for="appPkgTarget">Maximum size per email part</label>
+              <select id="appPkgTarget">
+                <option value="20">20 MB</option>
+                <option value="24" selected>24 MB — recommended</option>
+                <option value="25">25 MB</option>
+                <option value="30">30 MB</option>
+              </select>
+            </div>
+          </div>
+          <p class="pdfu-note">F-13 uses standard, Windows-compatible ZIP compression. It does not use zpaqfranz or reduce photo resolution. If the archive exceeds the selected limit, it is divided into numbered <code>.zip.001</code>, <code>.zip.002</code> parts and a verification manifest. Send all parts, generally in separate emails. Splitting never reduces their combined size; the stated 35 MB email limit may include encoding overhead.</p>
+          <button id="appPkgRun" type="button" disabled>Create verified applicant package</button>
+          <p id="appPkgStatus" class="pdfu-status" role="status" aria-live="polite">Choose applicant folders or files. No data is uploaded.</p>
+        </div>
+        <div class="card pdfu-result" id="appPkgResult" hidden>
+          <h3>Verified package</h3>
+          <dl class="pdfu-metrics">
+            <div><dt>Selected sources</dt><dd id="appPkgBefore">—</dd></div>
+            <div><dt>Archive size</dt><dd id="appPkgAfter">—</dd></div>
+            <div><dt>Archive parts</dt><dd id="appPkgCount">—</dd></div>
+          </dl>
+          <p class="pdfu-note" id="appPkgSummary"></p>
+          <div id="appPkgDownloads" class="apkg-downloads" aria-label="Package downloads"></div>
+        </div>
+      </div>
+      <div class="card apkg-restore-card">
+        <h3>3. Operations Team — reassemble received parts</h3>
+        <p class="pdfu-note">Save the manifest and all numbered parts to your computer, then select them together here. The tool verifies every SHA-256 checksum and rebuilds an ordinary ZIP. For a single ZIP no reassembly is needed; open it normally in Windows. No files are uploaded.</p>
+        <label for="appRestoreFiles">Manifest (.sfmanifest.json) and all numbered parts</label>
+        <input id="appRestoreFiles" type="file" multiple>
+        <button id="appRestoreRun" type="button" disabled>Verify and restore ZIP</button>
+        <p id="appRestoreStatus" class="pdfu-status" role="status" aria-live="polite">Select the manifest and all numbered parts to restore an archive.</p>
+        <div id="appRestoreResult" hidden>
+          <h3>Verified ZIP download</h3>
+          <div id="appRestoreDownloads" class="apkg-downloads"></div>
         </div>
       </div>
     </section>
@@ -1508,6 +1571,9 @@
 <link rel="stylesheet" href="/css/pdf-utilities.css">
 <script src="/js/pdf-utilities-core.js"></script>
 <script src="/js/pdf-utilities.js"></script>
+<link rel="stylesheet" href="/css/applicant-package.css">
+<script src="/js/applicant-package-core.js"></script>
+<script src="/js/applicant-package.js"></script>
 <link rel="stylesheet" href="/css/executive-workspace.css">
 <script src="/js/executive-workspace.js"></script>
 <link rel="stylesheet" href="/css/enterprise-finish.css">
