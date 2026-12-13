@@ -126,6 +126,43 @@ const fixture = {
     assert.doesNotMatch(redacted,/PASSPORT-SECRET|VISA-SECRET|MOFA-SECRET|SECRET ALPHA NAME|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30/);
     assert.doesNotMatch(redacted,/<script|<iframe|<img/i);
 
+    // Exercise the downloaded HTML as a document, not only a string:
+    // header cells must be wide enough to read and fit within a local
+    // horizontal scroll region on desktop and mobile without clipped text.
+    const offline=await browser.newPage({viewport:{width:1280,height:860}});
+    try {
+      await offline.setContent(redacted,{waitUntil:'domcontentloaded'});
+      assert.equal(await offline.locator('thead th').count(),17);
+      const wide=await offline.evaluate(()=>{
+        const box=document.querySelector('.table-scroll');
+        const table=box.querySelector('table');
+        const name=table.querySelectorAll('thead th')[1];
+        const ref=table.querySelectorAll('thead th')[0];
+        const rect=box.getBoundingClientRect();
+        return {width:table.getBoundingClientRect().width,
+          viewport:window.innerWidth,scrollWidth:box.scrollWidth,
+          clientWidth:box.clientWidth,left:rect.left,right:rect.right,
+          nameWidth:name.getBoundingClientRect().width,
+          referenceWidth:ref.getBoundingClientRect().width};
+      });
+      assert.ok(wide.scrollWidth>wide.clientWidth,'offline report scrolls, not compresses every column');
+      assert.ok(wide.nameWidth>=178 && wide.referenceWidth>=110,
+        'candidate and reference columns have legible widths: '+JSON.stringify(wide));
+      await offline.setViewportSize({width:390,height:800});
+      const narrow=await offline.evaluate(()=>{
+        const box=document.querySelector('.table-scroll').getBoundingClientRect();
+        const sc=document.querySelector('.table-scroll');
+        return {left:box.left,right:box.right,viewport:innerWidth,
+          scrollWidth:sc.scrollWidth,clientWidth:sc.clientWidth};
+      });
+      assert.ok(narrow.left>=-1 && narrow.right<=narrow.viewport+1,
+        'report does not overflow phone viewport: '+JSON.stringify(narrow));
+      assert.ok(narrow.scrollWidth>narrow.clientWidth,'mobile report retains horizontal scrolling');
+      assert.match(await offline.locator('thead').innerText(),/Passport #/);
+      assert.match(await offline.locator('tbody').innerText(),/Ongoing/);
+    }finally{await offline.close();}
+
+
     await page.locator('#csNames').check();
     assert.match(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME/);
     assert.equal(await page.locator('#ctReveal').isChecked(),true);
