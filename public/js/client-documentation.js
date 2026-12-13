@@ -1,208 +1,442 @@
-/* R-05: staff-only detailed documentation tracking and applicant profiles.
- * No database writes, data uploads, external access or client links. */
+/* R-05 project directory -> applicant table -> individual applicant page.
+ * Authenticated staff only. No RTDB writes, uploads or public grants.
+ * Existing R-05 snapshot reports remain the client-sharing mechanism. */
 (function () {
   'use strict';
   const core = window.SafwatDocumentationCore;
   const panel = document.getElementById('panel-client-status');
+  const picker = panel && panel.querySelector('.cs-picker');
+  const report = panel && panel.querySelector('.cs-report');
   const summary = document.getElementById('csSummary');
-  const actions = document.getElementById('csActions');
-  if (!core || !panel || !summary || !actions) return;
   const $ = id => document.getElementById(id);
-  const limit = 25;
-  const state = { model: null, page: 0, download: null };
-  const active = () => document.body.classList.contains('ent-authenticated') &&
+  if (!core || !panel || !picker || !report || !summary) return;
+
+  const PER_PAGE = 25;
+  const displayColumns = core.columns.filter(([key]) =>
+    !['position', 'stage', 'visaStatus'].includes(key));
+  const statusKeys = new Set(['police','tasheer','mofa','training','manpower']);
+  const privateKeys = new Set(['passport','birthDate','passportIssue','passportExpiry',
+    'medicalFit','medicalExpiry','individualVisa']);
+  const state = { client:'', screen:'directory', ordinal:null, model:null,
+    page:0, download:null, active:false, restoring:false };
+  const authenticated = () => document.body.classList.contains('ent-authenticated') &&
     Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
-  function node(tag, content, cls) {
-    const el = document.createElement(tag);
-    el.textContent = String(content == null ? '' : content);
-    if (cls) el.className = cls;
+  const node = (tag,value,cls) => {
+    const el=document.createElement(tag);
+    if (value !== undefined) el.textContent=String(value == null ? '' : value);
+    if(cls) el.className=cls;
     return el;
+  };
+  const missing = v => !v || v==='Not recorded' || v==='Not linked' || v==='Restricted' || v==='Hidden';
+  const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function formatDate(value) {
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value||'')) return value || '—';
+    const year=value.slice(0,4),month=Number(value.slice(5,7)),day=value.slice(8,10);
+    return month>0 && month<=12 ? day+'-'+MONTHS[month-1]+'-'+year : value;
   }
-  function revoke() {
-    if (state.download) URL.revokeObjectURL(state.download);
-    state.download = null;
+  function riyadhToday(){
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Riyadh',
+      year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+    const get=key=>parts.find(x=>x.type===key).value;
+    return get('year')+'-'+get('month')+'-'+get('day');
   }
-  const section = document.createElement('section');
-  section.id = 'ctTracker';
-  section.className = 'ct-section';
-  section.innerHTML =
-    '<div class="ct-head"><div><h4>Detailed Visa &amp; Recruitment Tracking</h4>' +
-    '<p class="cs-muted">Applicant documentation tracker with recorded milestones only. Scroll horizontally to review all fields.</p></div>' +
-    '<span class="ct-internal">Internal · Read-only</span></div>' +
-    '<div class="ct-tools">' +
-    '<label for="ctSearch">Find applicant / status<input id="ctSearch" type="search" ' +
-    'placeholder="Position, stage, office or recorded status" autocomplete="off"></label>' +
+  function statusClass(value){
+    if(missing(value)) return 'ct-status-neutral';
+    const text=String(value).toLowerCase().trim();
+    if(/^(completed|complete|approved|verified|passed|fit|done|cleared)$/.test(text)) return 'ct-status-good';
+    if(/rejected|failed|expired|unfit|cancelled/.test(text)) return 'ct-status-bad';
+    if(/progress|processing|under review|scheduled/.test(text)) return 'ct-status-info';
+    if(/pending|awaiting|hold/.test(text)) return 'ct-status-wait';
+    return 'ct-status-neutral';
+  }
+  function revoke(){
+    if(state.download) URL.revokeObjectURL(state.download);
+    state.download=null;
+  }
+  function safeRecords(){
+    if(!authenticated()||!state.client) return [];
+    return window.DB.recruitmentCases.filter(x=>x && String(x.client||'').trim()===state.client)
+      .sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''),'en',{sensitivity:'base'}));
+  }
+  function sourceRecord(){
+    return safeRecords()[state.ordinal]||null;
+  }
+  const base=window.location.pathname+window.location.search;
+  const routeDirectory='#r05';
+  const routeClient=name=>'#r05/project/'+encodeURIComponent(name);
+  const routeApplicant=(name,index)=>routeClient(name)+'/applicant/'+String(index);
+  function parseRoute(){
+    const hash=window.location.hash;
+    if(hash==='#r05') return {view:'directory'};
+    const match=/^#r05\/project\/([^/]+)(?:\/applicant\/(\d+))?$/.exec(hash);
+    if(!match) return null;
+    try{
+      const name=decodeURIComponent(match[1]);
+      const ordinal=match[2]===undefined?null:Number(match[2]);
+      if(!name || name.length>240 || (ordinal!==null && (!Number.isSafeInteger(ordinal)||ordinal<0)))
+        return null;
+      return {view:ordinal===null?'project':'applicant',client:name,ordinal};
+    }catch(_){return null;}
+  }
+  function pushRoute(hash){
+    if(window.location.hash!==hash) window.history.pushState({safwatR05:true},'',base+hash);
+  }
+
+  const portal=node('div',undefined,'ct-portal');
+  portal.id='ctPortal';
+  const crumb=node('nav',undefined,'ct-breadcrumbs');
+  crumb.setAttribute('aria-label','Client and applicant navigation');
+  crumb.id='ctBreadcrumbs';
+  const directory=node('section',undefined,'ct-view');
+  directory.id='ctDirectory';
+  const project=node('section',undefined,'ct-view');
+  project.id='ctProject';
+  project.hidden=true;
+  const profile=node('section',undefined,'ct-view');
+  profile.id='ctProfile';
+  profile.hidden=true;
+  portal.append(crumb,directory,project,profile);
+  panel.append(portal);
+  directory.append(picker);
+  project.append(report);
+  // Preserve existing R-05 report handlers and IDs by moving rather than rebuilding their elements.
+  const top=report.querySelector('.cs-titleline');
+  if(top) top.hidden=true;
+  const blue=node('div',undefined,'ct-bluehead');
+  blue.innerHTML='<span class="ct-airplane" aria-hidden="true">✈</span><strong>Applicants</strong>' +
+    '<span id="ctProjectTag" class="ct-project-tag"></span>';
+  report.insertBefore(blue,report.firstChild);
+  const projectIntro=node('div',undefined,'ct-project-intro');
+  projectIntro.innerHTML='<button type="button" class="ct-back" id="ctBackToDirectory">← Projects</button>' +
+    '<div><h3 id="ctProjectTitle"></h3><p id="ctProjectMeta"></p></div>' +
+    '<span class="ct-internal">Internal staff view · Live from loaded records</span>';
+  report.insertBefore(projectIntro,blue.nextSibling);
+  const info=node('div',undefined,'ct-information');
+  info.textContent='Only recorded information is shown. A completed recruitment stage does not establish completion of unrelated formalities.';
+  summary.insertBefore(info,summary.firstChild);
+  const tracker=node('section',undefined,'ct-tracker');
+  tracker.id='ctTracker';
+  tracker.innerHTML=
+    '<div class="ct-table-controls"><label for="ctSearch">Search applicants' +
+    '<input type="search" id="ctSearch" placeholder="Name, UID, stage, agency..." autocomplete="off"></label>' +
     '<label for="ctFilter">Recruitment stage<select id="ctFilter"><option value="">All stages</option></select></label>' +
-    '<label class="ct-reveal"><input id="ctReveal" type="checkbox">Reveal personal identifiers on this screen only</label>' +
-    '</div>' +
-    '<p class="ct-privacy">Names follow the report checkbox. Passport numbers, birth dates, medical dates and visa numbers ' +
-    'remain restricted until explicitly revealed. Downloads always exclude personal identifiers.</p>' +
-    '<p id="ctStatus" class="cs-muted" role="status" aria-live="polite"></p>' +
-    '<div class="ct-table-scroll" tabindex="0" aria-label="Scrollable applicant documentation tracker">' +
-    '<table class="ct-table"><thead><tr id="ctColumns"></tr></thead><tbody id="ctRows"></tbody></table></div>' +
-    '<div class="ct-pager"><button type="button" id="ctPrev" class="secondary">Previous</button>' +
-    '<span id="ctPage" role="status"></span><button type="button" id="ctNext" class="secondary">Next</button></div>' +
-    '<div class="ct-actions"><button type="button" id="ctDownload">Download client-only detailed tracker (.html)</button>' +
-    '<p class="cs-muted">External live links are not enabled. Downloads omit identifiers and medical details even if revealed above.</p></div>';
-  summary.insertBefore(section, actions);
-  const dialog = document.createElement('dialog');
-  dialog.id = 'ctProfile';
-  dialog.setAttribute('aria-labelledby', 'ctProfileTitle');
-  dialog.innerHTML = '<header class="ct-profile-head"><div><p class="cs-muted">Client → Applicant documentation</p>' +
-    '<h3 id="ctProfileTitle">Applicant profile</h3><p id="ctProfileSubtitle" class="cs-muted"></p></div>' +
-    '<button type="button" id="ctClose">Close</button></header><div id="ctProfileBody"></div>' +
-    '<p class="cs-muted">Current recorded details, not a verified historical audit log. ' +
-    'Update data through R-01/R-02. Local visa-copy documents are never copied or published here.</p>';
-  panel.append(dialog);
-  for (const [, label] of [...core.columns, ['action', 'Actions']]) $('ctColumns').append(node('th', label));
-  function closeProfile() {
-    if (dialog.open) dialog.close();
-    $('ctProfileTitle').textContent = 'Applicant profile';
-    $('ctProfileSubtitle').textContent = '';
-    $('ctProfileBody').replaceChildren();
+    '<label class="ct-reveal"><input id="ctReveal" type="checkbox">' +
+    'Reveal personal identifiers for internal review</label></div>' +
+    '<p class="ct-privacy">Applicant names are visible to authenticated staff. Passport, birth, medical ' +
+    'and visa identifiers require the reveal option. Exports always exclude them.</p>' +
+    '<div class="ct-table-scroll" tabindex="0" aria-label="Scrollable recruitment applicant table">' +
+    '<table class="ct-table"><thead><tr id="ctColumns"></tr></thead>' +
+    '<tbody id="ctRows"></tbody></table></div>' +
+    '<div class="ct-pager"><span id="ctPage" role="status"></span>' +
+    '<button type="button" id="ctPrev" class="secondary">Previous</button>' +
+    '<button type="button" id="ctNext" class="secondary">Next</button></div>' +
+    '<div class="ct-actions"><button type="button" id="ctDownload">Download client tracker (.html)</button>' +
+    '<p class="ct-footnote">Client-specific offline snapshot; no live public link is created.</p></div>';
+  summary.insertBefore(tracker,info.nextSibling);
+  const headers=displayColumns.concat([['action','Actions']]);
+  for(const [,label] of headers){
+    const th=node('th',label);th.scope='col';$('ctColumns').append(th);
   }
-  function clear() {
-    closeProfile(); revoke();
-    state.model = null; state.page = 0;
-    $('ctSearch').value = '';
-    $('ctFilter').replaceChildren(new Option('All stages', ''));
-    $('ctRows').replaceChildren();
-    $('ctReveal').checked = false;
-    $('ctStatus').textContent = ''; $('ctPage').textContent = '';
-    $('ctPrev').disabled = true; $('ctNext').disabled = true;
-    $('ctDownload').disabled = true;
+  // Keep the existing detailed aggregate report, but make the reference table primary.
+  const overview=document.createElement('details');
+  overview.id='ctOverview';
+  overview.innerHTML='<summary>Recruitment overview &amp; aggregate status report</summary>';
+  const prior=[
+    $('csMetrics'),summary.querySelector('.cs-columns'),
+    summary.querySelector('h4'),
+    summary.querySelector('label[for="csRowSearch"]'),
+    $('csRowSearch'),$('csRowCount'),summary.querySelector('.cs-scroll')
+  ].filter(Boolean);
+  for(const el of prior) overview.append(el);
+  summary.insertBefore(overview,$('csActions'));
+
+  const profileHeader=node('div',undefined,'ct-profile-header');
+  profileHeader.innerHTML='<button type="button" class="ct-back" id="ctClose">← Back to applicants</button>' +
+    '<div class="ct-profile-hero"><span id="ctAvatar" aria-hidden="true">A</span>' +
+    '<div><p class="ct-label">Applicant profile</p><h2 id="ctProfileTitle"></h2>' +
+    '<p id="ctProfileSubtitle"></p></div></div>' +
+    '<label class="ct-profile-reveal"><input type="checkbox" id="ctProfileReveal">Show private fields</label>';
+  profile.append(profileHeader);
+  const profileBody=node('div',undefined,'ct-profile-grid');
+  profileBody.id='ctProfileBody';
+  profile.append(profileBody);
+  const notice=node('p','Information is read-only in R-05. Update recruitment records and internal remarks through R-02; visa records through R-01.','ct-footnote');
+  profile.append(notice);
+  const pageMessage=node('p','Sign in and load the recruitment database to view clients.','ct-page-message');
+  directory.insertBefore(pageMessage,picker);
+
+  function breadcrumbButton(text,action){
+    const btn=node('button',text,'ct-crumb');
+    btn.type='button';btn.addEventListener('click',action);return btn;
   }
-  function renderRows() {
-    if (!active() || !state.model) return;
-    const query = $('ctSearch').value.trim().toLowerCase();
-    const stage = $('ctFilter').value;
-    const matched = state.model.rows.filter(row =>
-      (!stage || row.stage === stage) &&
-      (!query || core.columns.some(([key]) => String(row[key] ?? '').toLowerCase().includes(query))));
-    const pages = Math.max(1, Math.ceil(matched.length / limit));
-    state.page = Math.max(0, Math.min(state.page, pages - 1));
-    const frag = document.createDocumentFragment();
-    for (const row of matched.slice(state.page * limit, (state.page + 1) * limit)) {
-      const tr = document.createElement('tr');
-      for (const [key] of core.columns) {
-        const value = row[key];
-        tr.append(node('td', value, value === 'Not recorded' ? 'ct-missing' :
-          value === 'Restricted' ? 'ct-restricted' : ''));
-      }
-      const td = document.createElement('td');
-      const button = node('button', 'View', 'ct-view');
-      button.type = 'button';
-      button.dataset.ctOrdinal = String(row.ordinal);
-      button.setAttribute('aria-label', 'View ' + row.reference);
-      td.append(button); tr.append(td); frag.append(tr);
+  function breadcrumbs(){
+    crumb.replaceChildren(breadcrumbButton('Projects',()=>goDirectory(true)));
+    if(state.screen==='directory') return;
+    crumb.append(node('span','/','ct-sep'),
+      breadcrumbButton(state.client,()=>goProject(state.client,true)));
+    if(state.screen==='applicant') {
+      crumb.append(node('span','/','ct-sep'),
+        node('span','Applicant '+String(state.ordinal+1).padStart(3,'0'),'ct-crumb-current'));
+    }
+  }
+  function show(view){
+    state.screen=view;
+    directory.hidden=view!=='directory';
+    project.hidden=view!=='project';
+    profile.hidden=view!=='applicant';
+    breadcrumbs();
+    // Return keyboard focus to the active view without forcing scroll on every filtered redraw.
+    const title=view==='directory' ? picker.querySelector('h3') :
+      view==='project' ? $('ctProjectTitle') : $('ctProfileTitle');
+    if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
+  }
+  function scrub(){
+    revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
+    $('ctRows').replaceChildren();$('ctSearch').value='';
+    $('ctFilter').replaceChildren(new Option('All stages',''));
+    $('ctReveal').checked=false;$('ctProfileReveal').checked=false;
+    $('ctProfileBody').replaceChildren();$('ctProfileTitle').textContent='';
+    $('ctProfileSubtitle').textContent='';$('ctAvatar').textContent='A';
+    $('ctPage').textContent='';$('ctPrev').disabled=true;
+    $('ctNext').disabled=true;$('ctDownload').disabled=true;
+    show('directory');
+  }
+  function goDirectory(push){
+    if(!authenticated()){scrub();return;}
+    revoke();
+    state.client='';state.ordinal=null;state.model=null;state.page=0;
+    $('ctRows').replaceChildren();$('ctReveal').checked=false;
+    $('ctProfileBody').replaceChildren();$('ctProfileReveal').checked=false;
+    $('ctSearch').value='';
+    $('ctFilter').replaceChildren(new Option('All stages',''));
+    show('directory');
+    if(push)pushRoute(routeDirectory);
+    pageMessage.textContent='Choose a client card to open its applicant tracking table.';
+  }
+  function recordModel(){
+    if(!authenticated()||!state.client)throw new Error('Choose an authorized client first.');
+    return core.tracking(window.DB,{client:state.client,
+      includeNames:true,revealIdentifiers:$('ctReveal').checked});
+  }
+  function tableCell(row,key){
+    const value=row[key] || '—';
+    const td=node('td',undefined,privateKeys.has(key)?'ct-private-cell':'');
+    if(statusKeys.has(key) && !missing(value)){
+      td.append(node('span',value,'ct-pill '+statusClass(value)));
+    }else if(missing(value)){
+      td.append(node('span',value==='Restricted'?'••••':value==='Not recorded'?'—':value,'ct-missing'));
+    }else if(/Date$|date|Expiry|Stamp|Flight/.test(key) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(value)){
+      td.textContent=formatDate(value);
+    }else td.textContent=String(value);
+    return td;
+  }
+  function renderRows(){
+    if(!authenticated() || !state.model) return;
+    const query=$('ctSearch').value.trim().toLowerCase(),stage=$('ctFilter').value;
+    const filtered=state.model.rows.filter(row=>(!stage || row.stage===stage) &&
+      (!query || core.columns.some(([key])=>String(row[key]||'').toLowerCase().includes(query))));
+    const pages=Math.max(1,Math.ceil(filtered.length/PER_PAGE));
+    state.page=Math.max(0,Math.min(state.page,pages-1));
+    const frag=document.createDocumentFragment();
+    for(const row of filtered.slice(state.page*PER_PAGE,(state.page+1)*PER_PAGE)){
+      const tr=document.createElement('tr');
+      for(const [key] of displayColumns)tr.append(tableCell(row,key));
+      const action=node('td',undefined,'ct-action-cell');
+      const btn=node('button','View','ct-view');
+      btn.type='button';btn.dataset.ctOrdinal=String(row.ordinal);
+      btn.setAttribute('aria-label','View '+row.reference);
+      action.append(btn);tr.append(action);frag.append(tr);
     }
     $('ctRows').replaceChildren(frag);
-    $('ctPage').textContent = matched.length ?
-      (state.page * limit + 1) + '–' + Math.min((state.page + 1) * limit, matched.length) +
-        ' of ' + matched.length : '0 matching applicants';
-    $('ctPrev').disabled = state.page === 0; $('ctNext').disabled = state.page >= pages - 1;
-    $('ctStatus').textContent = state.model.count + ' applicants for ' + state.model.client +
-      ' · ' + matched.length + ' match filters. No unrecorded milestone is assumed complete.';
-    $('ctDownload').disabled = false;
+    $('ctPrev').disabled=state.page===0;
+    $('ctNext').disabled=state.page>=pages-1;
+    $('ctPage').textContent=filtered.length
+      ? (state.page*PER_PAGE+1)+'–'+Math.min((state.page+1)*PER_PAGE,filtered.length)+
+        ' of '+filtered.length+' applicants'
+      : '0 matching applicants';
+    $('ctDownload').disabled=false;
   }
-  function render(reset) {
-    if (!active() || !$('csClient').value) return clear();
-    if (reset) {
-      closeProfile(); revoke(); state.page = 0;
-      $('ctSearch').value = ''; $('ctReveal').checked = false;
-    }
-    try {
-      state.model = core.tracking(window.DB, {
-        client: $('csClient').value,
-        includeNames: $('csNames').checked, revealIdentifiers: $('ctReveal').checked
-      });
-    } catch (error) {
-      clear(); $('ctStatus').textContent = error.message; return;
-    }
-    const previous = reset ? '' : $('ctFilter').value;
-    const stages = [...new Set(state.model.rows.map(row => row.stage))].sort((a,b)=>a.localeCompare(b));
-    $('ctFilter').replaceChildren(new Option('All stages', ''));
-    for (const stage of stages) $('ctFilter').add(new Option(stage, stage));
-    $('ctFilter').value = stages.includes(previous) ? previous : '';
+  function projectModel(reset){
+    if(reset){state.page=0;$('ctSearch').value='';$('ctReveal').checked=false;}
+    state.model=recordModel();
+    const prior=reset?'':$('ctFilter').value;
+    const stages=[...new Set(state.model.rows.map(row=>row.stage))].sort((a,b)=>a.localeCompare(b));
+    $('ctFilter').replaceChildren(new Option('All stages',''));
+    for(const value of stages)$('ctFilter').add(new Option(value,value));
+    $('ctFilter').value=stages.includes(prior)?prior:'';
+    $('ctProjectTitle').textContent=state.client;
+    $('ctProjectTag').textContent=state.model.count+' applicants';
+    $('ctProjectMeta').textContent=state.model.count+' applicants · '+
+      (state.model.count?'Open a View link for individual documentation.':'No applicants recorded.');
     renderRows();
   }
-  function openProfile(ordinal) {
-    if (!active() || !$('csClient').value || !state.model) return clear();
-    closeProfile();
-    try {
-      const item = core.profile(window.DB, {
-        client: $('csClient').value, ordinal,
-        includeNames: $('csNames').checked, revealIdentifiers: $('ctReveal').checked
-      });
-      $('ctProfileTitle').textContent = item.name === 'Hidden' ? item.reference : item.name;
-      $('ctProfileSubtitle').textContent = item.reference + ' · Recruitment: ' +
-        item.stage + ' · Linked visa: ' + item.visaStatus;
-      const parent = $('ctProfileBody');
-      for (const group of item.groups) {
-        const section = node('section', '', 'ct-profile-section');
-        section.append(node('h4', group.title));
-        const dl = document.createElement('dl');
-        for (const field of group.fields) {
-          dl.append(node('dt', field.label), node('dd', field.value,
-            field.value === 'Not recorded' ? 'ct-missing' : ''));
-        }
-        section.append(dl); parent.append(section);
-      }
-      const timeline = node('section', '', 'ct-profile-section ct-timeline');
-      timeline.append(node('h4', 'Recorded event timeline'));
-      if (!item.events.length) timeline.append(node('p', 'No valid milestone dates are recorded.'));
-      else {
-        const ol = document.createElement('ol');
-        for (const event of item.events) ol.append(node('li', event.date + ' — ' + event.label));
-        timeline.append(ol);
-      }
-      parent.append(timeline);
-      dialog.showModal(); $('ctClose').focus();
-    } catch (error) {
-      $('ctStatus').textContent = 'Unable to open profile: ' + error.message;
+  function goProject(client,push,reset=true){
+    if(!authenticated())return scrub();
+    if(!Array.from($('csClient').options).some(o=>o.value===client))return goDirectory(false);
+    if($('csClient').value!==client){
+      // Existing report selectors and exports must stay in sync. Trigger only their own listener.
+      $('csClient').value=client;
+      $('csClient').dispatchEvent(new Event('change'));
     }
+    const changed=client!==state.client;
+    if(changed)revoke();
+    state.client=client;state.ordinal=null;
+    try{projectModel(changed||reset);}catch(e){goDirectory(false);pageMessage.textContent=e.message;return;}
+    show('project');
+    if(push)pushRoute(routeClient(client));
   }
-  $('ctPrev').addEventListener('click', () => { state.page--; renderRows(); });
-  $('ctNext').addEventListener('click', () => { state.page++; renderRows(); });
-  $('ctSearch').addEventListener('input', () => { state.page = 0; renderRows(); });
-  $('ctFilter').addEventListener('change', () => { state.page = 0; renderRows(); });
-  $('ctReveal').addEventListener('change', () => { closeProfile(); revoke(); render(false); });
-  $('ctRows').addEventListener('click', event => {
-    const button = event.target.closest('[data-ct-ordinal]');
-    if (button) openProfile(Number(button.dataset.ctOrdinal));
-  });
-  $('ctClose').addEventListener('click', closeProfile);
-  dialog.addEventListener('close', () => {
-    $('ctProfileSubtitle').textContent = '';
-    $('ctProfileBody').replaceChildren();
-  });
-  $('ctDownload').addEventListener('click', () => {
-    if (!active() || !state.model || !$('csClient').value) return clear();
-    try {
-      const client = $('csClient').value;
-      const html = core.exportHtml(window.DB, { client, includeNames: $('csNames').checked });
-      revoke();
-      state.download = URL.createObjectURL(new Blob([html], { type:'text/html;charset=utf-8' }));
-      const a = document.createElement('a');
-      a.download = 'Safwat-Documentation-' + client.replace(/[^a-z0-9_-]/gi, '-').slice(0,70) + '.html';
-      a.href = state.download; a.click();
-      $('ctStatus').textContent = 'Downloaded a client-only minimized snapshot. Confirm the intended recipient before sending.';
-    } catch (error) {
-      $('ctStatus').textContent = 'Could not export the report: ' + error.message;
+  function profileLine(list,label,value,key){
+    list.append(node('dt',label));
+    const dd=node('dd');
+    if(statusKeys.has(key)&&!missing(value)) dd.append(node('span',value,'ct-pill '+statusClass(value)));
+    else if(missing(value)) dd.append(node('span',value==='Restricted'?'••••':value==='Not recorded'?'—':value,'ct-missing'));
+    else if(/^\d{4}-\d{2}-\d{2}$/.test(value||'')) dd.textContent=formatDate(value);
+    else dd.textContent=String(value);
+    list.append(dd);
+  }
+  function card(title,fields){
+    const section=node('section',undefined,'ct-detail-card');
+    section.append(node('h3',title));
+    const dl=node('dl',undefined,'ct-fields');
+    for(const [label,value,key] of fields) profileLine(dl,label,value,key);
+    section.append(dl);profileBody.append(section);
+  }
+  function goApplicant(index,push){
+    if(!authenticated()||!state.client)return scrub();
+    const fresh=recordModel();
+    if(!Number.isSafeInteger(index)||index<0||index>=fresh.rows.length){
+      goProject(state.client,false,false);return;
+    }
+    state.model=fresh;state.ordinal=index;
+    const row=fresh.rows[index];
+    $('ctProfileTitle').textContent=row.name==='Hidden'?row.reference:row.name;
+    $('ctProfileSubtitle').textContent=row.reference+'  ·  '+row.position+'  ·  '+row.nationality;
+    $('ctAvatar').textContent=(row.name==='Hidden'?'A':row.name.trim().charAt(0)).toUpperCase()||'A';
+    $('ctProfileReveal').checked=$('ctReveal').checked;
+    profileBody.replaceChildren();
+
+    card('Passport Details',[
+      ['Passport Number',row.passport],['Birth Date',row.birthDate],
+      ['Issue Date',row.passportIssue],['Expiry Date',row.passportExpiry]
+    ]);
+    const med=[
+      ['Medical Fit Date',row.medicalFit],['Medical Expiry',row.medicalExpiry],
+      ['Training Finger',row.training,'training']
+    ];
+    if(/^\d{4}-\d{2}-\d{2}$/.test(row.medicalExpiry||'')&&row.medicalExpiry<riyadhToday())
+      med.push(['Medical validity','Expired','medicalExpired']);
+    card('Medical Information',med);
+    card('Additional Information',[
+      ['Police Clearance',row.police,'police'],['Tasheer',row.tasheer,'tasheer'],
+      ['MOFA',row.mofa,'mofa'],['Agent / Office',row.agency],
+      ['Recruitment Stage',row.stage]
+    ]);
+    card('Visa Information',[
+      ['Expected Stamping Date',row.expectedStamp],
+      ['Stamping Date',row.actualStamp],['Individual Visa Number',row.individualVisa],
+      ['Visa Expiry',row.visaExpiry],['Manpower Status',row.manpower,'manpower'],
+      ['Visa Inventory Status',row.visaStatus],['Visa Category',row.visaCategory],
+      ['Qiwa Visa Date',row.qiwaDate],['Qiwa Expiry',row.qiwaExpiry]
+    ]);
+    card('Flight Information',[
+      ['Probable Flight Date',row.probableFlight],['Confirmed Flight Date',row.confirmedFlight],
+      ['Arrived in Saudi Arabia',row.arrival],['Work Started',row.workStarted]
+    ]);
+    const remark=node('section',undefined,'ct-detail-card ct-remark');
+    remark.append(node('h3','Remark'));
+    const source=sourceRecord();
+    const text=source&&$('ctReveal').checked&&String(source.notes||'').trim();
+    remark.append(node('p',text||('Internal remarks are '+($('ctReveal').checked?'not recorded.':'restricted until private fields are revealed.')),'ct-remark-copy'));
+    remark.append(node('p','To add or change a remark, use the candidate editor in R-02. R-05 never saves confidential notes or exposes them in client reports.','ct-footnote'));
+    profileBody.append(remark);
+    const audit=core.profile(window.DB,{client:state.client,ordinal:index,
+      includeNames:true,revealIdentifiers:$('ctReveal').checked});
+    const timeline=node('section',undefined,'ct-detail-card ct-timeline');
+    timeline.append(node('h3','Recorded milestones'));
+    if(!audit.events.length)timeline.append(node('p','No dated milestones are recorded.','ct-missing'));
+    else{
+      const list=document.createElement('ol');
+      for(const entry of audit.events)list.append(node('li',formatDate(entry.date)+' — '+entry.label));
+      timeline.append(list);
+    }
+    profileBody.append(timeline);
+    show('applicant');
+    if(push)pushRoute(routeApplicant(state.client,index));
+  }
+  function restoreRoute(){
+    if(!authenticated())return;
+    const route=parseRoute();
+    if(!route||route.view==='directory')return goDirectory(false);
+    goProject(route.client,false);
+    if(route.view==='applicant'&&state.client===route.client)goApplicant(route.ordinal,false);
+  }
+  $('csProjects').addEventListener('click',event=>{
+    if(event.target.closest('button.cs-project') && authenticated()){
+      // The legacy card handler updates csClient before delegated bubbling completes.
+      goProject($('csClient').value,true);
     }
   });
-  // Existing R-05 controls run their handlers before the bubbling panel listener.
-  panel.addEventListener('click', event => {
-    // R-05 redraws/replaces the clicked project button before the click bubbles.
-    // Match the detached project button itself, not its former #csProjects ancestry.
-    if (event.target.closest('#csRefresh, .cs-project')) render(true);
+  $('ctBackToDirectory').addEventListener('click',()=>goDirectory(true));
+  $('ctClose').addEventListener('click',()=>goProject(state.client,true,false));
+  $('ctRows').addEventListener('click',event=>{
+    const button=event.target.closest('button[data-ct-ordinal]');
+    if(button)goApplicant(Number(button.dataset.ctOrdinal),true);
   });
-  panel.addEventListener('change', event => {
-    if (event.target.matches('#csClient')) render(true);
-    if (event.target.matches('#csNames')) { closeProfile(); revoke(); render(false); }
+  $('ctSearch').addEventListener('input',()=>{state.page=0;renderRows();});
+  $('ctFilter').addEventListener('change',()=>{state.page=0;renderRows();});
+  $('ctPrev').addEventListener('click',()=>{state.page--;renderRows();});
+  $('ctNext').addEventListener('click',()=>{state.page++;renderRows();});
+  $('ctReveal').addEventListener('change',()=>{
+    revoke();
+    if(!authenticated()||!state.client)return scrub();
+    state.model=recordModel();renderRows();
+    if(state.screen==='applicant')goApplicant(state.ordinal,false);
   });
-  new MutationObserver(() => {
-    if (!active() && (state.model || dialog.open || state.download)) clear();
-  }).observe(document.body, { attributes:true, attributeFilter:['class'] });
-  clear();
+  $('ctProfileReveal').addEventListener('change',()=>{
+    $('ctReveal').checked=$('ctProfileReveal').checked;
+    $('ctReveal').dispatchEvent(new Event('change'));
+  });
+  // Existing R-05 client selection remains functional inside the project screen.
+  $('csClient').addEventListener('change',()=>{
+    if(!authenticated())return scrub();
+    if($('csClient').value)goProject($('csClient').value,true);
+    else goDirectory(true);
+  });
+  $('csNames').addEventListener('change',revoke);
+  $('ctDownload').addEventListener('click',()=>{
+    if(!authenticated()||!state.client)return scrub();
+    try{
+      const html=core.exportHtml(window.DB,{
+        client:state.client,includeNames:$('csNames').checked
+      });
+      revoke();state.download=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+      const a=document.createElement('a');
+      a.download='Safwat-Applicants-'+state.client.replace(/[^a-z0-9_-]/gi,'-').slice(0,60)+'.html';
+      a.href=state.download;a.click();
+      $('csStatus').textContent='Downloaded a minimized '+state.client+' report. Verify the intended recipient.';
+    }catch(e){$('csStatus').textContent='Unable to export: '+e.message;}
+  });
+  const tab=document.querySelector('[data-tab="client-status"]');
+  if(tab)tab.addEventListener('click',()=>{
+    if(!authenticated())return scrub();
+    restoreRoute();
+  });
+  window.addEventListener('popstate',()=>{
+    if(authenticated() && panel.classList.contains('active'))restoreRoute();
+  });
+  window.addEventListener('hashchange',()=>{
+    if(authenticated() && panel.classList.contains('active'))restoreRoute();
+  });
+  new MutationObserver(()=>{
+    const now=authenticated();
+    if(!now){
+      if(state.active || state.model || state.download || profileBody.children.length) scrub();
+    }else if(!state.active && window.location.hash.startsWith('#r05')){
+      if(tab && !panel.classList.contains('active'))tab.click();
+      else restoreRoute();
+    }
+    state.active=now;
+  }).observe(document.body,{attributes:true,attributeFilter:['class']});
+  scrub();
 })();
