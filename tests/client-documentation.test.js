@@ -1,0 +1,101 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const tracker = require('../public/js/client-documentation-core.js');
+const db = {
+  recruitmentCases: [
+    { id:'RC-000001', client:'Construction A', name:'ALPHA SECRET NAME', position:'TECHNICIAN',
+      nationality:'FILIPINO', passport:'SECRET-PASSPORT-1234', linkedVisaId:'VR-000001',
+      stage:'VISA ON PROGRESS', dateOfBirth:'1991-01-02', passportIssueDate:'2025-01-03',
+      medicalFitDate:'2026-08-01', medicalExpiryDate:'2027-02-01',
+      policeClearanceStatus:'Completed', tasheerStatus:'Processing',
+      mofaStatus:'Pending', trainingFingerStatus:'Scheduled',
+      expectedVisaStampDate:'2026-12-20', probableFlightDate:'2027-01-05',
+      agency:'AGENCY A', updatedAt:'2026-12-10', dateOfferSent:'2026-09-01',
+      notes:'PRIVATE CASE NOTES', salary:3000000 },
+    { id:'RC-000002', client:'Construction A', name:'SECOND SECRET NAME', position:'FITTER',
+      nationality:'INDIAN', stage:'MEDICAL ON PROGRESS',
+      linkedVisaId:'VR-000002', passport:'ANOTHER SECRET 9999' },
+    { id:'RC-000003', client:'Resturant B', name:'OTHER CLIENT SECRET',
+      linkedVisaId:'VR-000002', stage:'DEPLOYED', passport:'OTHER PASSPORT' }
+  ],
+  visaRecords: [
+    { id:'VR-000001', client:'Construction A', linkedRecruitmentCaseId:'RC-000001',
+      statusVisa:'ALLOCATED', candidateVisaDate:'2026-12-01',
+      candidateVisaExpiration:'2027-03-01', visaNumber:'PRIVATE-VISA-NUMBER',
+      mofaApplicationNumber:'PRIVATE-MOFA-NUMBER', visaDocumentNumber:'PRIVATE-DOCUMENT-NUMBER',
+      expirationDate:'2028-05-01', registeredAgencyName:'PRIVATE VISA AGENCY',
+      visaCopyFileName:'private-attachment.pdf' },
+    { id:'VR-000002', client:'Resturant B', linkedRecruitmentCaseId:'RC-000003',
+      statusVisa:'USED', visaNumber:'OTHER CLIENT VISA SECRET' }
+  ]
+};
+test('document tracker scopes to one client and explicit visa links', () => {
+  const report = tracker.tracking(db,{client:'Construction A'});
+  assert.equal(report.count,2);
+  assert.equal(report.rows[0].reference,'Applicant 001');
+  assert.equal(report.rows[0].uid,'Applicant 001');
+  assert.equal(report.rows[0].visaStatus,'ALLOCATED');
+  assert.equal(report.rows[0].actualStamp,'2026-12-01');
+  assert.equal(report.rows[0].visaExpiry,'2027-03-01');
+  assert.equal(report.rows[1].visaStatus,'Not linked');
+  assert.equal(report.rows[0].mofa,'Pending');
+  assert.equal(report.rows[0].medicalFit,'Restricted');
+  assert.equal(report.rows[0].police,'Completed');
+  assert.equal(report.rows[1].police,'Not recorded');
+  assert.equal(report.rows[0].name,'Hidden');
+  assert.equal(report.rows[0].passport,'Restricted');
+  assert.throws(()=>tracker.tracking(db,{client:'Not known'}),/No records/);
+  assert.throws(()=>tracker.tracking(db,{client:''}),/Choose exactly one/);
+  assert.throws(()=>tracker.tracking(null,{client:'Construction A'}),/Load the authorized/);
+});
+test('private identifiers require opt-in and never cross clients', () => {
+  const model=tracker.tracking(db,{client:'Construction A',includeNames:true,revealIdentifiers:true});
+  assert.equal(model.rows[0].name,'ALPHA SECRET NAME');
+  assert.equal(model.rows[0].uid,'RC-000001');
+  assert.equal(model.rows[0].passport,'SECRET-PASSPORT-1234');
+  assert.equal(model.rows[0].birthDate,'1991-01-02');
+  assert.equal(model.rows[0].individualVisa,'PRIVATE-VISA-NUMBER');
+  assert.equal(model.rows[0].medicalFit,'2026-08-01');
+  assert.equal(model.rows[0].visaDocument,'PRIVATE-DOCUMENT-NUMBER');
+  assert.equal(model.rows[1].visaStatus,'Not linked');
+  assert.doesNotMatch(JSON.stringify(model),/OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET|PRIVATE CASE NOTES/);
+});
+test('individual profile has recorded timeline and verifies ordinal scope', () => {
+  const p=tracker.profile(db,{client:'Construction A',ordinal:0});
+  assert.equal(p.name,'Hidden');
+  assert.deepEqual(p.events.map(x=>x.date),['2026-09-01','2026-12-01']);
+  assert.doesNotMatch(JSON.stringify(p),/SECRET-PASSPORT|PRIVATE-VISA-NUMBER|OTHER CLIENT/);
+  const full=tracker.profile(db,{client:'Construction A',ordinal:0,
+    includeNames:true,revealIdentifiers:true});
+  assert.equal(full.name,'ALPHA SECRET NAME');
+  assert.match(JSON.stringify(full),/SECRET-PASSPORT-1234/);
+  assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:2}),/no longer belongs/);
+  assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:-1}),/no longer belongs/);
+  assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:'bad'}),/no longer belongs/);
+});
+test('detailed HTML reports exclude secrets even with screen reveal enabled', () => {
+  const html=tracker.exportHtml(db,{client:'Construction A',includeNames:false,revealIdentifiers:true});
+  assert.match(html,/Construction A/);
+  assert.match(html,/Police clearance/);
+  assert.match(html,/Not recorded/);
+  for(const secret of ['ALPHA SECRET NAME','SECOND SECRET NAME','OTHER CLIENT SECRET',
+    'SECRET-PASSPORT-1234','ANOTHER SECRET 9999','RC-000001','VR-000001',
+    'PRIVATE-VISA-NUMBER','PRIVATE-MOFA-NUMBER','PRIVATE-DOCUMENT-NUMBER',
+    '2026-08-01','2027-02-01','1991-01-02','PRIVATE CASE NOTES','3000000',
+    'private-attachment.pdf','OTHER CLIENT VISA SECRET']) {
+    assert.equal(html.includes(secret),false,'Exported confidential field: '+secret);
+  }
+  assert.doesNotMatch(html,/<script|<iframe|<img/i);
+  assert.match(html,/Content-Security-Policy/);
+  const named=tracker.exportHtml(db,{client:'Construction A',includeNames:true,revealIdentifiers:true});
+  assert.match(named,/ALPHA SECRET NAME/);
+  assert.match(named,/SECOND SECRET NAME/);
+  assert.doesNotMatch(named,/OTHER CLIENT SECRET|SECRET-PASSPORT|PRIVATE-VISA/);
+});
+test('active content from data is escaped in downloaded reports', () => {
+  const payload='<img src=x onerror=alert(1)>';
+  const input={recruitmentCases:[{id:'RC-1',client:'Client X',name:payload,stage:payload}],visaRecords:[]};
+  const html=tracker.exportHtml(input,{client:'Client X',includeNames:true});
+  assert.match(html,/&lt;img/);
+  assert.doesNotMatch(html,/<img|<script/i);
+});
