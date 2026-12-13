@@ -91,7 +91,7 @@
         let declared = 0;
         for (let i = 0; i < entries.length; i++) {
           const entry = entries[i], name = rawPaths[i];
-          if (entry.dir) { directories.add(cleanPath(prefix + name.endsWith('/') ? prefix + name : prefix + name + '/')); continue; }
+          if (entry.dir) { directories.add(cleanPath(prefix + (name.endsWith('/') ? name : name + '/'))); continue; }
           const size = entry._data && entry._data.uncompressedSize;
           if (!Number.isSafeInteger(size) || size < 0) fail('ZIP has an unsupported entry size.');
           declared += size;
