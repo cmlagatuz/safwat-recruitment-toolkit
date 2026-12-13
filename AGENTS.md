@@ -20,6 +20,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-13 — R-05 client-scoped recruitment and visa reporting (feature branch)
+
+- The reference Visa Tracker profile in the connected Edge browser lists project cards and applicant counts. Its individual project pages were not navigated; do not assert their fields or UI behavior. The current Safwat model groups by free-text client, not stable project IDs. See [docs/CLIENT_STATUS_PORTAL.md](docs/CLIENT_STATUS_PORTAL.md).
+- Added internal authenticated R-05 Client Status Center using existing in-memory R-02 cases and R-01 visa records. It shows client-specific stages, status counts, recorded milestone dates and explicitly linked visas; optionally includes candidate names (hidden by default). It copies aggregate summaries and exports self-contained privacy-minimized HTML or print/PDF snapshots. No attachments, passports, visa document numbers, salaries or full database are exported.
+- This is a **dated report**, not an external live link. Existing RTDB rules give internal viewers read access to the whole database. Do not invite external clients as regular viewers. Any live external portal requires a separate minimized server-side projection, client-specific verified access rules and authenticated staging/production coordinated rollout; no RTDB-rule changes are part of this internal feature.
+- Source: `public/js/client-status-core.js`, `public/js/client-status.js`, `public/css/client-status.css`. Synthetic scope/redaction and no-network Chromium checks: `tests/client-status.test.js`, `tests/client-status-browser.cjs`. Verify final PR checks, main release and live index parity before reporting deployed. No production data or external user access changes.
+
 ### 2026-12-13 — F-13 applicant ZIP transport, verified multipart delivery (PR #12)
 
 - Added F-13 Applicant Package Optimizer under existing File utilities, in [PR #12](https://github.com/cmlagatuz/safwat-recruitment-toolkit/pull/12). Source: `public/js/applicant-package-core.js`, `public/js/applicant-package.js`, `public/css/applicant-package.css`; browser acceptance: `tests/applicant-package-browser.cjs`. Uses already-loaded JSZip with standard ZIP DEFLATE, not a native zpaqfranz executable; no new vendor/backend, upload, Firebase write, RTDB changes or format changes to other tools.
