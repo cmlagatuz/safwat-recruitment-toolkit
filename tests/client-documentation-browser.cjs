@@ -64,7 +64,7 @@ const fixture = {
       })), errors);
     }
     assert.equal(firstRowCount,2);
-    assert.equal(await page.locator('#ctColumns th').count(),23);
+    assert.equal(await page.locator('#ctColumns th').count(),24);
     const initial=await page.locator('#ctRows').innerText();
     assert.match(initial,/Applicant 001/);
     assert.match(initial,/Restricted/);
