@@ -25,10 +25,15 @@ const fixture = {
   ]
 };
 function luminance(css) {
-  const nums=String(css).match(/\d+(?:\.\d+)?/g);
-  assert.ok(nums && nums.length>=3,'CSS color was not RGB: '+css);
-  const rgba=nums.slice(0,3).map(x=>Number(x)/255);
-  const channels=rgba.map(c=>c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4);
+  // Chromium may return color(srgb ...) after a CSS color-mix() hover.
+  // sRGB functional channels already range 0..1, unlike rgb()'s 0..255.
+  const raw=String(css).trim();
+  const nums=raw.match(/(?:\d*\.)?\d+(?:[eE][+-]?\d+)?/g);
+  assert.ok(nums&&nums.length>=3,'Unsupported CSS color: '+css);
+  const normalized=raw.startsWith('color(srgb ')
+    ? nums.slice(0,3).map(Number)
+    : nums.slice(0,3).map(x=>Number(x)/255);
+  const channels=normalized.map(c=>c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4);
   return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
 }
 function ratio(foreground,background) {
