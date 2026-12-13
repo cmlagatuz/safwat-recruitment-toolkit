@@ -13,6 +13,7 @@ const fixture = {
       position:'MASON',stage:'VISA ON PROGRESS',nationality:'FILIPINO',
       policeClearanceStatus:'Completed',tasheerStatus:'Processing',mofaStatus:'Pending',
       passport:'DO-NOT-RELEASE-111',medicalExpiryDate:'2026-01-01',
+      agency:'HORIZON PROFESSIONAL MANAGEMENT SERVICES LICENCE NO. DEMO-ALPHA-2026/9876/REGISTRY/OPERATIONS-TEAM-STAFFING-RECRUITMENT-AND-DEPLOYMENT-DESK',
       linkedVisaId:'DEMO-VISA-01',dateOfferSent:'2026-10-01'},
     {id:'DEMO-02', client:'Construction Demo',name:'SECOND SYNTHETIC APPLICANT',
       position:'DRIVER',stage:'MEDICAL ON PROGRESS',nationality:'INDIAN'}
@@ -24,10 +25,15 @@ const fixture = {
   ]
 };
 function luminance(css) {
-  const nums=String(css).match(/\d+(?:\.\d+)?/g);
-  assert.ok(nums && nums.length>=3,'CSS color was not RGB: '+css);
-  const rgba=nums.slice(0,3).map(x=>Number(x)/255);
-  const channels=rgba.map(c=>c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4);
+  // Chromium may return color(srgb ...) after a CSS color-mix() hover.
+  // sRGB functional channels already range 0..1, unlike rgb()'s 0..255.
+  const raw=String(css).trim();
+  const nums=raw.match(/(?:\d*\.)?\d+(?:[eE][+-]?\d+)?/g);
+  assert.ok(nums&&nums.length>=3,'Unsupported CSS color: '+css);
+  const normalized=raw.startsWith('color(srgb ')
+    ? nums.slice(0,3).map(Number)
+    : nums.slice(0,3).map(x=>Number(x)/255);
+  const channels=normalized.map(c=>c<=.04045 ? c/12.92 : ((c+.055)/1.055)**2.4);
   return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722;
 }
 function ratio(foreground,background) {
@@ -91,6 +97,51 @@ async function checkPalette(page,mode,samples,surface) {
   if(mode==='light')assert.ok(luminance(bg)>.76,mode+' surface should be light: '+bg);
   else assert.ok(luminance(bg)<.14,mode+' surface should be dark: '+bg);
 }
+async function checkActionAlignment(page,mode) {
+  const scroller=page.locator('#ctProject .ct-table-scroll');
+  await scroller.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+  const values=await page.locator('#ctRows tr:first-child').evaluate(row=>{
+    const agencyCell=row.querySelector('td.ct-agency-cell');
+    const label=row.querySelector('.ct-agency-name');
+    const actionCell=row.querySelector('td.ct-action-cell');
+    const button=actionCell?.querySelector('button.ct-view');
+    const toBox=el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+    const style=getComputedStyle(label);
+    return {
+      agency:agencyCell?toBox(agencyCell):null,
+      label:label?toBox(label):null,
+      action:actionCell?toBox(actionCell):null,
+      button:button?toBox(button):null,
+      lineHeight:parseFloat(style.lineHeight),
+      whiteSpace:style.whiteSpace,wordWrap:style.overflowWrap,
+      text:label?.textContent,
+      actionPosition:getComputedStyle(actionCell).position
+    };
+  });
+  assert.ok(values.agency && values.label && values.action && values.button,
+    mode+' must render distinct Agent / Office and action cells');
+  assert.match(values.text,/HORIZON PROFESSIONAL MANAGEMENT SERVICES/);
+  assert.equal(values.whiteSpace,'normal',mode+' office name must allow wrapping');
+  assert.equal(values.wordWrap,'anywhere',mode+' office reference must wrap long tokens');
+  assert.ok(values.label.height>values.lineHeight*1.6,
+    mode+' full office entry must occupy multiple lines rather than overflow');
+  assert.ok(values.agency.right<=values.action.left+1.5,
+    mode+' agency cell crosses Actions boundary: '+JSON.stringify(values));
+  assert.ok(values.label.right<=values.action.left+1.5,
+    mode+' office text block crosses View button: '+JSON.stringify(values));
+  assert.ok(values.button.left>=values.action.left-1&&values.button.right<=values.action.right+1,
+    mode+' View button must stay fully within its own cell: '+JSON.stringify(values));
+  assert.equal(values.actionPosition,'sticky',mode+' Actions column should remain pinned');
+  await scroller.evaluate(el=>{el.scrollLeft=Math.floor((el.scrollWidth-el.clientWidth)*.5);});
+  // The aggregate report test may have scrolled the page below the tracker.
+  // Bring the real button into view before checking the browser hit target.
+  const button=page.locator('#ctRows tr:first-child button.ct-view');
+  // A real Playwright trial click tests the same actionability as user input:
+  // visibility, viewport scrolling, pointer hit target and no interception.
+  // Unlike elementFromPoint at a cached coordinate, it handles independently
+  // scrolling the page and the horizontal table without triggering navigation.
+  await button.click({trial:true,timeout:10000});
+}
 (async ()=>{
   const browser=await chromium.launch({headless:true,
     ...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
@@ -133,8 +184,10 @@ async function checkPalette(page,mode,samples,surface) {
     await page.locator('.cs-project').filter({hasText:'Construction Demo'}).click();
     assert.equal(await page.locator('#ctRows tr').count(),2);
     await page.locator('#ctOverview > summary').click();
-    for(const mode of ['dark','black','light'])
+    for(const mode of ['dark','black','light']) {
       await checkPalette(page,mode,projectSamples,'#ctProject .cs-report');
+      await checkActionAlignment(page,mode);
+    }
 
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),true);
@@ -163,12 +216,22 @@ async function checkPalette(page,mode,samples,surface) {
     assert.ok(sizes.left>=-2&&sizes.right<=sizes.viewport+2,
       'phone scroll container extends outside viewport: '+JSON.stringify(sizes));
     assert.ok(sizes.scrollWidth>sizes.clientWidth,'wide table must scroll within phone');
+    // Validate the same Action geometry on a narrow viewport with a long office value.
+    await page.locator('#ctBackToDirectory').click();
+    await page.locator('.cs-project').filter({hasText:'Construction Demo'}).click();
+    for(const mode of ['dark','black','light']) {
+      await page.evaluate(next=>{
+        document.body.dataset.appearance=next;
+        document.body.classList.toggle('ent-dark',next!=='light');
+      },mode);
+      await checkActionAlignment(page,'phone '+mode);
+    }
 
     await page.evaluate(()=>document.body.classList.remove('ent-authenticated'));
     await page.waitForFunction(()=>document.querySelectorAll('#ctRows tr').length===0);
     assert.equal(await page.locator('#ctEmpty').isVisible(),false);
     assert.deepEqual(errors,[],'no JavaScript exceptions');
     assert.deepEqual(external,[],'no external network requests');
-    console.log('R-05 theme PASS: Graphite, Midnight, Light; directory/table/profile, >=4.5 text contrast, visa-only empty state, mobile scroll, sign-out and network isolation.');
+    console.log('R-05 theme PASS: all themes, readable full agency names, pinned accessible View controls, desktop/phone geometry, privacy, session cleanup and network isolation.');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

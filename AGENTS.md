@@ -20,6 +20,12 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-13 — R-05 long Agent / Office text and View button separation (PR pending)
+
+- The owner reported that full agency/office license strings visibly ran underneath the R-05 **View** buttons at the horizontal table's right edge. The new table had universal `white-space:nowrap` with no bounded agency text wrapper; long strings could paint across the neighboring Actions cell.
+- Use a dedicated 320px Agent / Office column with a 288px wrapping content block (`overflow-wrap:anywhere`, preserve full recorded text). Reserve a separate 112px right-sticky, opaque Actions column with a non-overlapping, fully click-accessible View button. Keep horizontal scroll and all existing source data, privacy and profile navigation unchanged.
+- The required synthetic Chromium theme suite now asserts agency text wrapping, distinct cell/button geometry and hit-testing on desktop/phone across Graphite/Midnight/Light. Confirm GitHub PR, browser/unit/rules CI, then live main Firebase Hosting deployment and index parity before declaring released.
+
 ### 2026-12-13 — R-05 Graphite/Midnight/Light theme consistency (fix branch)
 
 - The screenshot of R-05 in Midnight exposed pale report/table sections mixed with dark inherited text, low-contrast metrics/labels and an empty applicant table for a client with a visa record but no recruitment cases. Root cause: `public/css/client-portal-v2.css` hard-coded light backgrounds/text while the late-loaded workspace/appearance layers override the card, input and table surfaces. Reuse live `--paper-raised`, `--paper`, `--rule`, `--text`, `--text-soft`, `--focus` tokens; keep reference blue header and semantic status chips without hard-coded light-only panels.
