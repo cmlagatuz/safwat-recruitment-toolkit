@@ -14,7 +14,7 @@
   const PER_PAGE = 25;
   const displayColumns = core.columns.filter(([key]) =>
     !['position', 'stage', 'visaStatus'].includes(key));
-  const statusKeys = new Set(['police','tasheer','mofa','training','manpower']);
+  const statusKeys = new Set(['police','tasheer','mofa','training','manpower','medicalExpired']);
   const privateKeys = new Set(['passport','birthDate','passportIssue','passportExpiry',
     'medicalFit','medicalExpiry','individualVisa']);
   const state = { client:'', screen:'directory', ordinal:null, model:null,
@@ -225,8 +225,7 @@
       td.append(node('span',value,'ct-pill '+statusClass(value)));
     }else if(missing(value)){
       td.append(node('span',value==='Restricted'?'••••':value==='Not recorded'?'—':value,'ct-missing'));
-    }else if(/Date$|date|Expiry|Stamp|Flight/.test(key) &&
-      /^\d{4}-\d{2}-\d{2}$/.test(value)){
+    }else if(/^\d{4}-\d{2}-\d{2}$/.test(value)){
       td.textContent=formatDate(value);
     }else td.textContent=String(value);
     return td;
@@ -276,8 +275,11 @@
     if(!Array.from($('csClient').options).some(o=>o.value===client))return goDirectory(false);
     if($('csClient').value!==client){
       // Existing report selectors and exports must stay in sync. Trigger only their own listener.
-      $('csClient').value=client;
-      $('csClient').dispatchEvent(new Event('change'));
+      state.restoring=true;
+      try {
+        $('csClient').value=client;
+        $('csClient').dispatchEvent(new Event('change'));
+      } finally { state.restoring=false; }
     }
     const changed=client!==state.client;
     if(changed)revoke();
@@ -399,10 +401,19 @@
   });
   // Existing R-05 client selection remains functional inside the project screen.
   $('csClient').addEventListener('change',()=>{
+    if(state.restoring)return;
     if(!authenticated())return scrub();
     if($('csClient').value)goProject($('csClient').value,true);
     else goDirectory(true);
   });
+  // Expand the original aggregate report before the existing print handler runs.
+  const printButton=$('csPrint');
+  let overviewWasOpen=false;
+  if(printButton)printButton.addEventListener('click',()=>{
+    overviewWasOpen=overview.open;
+    overview.open=true;
+  },true);
+  window.addEventListener('afterprint',()=>{overview.open=overviewWasOpen;});
   $('csNames').addEventListener('change',revoke);
   $('ctDownload').addEventListener('click',()=>{
     if(!authenticated()||!state.client)return scrub();
