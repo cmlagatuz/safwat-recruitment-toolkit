@@ -77,13 +77,13 @@
     }
     target.append(list);
   }
-  function renderRows() {
+  function renderRows(all, ignoreFilter) {
     const rows = state.report ? state.report.rows : [];
-    const query = $('csRowSearch').value.trim().toLowerCase();
+    const query = ignoreFilter ? '' : $('csRowSearch').value.trim().toLowerCase();
     const matched = rows.filter(row =>
       [row.reference, row.name, row.position, row.nationality, row.stage, row.visaStatus]
         .some(value => value.toLowerCase().includes(query)));
-    const display = matched.slice(0, 100);
+    const display = all ? matched : matched.slice(0, 100);
     const body = document.createDocumentFragment();
     for (const row of display) {
       const tr = document.createElement('tr');
@@ -228,10 +228,14 @@
   });
   $('csPrint').addEventListener('click', () => {
     if (!available() || !state.report) return clear();
+    renderRows(true, true);
     document.body.classList.add('cs-print');
     window.print();
   });
-  window.addEventListener('afterprint', () => document.body.classList.remove('cs-print'));
+  window.addEventListener('afterprint', () => {
+    document.body.classList.remove('cs-print');
+    if (available() && state.report) renderRows();
+  });
   const tab = document.querySelector('[data-tab="client-status"]');
   if (tab) tab.addEventListener('click', refresh);
   new MutationObserver(() => {
