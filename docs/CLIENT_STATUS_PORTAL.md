@@ -2,7 +2,7 @@
 
 ## Objective and reference
 
-An authorized Safwat staff member needs a place to review one client's recruitment and visa status and send a clear update to an internal colleague or an approved customer. The supplied Visa Tracker reference was inspected through its signed-in company-level profile in Edge. It presents a company name and project cards, each with an applicant count. Individual project and applicant pages were not navigated, so their fields and timeline behavior are not verified.
+An authorized Safwat staff member needs a place to review one client's recruitment and visa status and send a clear update to an internal colleague or an approved customer. The supplied Visa Tracker reference was inspected in connected Microsoft Edge: its company profile and both project listings, Construction (6 applicant rows) and Resturant (3 applicant rows). Both project listings display the same 20 data columns: UID, name, passport number and dates, medical fit/expiry dates, police clearance, Tasheer, MOFA, stamping dates, visa number/expiry, training/finger, manpower status, flight dates and agency/office, plus an individual applicant View action. The actual individual applicant detail pages were not opened; their exact content is not asserted.
 
 Safwat already stores recruitment cases in R-02, visa records in R-01, daily summaries in R-03 and executive reports in PROJECT D. R-05 reuses these data sources without adding another database.
 
@@ -20,6 +20,18 @@ The read-only R-05 workspace displays a searchable directory of **clients** with
 Names are hidden by default. The sender can explicitly include them for an approved recipient. The export never includes passport identifiers, visa document numbers, salary, contacts, notes, original documents or sensitive medical details. Staff may copy an **aggregate-only** status summary, download a self-contained HTML snapshot, or print/save as PDF. All exports are dated snapshots, never live links, and involve no RTDB writes or external uploads.
 
 The on-screen applicant table previews up to 100 filtered records. The downloadable HTML report and print operation include all applicant records for the chosen client. No cross-client export is supported.
+
+## R-05 Level 2 and Level 3: detailed tracker and applicant profile
+
+**Level 1 — Client cards** are the existing internal directory. These are based on Safwat's plain-text client field and are NOT a one-to-one import of Visa Tracker's Construction/Resturant projects; no reference applicant information is imported or copied.
+
+**Level 2 — Detailed applicant documentation** is now a horizontally scrolling, filterable, 25-rows-per-page table with the reference columns. Each row provides a View action. Columns show only fields actually stored in the selected client's existing recruitment case or explicitly linked visa record. Existing supported fields include name, passport, position, nationality, recruitment stage, visa inventory status, candidate visa date/expiry, agency, recorded arrivals, offer/medical-result milestones, Qiwa dates and the MOFA application number. Optional future fields such as date of birth, passport issue/expiry, medical fit/expiry, police clearance, Tasheer, MOFA status, training/finger status, manpower, stamping expectation and flight dates appear as **Not recorded** until real fields are saved in Safwat. The tracker does not auto-write those fields or infer progress from unrelated stages or the existence of an application reference.
+
+**Level 3 — Individual applicant profile** opens a built-in read-only dialog scoped to the active client. It groups applicant/recruitment, passport/clearance, visa processing and mobilization fields, plus a timeline made only from valid recorded dates. It is not an audited history of every stage transition. Visa matching uses only exact existing case↔visa IDs within the selected client, not passport/name guesses. Wrong-client, inconsistent and ambiguous matches are excluded.
+
+**Private view vs shareable output:** On-screen passport, birth, personal medical dates, visa numbers and internal IDs are restricted until the authorized staff member explicitly selects *Reveal personal identifiers*. Candidate names follow the already-existing recipient names checkbox. The reveal preference resets when clients change and on sign-out. The downloadable detailed HTML is reconstructed separately from a minimal allowlist and never includes passports, medical dates, visa numbers, raw record IDs, notes, attachments or salaries, even if identifiers are visible on screen. Candidate names are included only if explicitly selected. Existing R-05 aggregate snapshots and copy-summary continue to work; the new detailed report is a dated offline HTML file, not a public URL.
+
+The existing client-status Print / Save as PDF deliberately hides the internal detailed tracker and any private applicant profile from its output. R-01 and R-02 remain the data-editing sources of truth; missing optional fields require a future reviewed schema/editor extension before staff can record them centrally.
 
 ## Field definitions and limits
 
