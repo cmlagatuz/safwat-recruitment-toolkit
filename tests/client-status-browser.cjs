@@ -30,6 +30,13 @@ const fixture = {
   ]
 };
 (async () => {
+  let phase = 'starting';
+  const watchdog = setTimeout(() => {
+    console.error('R-05 browser test watchdog timed out during: ' + phase);
+    process.exit(1);
+  }, 65000);
+  const mark = value => { phase = value; console.log('R-05 checkpoint: ' + value); };
+  mark('browser launch');
   const browser = await chromium.launch({ headless: true,
     ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -37,6 +44,7 @@ const fixture = {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => { blocked.push(route.request().url()); route.abort(); });
   try {
+    mark('loading HTML');
     await page.setContent(markup);
     await page.addStyleTag({ path: 'public/css/client-status.css' });
     await page.addScriptTag({ path: 'public/js/toolkit-core.js' });
@@ -48,9 +56,11 @@ const fixture = {
       window.DB = data;
       document.body.classList.add('ent-authenticated');
     }, fixture);
+    mark('opening status tab');
     await page.locator('[data-tab="client-status"]').click();
     assert.equal(await page.locator('#panel-client-status').evaluate(el => el.classList.contains('active')), true);
     assert.equal(await page.locator('.cs-project').count(), 2);
+    mark('selecting first client');
     await page.locator('.cs-project').filter({ hasText: 'Alpha Demo' }).click();
     assert.match(await page.locator('#csStatus').innerText(), /Alpha Demo only/);
     assert.equal(await page.locator('#csRows tr').count(), 2);
@@ -68,7 +78,9 @@ const fixture = {
         return value;
       };
     });
+    mark('download client HTML snapshot');
     await page.locator('#csExport').click();
+    mark('read redacted snapshot');
     const html = await page.evaluate(async () => await (await fetch(window.__clientStatusDownload)).text());
     assert.match(html, /Alpha Demo/);
     assert.doesNotMatch(html, /Alpha Private Name|Second Private Name|Other Client Secret/);
@@ -76,6 +88,7 @@ const fixture = {
     assert.doesNotMatch(html, /<script/i);
     assert.match(html, /Snapshot|snapshot/);
 
+    mark('toggle candidate names');
     await page.locator('#csNames').check();
     assert.match(await page.locator('#csRows').innerText(), /Alpha Private Name/);
     await page.locator('#csExport').click();
@@ -90,6 +103,7 @@ const fixture = {
       window.__printCount = 0;
       window.print = () => { window.__printCount = document.querySelectorAll('#csRows tr').length; };
     });
+    mark('print full report');
     await page.locator('#csPrint').click();
     assert.equal(await page.evaluate(() => window.__printCount), 2);
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -101,12 +115,14 @@ const fixture = {
     assert.match(await page.locator('#csRows').innerText(), /Other Client Secret/);
     assert.doesNotMatch(await page.locator('#csRows').innerText(), /Alpha Private Name/);
 
+    mark('sign-out cleanup');
     await page.evaluate(() => document.body.classList.remove('ent-authenticated'));
     await page.waitForFunction(() => document.querySelectorAll('#csRows tr').length === 0);
     assert.equal(await page.locator('#csSummary').isVisible(), false);
     assert.equal(await page.locator('.cs-project').count(), 0);
+    mark('final assertions');
     assert.deepEqual(errors, [], 'no uncaught exceptions');
     assert.deepEqual(blocked, [], 'client report never makes a network request');
     console.log('R-05 Chromium PASS: directory, scope isolation, redacted and named reports, filtered UI, full print and session cleanup.');
-  } finally { await browser.close(); }
+  } finally { clearTimeout(watchdog); await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
