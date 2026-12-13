@@ -21,6 +21,10 @@ Names are hidden by default. The sender can explicitly include them for an appro
 
 The on-screen applicant table previews up to 100 filtered records. The downloadable HTML report and print operation include all applicant records for the chosen client. No cross-client export is supported.
 
+## Agent / Office column and View action layout
+
+Long registered agency names and license references must remain legible and selectable in the R-05 internal applicant table. The agency value is displayed in a fixed-width, line-wrapping column (not clipped or replaced by an ellipsis); the final Actions column is a separately sized, right-pinned cell with an opaque theme-consistent background and a fully accessible **View** control. Scrolling the wide table never transfers the agency text into the Actions column. A synthetic long-license regression in `tests/client-theme-browser.cjs` checks agency/action cell boundaries and that the View button remains the pointer target at the right edge and on desktop/phone in each theme. No data or source/export field changes are required.
+
 ## Theme-aware presentation and accessibility
 
 R-05 must follow the toolkit's appearance selector in **Graphite** (`dark`), **Midnight** (`black`) and **Light** (`light`) without a separate theme toggle. Its cards, report surfaces, controls, table headers and alternating rows, detail sections, labels, status notes and aggregate metrics inherit the shared workspace palette, ensuring each foreground matches its own background. The blue Applicants banner is preserved. Semantic Completed/Processing/Pending/Expired chips receive complementary light/dark palettes, rather than applying a light background with dark-mode inherited text. A visa-only client displays a contextual empty-applicant message rather than an apparently broken blank grid.
