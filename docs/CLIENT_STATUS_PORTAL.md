@@ -21,6 +21,64 @@ Names are hidden by default. The sender can explicitly include them for an appro
 
 The on-screen applicant table previews up to 100 filtered records. The downloadable HTML report and print operation include all applicant records for the chosen client. No cross-client export is supported.
 
+## Updated 17-column client HTML export (December 2026)
+
+The **Download client tracker (.html)** action creates an offline HTML report with
+large, fixed-width columns in a horizontally scrollable table, dark readable
+headers, zebra rows, Arabic-compatible wrapping, and print styling. The ordered
+columns are: Applicant Reference, Name, Passport #, Position, SVP/QVP,
+Nationality, Police Clearance, Tasheer, MOFA App #,
+Training / Fingerprint, Visa Issued Date, Candidate Visa Expiry,
+Probable Flight, Confirmed Flight, Agent / Office, Recruitment Stage,
+Last Record Activity.
+
+The report excludes the previous Expected Visa Stamping,
+Visa Inventory Status and Manpower Status columns. MOFA App # is the explicitly
+linked visa's **application number**, not the former MOFA status. Visa Issued
+Date displays the previously labeled candidate visa date from the matching visa
+record; it does not invent issuance if no linked visa date exists.
+
+Applicant Reference is a presentational 3-letter acronym of the first three
+meaningful words of the selected client's name (excluding a terminal corporate
+suffix), followed by the 001-based sorted applicant ordinal. For example,
+`GULF UNION FOODS COMPANY` generates `GUF-001`, `GUF-002`, etc. These labels
+are **not permanent database keys**; adding/removing cases may change the ordinal.
+The report uses only exact-client recruitment cases and explicitly same-client
+linked visa records.
+
+SVP/QVP shows Completed only from a valid `dateSvpResult`; Ongoing only from
+a valid `dateSvpOutset` or explicit `SVP/QVP ON PROGRESS` stage; an appointment
+stage displays Scheduled. Otherwise it says Not recorded. Police Clearance and
+Tasheer use colored capsules: green Completed, blue Ongoing, amber Pending,
+or gray for unknown, retaining unrecognized source values without inventing
+completion.
+
+Client reports include a Name column; the original **Include candidate names**
+checkbox still controls whether names are displayed rather than Withheld.
+Passport # and MOFA App # are **separately sensitive** and default to Withheld.
+A second explicit opt-in on the R-05 page can include those two numbers when
+an authorized recipient requires them. That setting resets with client changes
+and sign-out; the on-screen reveal option does not silently affect the download.
+All other private medical dates, source IDs, visa numbers, salaries, source files,
+case notes and unapproved client records remain excluded.
+
+## Live internal updates versus external client links
+
+R-05 now has a **Copy internal live link** button for the selected client and a
+**Refresh records** button. The same authenticated staff web app can reopen
+that project URL instead of sending weekly HTML files. While an approved staff
+session remains active, the view examines its already-loaded cloud-synced data
+every 20 seconds and updates the active selected client when records change.
+It does not add Firebase reads or change database rules. Offline HTML still
+cannot sync after downloading.
+
+The existing whole-database staff read grant means a client-facing live portal
+is **not** authorized by the internal URL. A customer-specific live link needs
+server-enforced scopes, a minimized projection, verified guest accounts and
+coordinated authenticated staging/rules rollout. See
+[the implementation and authorization plan](R05_LIVE_CLIENT_PORTAL.md).
+No external client recipients have been granted access by this change.
+
 ## Agent / Office column and View action layout
 
 Long registered agency names and license references must remain legible and selectable in the R-05 internal applicant table. The agency value is displayed in a fixed-width, line-wrapping column (not clipped or replaced by an ellipsis); the final Actions column is a separately sized, right-pinned cell with an opaque theme-consistent background and a fully accessible **View** control. Scrolling the wide table never transfers the agency text into the Actions column. A synthetic long-license regression in `tests/client-theme-browser.cjs` checks agency/action cell boundaries and that the View button remains the pointer target at the right edge and on desktop/phone in each theme. No data or source/export field changes are required.
