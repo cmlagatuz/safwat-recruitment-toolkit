@@ -241,7 +241,7 @@
   new MutationObserver(() => {
     if (!available()) {
       if (state.groups.length || state.report || state.downloadUrl) clear();
-      document.body.classList.remove('cs-print');
+      if (document.body.classList.contains('cs-print')) document.body.classList.remove('cs-print');
     }
   }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   clear();
