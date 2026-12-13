@@ -20,7 +20,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
-### 2026-12-13 — R-05 Visa Tracker reference-style three-screen navigation (PR pending)
+### 2026-12-13 — R-05 Graphite/Midnight/Light theme consistency (fix branch)
+
+- The screenshot of R-05 in Midnight exposed pale report/table sections mixed with dark inherited text, low-contrast metrics/labels and an empty applicant table for a client with a visa record but no recruitment cases. Root cause: `public/css/client-portal-v2.css` hard-coded light backgrounds/text while the late-loaded workspace/appearance layers override the card, input and table surfaces. Reuse live `--paper-raised`, `--paper`, `--rule`, `--text`, `--text-soft`, `--focus` tokens; keep reference blue header and semantic status chips without hard-coded light-only panels.
+- Updated the R-05 applicant UI to show a helpful read-only empty state when selected clients have zero applicants or filters match none. No case or visa data, export, account, RTDB rules or permission changes.
+- Added `tests/client-theme-browser.cjs` to the required GitHub workflow, using real CSS cascade, synthetic records, rendered WCAG AA (>= 4.5:1) normal text checks in all three appearance modes on the directory, applicant table, profile and visa-only empty state, plus phone horizontal scroll and privacy regression. Verify PR/test/rules/browser checks and the exact successful `main` Firebase Hosting release before stating deployed.
+
+### 2026-12-13 — R-05 Visa Tracker reference-style three-screen navigation (PR #15 deployed)
 
 - The connected Edge session exposed the Construction and Resturant individual applicant pages, including their Passport Details, Medical Information, Additional Information, Visa Information, Flight Information and Remark groups. The screenshots establish the blue Applicants header, 20-column horizontally scrolling pale table, alternating rows, status pills and View links. Do not import or commit the reference website's real applicant data, credentials or images.
 - R-05 is being changed to client cards → full-page applicant table → full-page applicant details with back/browser history, responsive layout, status indicators, medical expiry derived from Riyadh date, and optional on-screen identifier reveal. Existing data/links, privacy-minimized HTML exports and read-only R-05 behavior remain. Existing candidate notes are visible internally only after reveal; edits remain in R-02 (no new remark persistence). True multi-project IDs and live external client sharing are NOT added. Code: `public/js/client-documentation.js`, `public/css/client-portal-v2.css` and the existing R-05 cores.
