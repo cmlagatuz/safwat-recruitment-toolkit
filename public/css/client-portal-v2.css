@@ -162,7 +162,7 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
   overflow-wrap:normal;font-size:12px;
 }
 #panel-client-status .ct-table tbody tr:nth-child(even) td { background:var(--ct-muted-surface); }
-#panel-client-status .ct-table tbody tr:hover td { background:var(--ct-muted-surface); }
+#panel-client-status .ct-table tbody tr:hover td { background:var(--ct-hover); }
 #panel-client-status .ct-table :is(th,td):first-child {
   position:static;min-width:125px;background:inherit;font-weight:500;
 }
@@ -217,6 +217,11 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
   color:var(--ct-ink);
 }
 
+#panel-client-status .ct-empty {
+  margin:12px 0 0;padding:13px 16px;background:var(--ct-muted-surface);
+  color:var(--ct-ink);border:1px solid var(--ct-line);border-radius:7px;
+  font-size:13px;line-height:1.6;
+}
 #panel-client-status .ct-pager {
   display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;
   gap:14px;padding:14px 0;font-size:12px;color:var(--ct-soft);
