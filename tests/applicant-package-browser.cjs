@@ -92,7 +92,7 @@ async function downloadBytes(page, selector) {
     assert.equal(digest(await recoveredZip.file('Synthetic-photo.jpg').async('nodebuffer')), digest(binary));
     assert.equal((await recoveredZip.file('Other.pdf').async('nodebuffer')).compare(pdf), 0);
 
-    await filesFor(bundles.slice(0, 3));
+    await filesFor(bundles.slice(0, 2));
     await page.locator('#appRestoreRun').click();
     await page.waitForFunction(() => /incomplete selection|missing part/i.test(document.getElementById('appRestoreStatus').textContent));
     assert.equal(await page.locator('#appRestoreDownloads a').count(), 0, 'missing parts never expose a download');
