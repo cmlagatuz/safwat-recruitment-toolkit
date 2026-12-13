@@ -33,7 +33,7 @@
   const clientOf = record => trim(record && record.client);
   const corporateSuffixes = new Set(['COMPANY','CO','LTD','LIMITED','LLC','INC','CORPORATION','CORP','ESTABLISHMENT','EST']);
   function clientCode(client) {
-    const words = String(client || '').normalize('NFKC').match(/[\\p{L}\\p{N}]+/gu) || [];
+    const words = String(client || '').normalize('NFKC').match(/[\p{L}\p{N}]+/gu) || [];
     const useful = words.filter(word => !corporateSuffixes.has(word.toLocaleUpperCase('en')));
     const source = useful.length ? useful : words;
     const initials = source.slice(0, 3).map(word => Array.from(word)[0].toLocaleUpperCase('en'));
@@ -49,7 +49,7 @@
     // establish a status. Later stages do not automatically prove SVP completion.
     if (firstDate(record,['dateSvpResult'])) return 'Completed';
     if (firstDate(record,['dateSvpOutset']) ||
-        /^SVP\\/QVP ON PROGRESS$/i.test(stage)) return 'Ongoing';
+        /^SVP\/QVP ON PROGRESS$/i.test(stage)) return 'Ongoing';
     if (/^FOR SKILLS VERIFICATION APPOINTMENT$/i.test(stage)) return 'Scheduled';
     return unknown;
   }
