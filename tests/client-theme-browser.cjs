@@ -128,7 +128,11 @@ async function checkActionAlignment(page,mode) {
     mode+' View button must stay fully within its own cell: '+JSON.stringify(values));
   assert.equal(values.actionPosition,'sticky',mode+' Actions column should remain pinned');
   await scroller.evaluate(el=>{el.scrollLeft=Math.floor((el.scrollWidth-el.clientWidth)*.5);});
-  const hit=await page.locator('#ctRows tr:first-child button.ct-view').evaluate(button=>{
+  // The aggregate report test may have scrolled the page below the tracker.
+  // Bring the real button into view before checking the browser hit target.
+  const button=page.locator('#ctRows tr:first-child button.ct-view');
+  await button.scrollIntoViewIfNeeded();
+  const hit=await button.evaluate(button=>{
     const r=button.getBoundingClientRect();
     const element=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
     return element===button || button.contains(element);
