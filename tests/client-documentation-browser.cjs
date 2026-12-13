@@ -40,6 +40,7 @@ const fixture = {
     await page.setContent(markup);
     await page.addStyleTag({path:'public/css/client-status.css'});
     await page.addStyleTag({path:'public/css/client-documentation.css'});
+    await page.addStyleTag({path:'public/css/client-portal-v2.css'});
     await page.addScriptTag({path:'public/js/toolkit-core.js'});
     await page.addScriptTag({path:'public/js/legacy/004-navigation.js'});
     await page.addScriptTag({path:'public/js/client-status-core.js'});
@@ -51,7 +52,13 @@ const fixture = {
       document.body.classList.add('ent-authenticated');
     },fixture);
     await page.locator('[data-tab="client-status"]').click();
+    assert.equal(await page.locator('#ctDirectory').isVisible(),true);
+    assert.equal(await page.locator('#ctProject').isVisible(),false);
     await page.locator('.cs-project').filter({hasText:'Construction Demo'}).click();
+    assert.equal(await page.locator('#ctDirectory').isVisible(),false);
+    assert.equal(await page.locator('#ctProject').isVisible(),true);
+    assert.match(await page.locator('.ct-bluehead').innerText(),/Applicants/);
+    assert.equal(await page.locator('.ct-table-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
     const firstRowCount = await page.locator('#ctRows tr').count();
     if (firstRowCount !== 2) {
       console.error('R-05 tracker diagnostics:', await page.evaluate(() => ({
@@ -64,21 +71,25 @@ const fixture = {
       })), errors);
     }
     assert.equal(firstRowCount,2);
-    assert.equal(await page.locator('#ctColumns th').count(),24);
+    assert.equal(await page.locator('#ctColumns th').count(),21,'20 reference data columns plus View');
     const initial=await page.locator('#ctRows').innerText();
     assert.match(initial,/Applicant 001/);
-    assert.match(initial,/Restricted/);
+    assert.match(initial,/••••/);
     assert.match(initial,/Completed/);
     assert.match(initial,/Processing/);
     assert.match(initial,/Not linked/);
-    assert.doesNotMatch(initial,/SECRET ALPHA NAME|PASSPORT-SECRET-111|FOREIGN CLIENT SECRET/);
+    assert.match(initial,/SECRET ALPHA NAME/,'authorized applicant names are visible in staff view');
+    assert.doesNotMatch(initial,/PASSPORT-SECRET-111|FOREIGN CLIENT SECRET/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
-    assert.equal(await page.locator('#ctProfile').evaluate(el=>el.open),true);
-    assert.match(await page.locator('#ctProfileBody').innerText(),/Passport and clearance/);
-    assert.match(await page.locator('#ctProfileBody').innerText(),/Recorded event timeline/);
+    assert.equal(await page.locator('#ctProfile').isVisible(),true);
+    assert.equal(await page.locator('#ctProject').isVisible(),false);
+    for (const heading of ['Passport Details','Medical Information','Additional Information',
+      'Visa Information','Flight Information','Remark','Recorded milestones']) {
+      assert.match(await page.locator('#ctProfileBody').innerText(),new RegExp(heading));
+    }
     assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
     await page.locator('#ctClose').click();
-    assert.equal(await page.locator('#ctProfile').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#ctProfile').isVisible(),false);
     await page.locator('#ctReveal').check();
     assert.match(await page.locator('#ctRows').innerText(),/PASSPORT-SECRET-111/);
     assert.match(await page.locator('#ctRows').innerText(),/VISA-SECRET-123/);
@@ -102,6 +113,7 @@ const fixture = {
     await page.locator('#csNames').check();
     assert.match(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME/);
     assert.equal(await page.locator('#ctReveal').isChecked(),true);
+    assert.match(await page.locator('#ctProjectTitle').innerText(),/Construction Demo/);
     await page.locator('#ctDownload').click();
     const named=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
     assert.match(named,/SECRET ALPHA NAME/);
@@ -114,7 +126,11 @@ const fixture = {
     assert.equal(await page.locator('#ctRows tr').count(),1);
     await page.locator('#ctSearch').fill('');
 
-    await page.locator('#csClient').selectOption('Restaurant Demo');
+    await page.locator('#ctBackToDirectory').click();
+    assert.equal(await page.locator('#ctDirectory').isVisible(),true);
+    await page.locator('.cs-project').filter({hasText:'Restaurant Demo'}).click();
+    assert.equal(await page.locator('#ctProject').isVisible(),true);
+    assert.equal(await page.locator('#ctReveal').isChecked(),false,'identifiers reset on client change');
     assert.equal(await page.locator('#ctReveal').isChecked(),false,'sensitive display resets on client change');
     assert.equal(await page.locator('#ctRows tr').count(),1);
     assert.doesNotMatch(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME|PASSPORT-SECRET-111/);
@@ -122,8 +138,9 @@ const fixture = {
     assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/SECRET ALPHA NAME/);
     await page.evaluate(()=>document.body.classList.remove('ent-authenticated'));
     await page.waitForFunction(()=>document.querySelectorAll('#ctRows tr').length===0);
-    assert.equal(await page.locator('#ctProfile').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#ctProfile').isVisible(),false);
     assert.equal(await page.locator('#ctReveal').isChecked(),false);
+    assert.equal(await page.locator('#ctProfileBody').innerText(),'');
     assert.deepEqual(errors,[],'no page exceptions');
     assert.deepEqual(external,[],'no applicant data sent to a server');
     console.log('R-05 documentation Chromium PASS: tracker, protected IDs, individual profile, explicit client boundaries, redacted exports and sign-out cleanup.');
