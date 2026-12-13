@@ -73,7 +73,7 @@
       download: $(prefix + 'Download'), preview: $(prefix + 'Preview'),
       epoch: 0, owner: null, url: null, busy: false
     };
-    if (Object.values(s).some(v => v == null)) continue;
+    if ([s.file, s.run, s.status, s.output, s.before, s.after, s.pages, s.detail, s.download, s.preview].some(v => !v)) continue;
     states.set(config.key, s);
     s.file.addEventListener('change', () => onSelection(s));
     s.run.addEventListener('click', async () => {
