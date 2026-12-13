@@ -171,6 +171,71 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
 }
 #panel-client-status .ct-table :is(th,td):last-child { position:static;right:auto;min-width:76px; }
 #panel-client-status .ct-table thead th:last-child {position:sticky;top:0;z-index:2;background:var(--ct-muted-surface);}
+
+/* Agent / Office may contain full agency names and license references.
+   Reserve a bounded, wrapping column so the value cannot spill into Actions. */
+#panel-client-status .ct-table :is(th,td):nth-last-child(2) {
+  width:320px;
+  min-width:320px;
+  max-width:320px;
+}
+#panel-client-status .ct-table td.ct-agency-cell {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  text-align:start;
+  line-height:1.55;
+}
+#panel-client-status .ct-table .ct-agency-name {
+  display:block;
+  width:288px;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  unicode-bidi:plaintext;
+}
+/* The Action column belongs to the right of the same row. Pin its opaque
+   surface on horizontal scroll and keep its control inside its own cell. */
+#panel-client-status .ct-table :is(th,td):last-child {
+  width:112px;
+  min-width:112px;
+  max-width:112px;
+  position:sticky;
+  right:0;
+  text-align:center;
+  vertical-align:middle;
+  border-left:1px solid var(--ct-line);
+  box-shadow:-2px 0 5px rgba(0,0,0,.06);
+}
+#panel-client-status .ct-table thead th:last-child {
+  z-index:5;
+  background:var(--ct-muted-surface);
+}
+#panel-client-status .ct-table tbody td.ct-action-cell {
+  z-index:3;
+  background:var(--ct-surface);
+  white-space:nowrap;
+  padding:8px 9px;
+}
+#panel-client-status .ct-table tbody tr:nth-child(even) td.ct-action-cell {
+  background:var(--ct-muted-surface);
+}
+#panel-client-status .ct-table tbody tr:hover td.ct-action-cell {
+  background:var(--ct-hover);
+}
+#panel-client-status .ct-table .ct-action-cell button.ct-view {
+  position:static;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-width:76px;
+  max-width:100%;
+  min-height:34px;
+  padding:7px 11px;
+  white-space:nowrap;
+  margin:0;
+}
 #panel-client-status .ct-missing {color:var(--ct-soft);font-weight:400;font-style:normal;}
 #panel-client-status .ct-pill {
   display:inline-block;padding:4px 12px;border-radius:999px;
