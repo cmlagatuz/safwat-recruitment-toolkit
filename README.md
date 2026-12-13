@@ -27,7 +27,16 @@ GitHub `main` is the source of truth. After any push to `main`, `.github/workflo
 | F-10 | Batch PDF offer signing with signature and stamp images |
 | F-02–F-06 | Extract, sort, rename, create folders and list files |
 | F-07–F-09 | PDF merging, conversion workflow and Word-file cleanup |
+| **F-11–F-12** | Local PDF optimization and page resizing (A4/presets/custom) |
 | CLAIRE | Existing assistant, local query engine and save-status interface |
+
+## Local PDF utilities (F-11 and F-12)
+
+**F-11 — Compress PDF (Lossless):** Select a PDF under File utilities, then choose Automatic (default) or a preferred maximum of 1, 2, 3, 5, 10 MB or custom MB. The app reorganizes PDF objects without rasterizing text or reducing image resolution. Lossless compression cannot guarantee a chosen file-size target: already optimized PDFs may not become smaller. The tool retains the unmodified original if no smaller result is possible and explicitly warns when a target cannot be met.
+
+**F-12 — Resize PDF Pages:** Select A4 (default), A3, A5, A6, B5, US Letter, Legal, Tabloid, Executive or Custom. Choose automatic source orientation, portrait or landscape; for Custom, enter width and height in millimeters, centimeters or inches. Pages are uniformly scaled and centered to fit without intentional cropping. PDF text remains text and images are not resampled; changing page size does not necessarily reduce megabytes.
+
+Both tools run entirely in the authenticated browser session with the already bundled pdf-lib library. They do not upload selected files or write to RTDB. Sign-out removes local file selections and download links. Scans requiring image recompression, digitally signed PDFs, interactive forms, PDFs with embedded attachments and unsupported/encrypted files are deliberately not rewritten to avoid document-integrity damage. Always preview a resized output before submitting or printing it.
 
 ## Run locally
 

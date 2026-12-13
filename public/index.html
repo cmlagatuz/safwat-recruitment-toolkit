@@ -89,6 +89,8 @@
       <button class="tab" data-tab="list"><span class="idx">F-06</span> List Files / Folders</button>
       <button class="tab" data-tab="merge"><span class="idx">F-07</span> Merge PDFs by Folder</button>
       <button class="tab" data-tab="convert"><span class="idx">F-08</span> Word ⇄ PDF Conversion</button>
+      <button class="tab" data-tab="pdf-compress"><span class="idx">F-11</span> Compress PDF (Lossless)</button>
+      <button class="tab" data-tab="pdf-resize"><span class="idx">F-12</span> Resize PDF Pages</button>
       <button class="tab danger" data-tab="delete"><span class="idx">F-09</span> Delete Word Files</button>
       <div class="navgroup-label">Administration</div>
       <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
@@ -613,6 +615,117 @@
         <h3>If you'd rather not use Word</h3>
         <p style="font-size:13.5px;">Install <a href="https://www.libreoffice.org/" target="_blank" rel="noopener">LibreOffice</a> (free) and run this from a command prompt in the folder of files — it converts every .docx to .pdf without opening Word:</p>
         <div class="log">soffice --headless --convert-to pdf *.docx</div>
+      </div>
+    </section>
+
+
+    <section class="panel dw-utility pdfu" id="panel-pdf-compress" aria-labelledby="pdfCompressTitle">
+      <div class="panel-head">
+        <div class="eyebrow">F-11 · File utilities</div>
+        <h2 id="pdfCompressTitle">Lossless PDF Compression</h2>
+        <p class="desc">Reduce PDF file size when possible without blurring scans, downsampling images or rasterizing text. Process locally in your browser.</p>
+      </div>
+      <div class="pdfu-layout">
+        <div class="card">
+          <h3>1. Choose a PDF</h3>
+          <label for="pdfCompressFile">PDF file (maximum 100 MB)</label>
+          <input type="file" id="pdfCompressFile" accept=".pdf,application/pdf" aria-describedby="pdfCompressPrivacy">
+          <p class="hint" id="pdfCompressPrivacy">Files stay on your device. No upload, account storage or Firebase database write.</p>
+          <h3>2. Compression preference</h3>
+          <label for="pdfCompressMode">Target output size</label>
+          <select id="pdfCompressMode">
+            <option value="auto">Automatic — best available lossless reduction</option>
+            <option value="1">Up to 1 MB</option>
+            <option value="2">Up to 2 MB</option>
+            <option value="3">Up to 3 MB</option>
+            <option value="5">Up to 5 MB</option>
+            <option value="10">Up to 10 MB</option>
+            <option value="custom">Custom target (MB)</option>
+          </select>
+          <div id="pdfCompressCustomWrap" hidden>
+            <label for="pdfCompressCustomMB">Custom target (MB)</label>
+            <input type="number" id="pdfCompressCustomMB" min="0.01" max="100" step="0.01" value="3" inputmode="decimal">
+          </div>
+          <p class="pdfu-note">A target is a goal, not a promise: if reaching it requires quality loss, the tool keeps the smallest lossless result or the unchanged original. No lossy mode is used.</p>
+          <button type="button" id="pdfCompressRun" disabled>Compress PDF</button>
+          <p class="pdfu-status" id="pdfCompressStatus" role="status" aria-live="polite">Select a PDF to begin. Your file stays on this device.</p>
+        </div>
+        <div class="card pdfu-result" id="pdfCompressResult" hidden>
+          <h3>Compression result</h3>
+          <dl class="pdfu-metrics">
+            <div><dt>Original</dt><dd id="pdfCompressBefore">—</dd></div>
+            <div><dt>Output</dt><dd id="pdfCompressAfter">—</dd></div>
+            <div><dt>Pages</dt><dd id="pdfCompressPages">—</dd></div>
+          </dl>
+          <p class="pdfu-note" id="pdfCompressDetail"></p>
+          <div class="pdfu-actions">
+            <a id="pdfCompressDownload" class="pdfu-download" download hidden>Download PDF</a>
+            <a id="pdfCompressPreview" target="_blank" rel="noopener" hidden>Preview locally</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel dw-utility pdfu" id="panel-pdf-resize" aria-labelledby="pdfResizeTitle">
+      <div class="panel-head">
+        <div class="eyebrow">F-12 · File utilities</div>
+        <h2 id="pdfResizeTitle">Resize PDF Pages</h2>
+        <p class="desc">Convert any supported PDF page to A4 or another paper size, including custom dimensions. Original text, vector graphics and images remain PDF content.</p>
+      </div>
+      <div class="pdfu-layout">
+        <div class="card">
+          <h3>1. Choose a PDF</h3>
+          <label for="pdfResizeFile">PDF file (maximum 100 MB)</label>
+          <input type="file" id="pdfResizeFile" accept=".pdf,application/pdf">
+          <p class="hint">Pages are processed on your device. Originals remain unchanged.</p>
+          <h3>2. Page size and orientation</h3>
+          <div class="pdfu-grid">
+            <div><label for="pdfResizePreset">Paper size</label>
+              <select id="pdfResizePreset">
+                <option value="A4" selected>A4 — 210 × 297 mm</option>
+                <option value="A3">A3 — 297 × 420 mm</option>
+                <option value="A5">A5 — 148 × 210 mm</option>
+                <option value="A6">A6 — 105 × 148 mm</option>
+                <option value="B5">B5 — 176 × 250 mm</option>
+                <option value="Letter">US Letter — 8.5 × 11 in</option>
+                <option value="Legal">US Legal — 8.5 × 14 in</option>
+                <option value="Tabloid">Tabloid — 11 × 17 in</option>
+                <option value="Executive">Executive — 7.25 × 10.5 in</option>
+                <option value="Custom">Custom size</option>
+              </select>
+            </div>
+            <div><label for="pdfResizeOrientation">Orientation</label>
+              <select id="pdfResizeOrientation">
+                <option value="auto" selected>Match each source page</option>
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </div>
+          </div>
+          <div id="pdfResizeCustomWrap" class="pdfu-custom" hidden>
+            <div><label for="pdfResizeUnit">Units</label><select id="pdfResizeUnit">
+              <option value="mm">Millimeters</option><option value="cm">Centimeters</option><option value="in">Inches</option>
+            </select></div>
+            <div><label for="pdfResizeWidth">Width</label><input id="pdfResizeWidth" type="number" value="210" min="0.01" step="any" inputmode="decimal"></div>
+            <div><label for="pdfResizeHeight">Height</label><input id="pdfResizeHeight" type="number" value="297" min="0.01" step="any" inputmode="decimal"></div>
+          </div>
+          <p class="pdfu-note">Scale to fit: each page is centered on the new paper without intentional cropping, stretching or image recompression. Text does not reflow. Digitally signed PDFs and interactive forms are rejected to protect their integrity.</p>
+          <button type="button" id="pdfResizeRun" disabled>Resize PDF</button>
+          <p class="pdfu-status" id="pdfResizeStatus" role="status" aria-live="polite">Select a PDF to begin. Your file stays on this device.</p>
+        </div>
+        <div class="card pdfu-result" id="pdfResizeResult" hidden>
+          <h3>Resized PDF</h3>
+          <dl class="pdfu-metrics">
+            <div><dt>Original</dt><dd id="pdfResizeBefore">—</dd></div>
+            <div><dt>Output</dt><dd id="pdfResizeAfter">—</dd></div>
+            <div><dt>Pages</dt><dd id="pdfResizePages">—</dd></div>
+          </dl>
+          <p class="pdfu-note" id="pdfResizeDetail"></p>
+          <div class="pdfu-actions">
+            <a id="pdfResizeDownload" class="pdfu-download" download hidden>Download PDF</a>
+            <a id="pdfResizePreview" target="_blank" rel="noopener" hidden>Preview locally</a>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -1392,6 +1505,9 @@
 <script src="/js/offer-signing-core.js"></script>
 <script src="/js/offer-signing.js"></script>
 <script src="/js/document-workspace.js"></script>
+<link rel="stylesheet" href="/css/pdf-utilities.css">
+<script src="/js/pdf-utilities-core.js"></script>
+<script src="/js/pdf-utilities.js"></script>
 <link rel="stylesheet" href="/css/executive-workspace.css">
 <script src="/js/executive-workspace.js"></script>
 <link rel="stylesheet" href="/css/enterprise-finish.css">

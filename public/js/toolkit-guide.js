@@ -11,6 +11,8 @@
     sort: 'Sort files into folders', rename: 'Rename a batch of files',
     mkfolders: 'Create folders from a list', list: 'List files and folders',
     merge: 'Merge PDF files by folder', convert: 'Word and PDF conversion workflow',
+    'pdf-compress': 'Lossless PDF compression with automatic or requested MB target, processed locally',
+    'pdf-resize': 'Resize PDF pages to A4, Letter, other standards or custom dimensions, processed locally',
     delete: 'Delete Word files with the existing confirmation workflow'
   };
   const list = document.getElementById('guideTools'), search = document.getElementById('guideSearch');

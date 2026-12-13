@@ -20,6 +20,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-13 — Lossless PDF compression and PDF page resizing (PR #11)
+
+- F-11 Compress PDF and F-12 Resize PDF Pages are browser-only document utilities in the existing File utilities group. They use the already loaded pdf-lib engine, introduce no backend, API key, network upload, database write or change to existing F-01–F-10 behavior.
+- Compression repacks PDF objects without image resampling or page rasterization, keeps the original byte-for-byte when no smaller lossless version is available and clearly reports when a requested MB target is unreachable without quality degradation. Signed documents, interactive forms, portfolios/attachments and unsupported encrypted files are refused to avoid damaging special functions.
+- Resizing supports A3/A4/A5/A6/B5/US Letter/Legal/Tabloid/Executive or custom width/height (mm/cm/in), with explicit portrait/landscape/auto and uniform fit-to-page; crop/media boxes, annotations and page count are checked. Preview and download URLs are local to the session and cleared on sign-out.
+- Source: `public/js/pdf-utilities-core.js`, `public/js/pdf-utilities.js`, `public/css/pdf-utilities.css`; synthetic network-isolated Chromium coverage: `tests/pdf-utilities-browser.cjs`. Check PR #11, its final three CI gates, main Firebase release and live index parity before declaring the feature deployed.
+
 ### 2026-12-03 — Candidate edit round trip (PR #6)
 
 - Integrated the supplied M365 review patch against `ff769fd` in [PR #6](https://github.com/cmlagatuz/safwat-recruitment-toolkit/pull/6), then hardened same-record reopen, overlapping saves, in-flight drafts and session/database boundaries. Legacy `070` preserves exact stored stages and reports confirmed save outcomes; its reviewed manifest entry is updated. The existing revision-checked coordinator and duplicate validation remain in control. See [REDESIGN.md](docs/REDESIGN.md#candidate-edit-round-trip-follow-up).

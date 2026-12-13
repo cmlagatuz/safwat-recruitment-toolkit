@@ -1,0 +1,31 @@
+/* F-11/F-12 — local PDF document utilities, shared Graphite/Midnight/Light tokens. */
+.pdfu .pdfu-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:20px;align-items:start;max-width:1100px}
+.pdfu .pdfu-layout>.card{margin:0;min-width:0;padding:24px;background:var(--paper-raised);color:var(--text)}
+.pdfu h3{font-size:16px;font-weight:600;margin:0 0 12px;color:var(--text)}
+.pdfu h3:not(:first-child){margin-top:28px}
+.pdfu label{display:block;font-size:13px;font-weight:600;color:var(--text);margin:12px 0 7px}
+.pdfu :is(input[type=file],input[type=number],select){display:block;width:100%;max-width:100%;box-sizing:border-box;padding:10px 12px;min-height:44px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);color:var(--text);font-family:inherit;font-size:14px}
+.pdfu input[type=file]{font-size:13px}
+.pdfu .pdfu-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:14px}
+.pdfu .pdfu-grid>div,.pdfu .pdfu-custom>div{min-width:0}
+.pdfu .pdfu-custom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px;margin:14px 0;border:1px solid var(--rule);border-radius:6px}
+.pdfu .pdfu-custom[hidden],.pdfu [hidden]{display:none!important}
+.pdfu #pdfCompressCustomWrap{margin-top:12px}
+.pdfu .hint,.pdfu .pdfu-note{color:var(--text-soft);font-size:13px;line-height:1.65;margin:12px 0 18px}
+.pdfu .pdfu-layout button{margin-top:8px;min-height:44px;padding:10px 20px}
+.pdfu .pdfu-layout button[disabled]{opacity:.55;cursor:not-allowed}
+.pdfu .pdfu-status{margin-top:16px;padding:14px;border:1px solid var(--rule);border-radius:6px;background:var(--paper);font-size:13px;color:var(--text);line-height:1.6;overflow-wrap:anywhere;min-height:24px}
+.pdfu .pdfu-result{border-top:2px solid var(--focus)}
+.pdfu .pdfu-result h3{margin:0 0 16px}
+.pdfu .pdfu-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.pdfu .pdfu-metrics>div{padding:12px;border:1px solid var(--rule);border-radius:5px;background:var(--paper);min-width:0}
+.pdfu .pdfu-metrics dt{font-size:11px;color:var(--text-soft)}
+.pdfu .pdfu-metrics dd{font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;margin:6px 0 0;color:var(--text);overflow-wrap:anywhere}
+.pdfu .pdfu-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:20px}
+.pdfu .pdfu-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border-radius:6px;box-sizing:border-box;font-size:13px;font-weight:600}
+.pdfu .pdfu-download{color:var(--paper-raised)!important;background:var(--focus);text-decoration:none}
+.pdfu .pdfu-actions a:not(.pdfu-download){color:var(--focus);border:1px solid var(--rule)}
+.pdfu :is(input,select,button,a):focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+@media(max-width:950px){.pdfu .pdfu-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:550px){.pdfu .pdfu-layout>.card{padding:16px}.pdfu .pdfu-grid{grid-template-columns:minmax(0,1fr)}.pdfu .pdfu-custom{grid-template-columns:minmax(0,1fr)}.pdfu .pdfu-metrics{grid-template-columns:minmax(0,1fr)}}
+@media print{.pdfu{display:none!important}}
