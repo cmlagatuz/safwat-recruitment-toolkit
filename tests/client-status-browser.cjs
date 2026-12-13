@@ -68,6 +68,7 @@ const fixture = {
     assert.equal(await page.locator('#ctProject').isVisible(), false);
     mark('selecting first client');
     await page.locator('.cs-project').filter({ hasText: 'Alpha Demo' }).click();
+    await page.locator('#ctOverview summary').click(); // expand optional legacy aggregate
     assert.equal(await page.locator('#ctDirectory').isVisible(), false);
     assert.equal(await page.locator('#ctProject').isVisible(), true);
     assert.match(await page.locator('.ct-bluehead').innerText(), /Applicants/);
@@ -106,7 +107,6 @@ const fixture = {
     assert.match(named, /Alpha Private Name/);
     assert.doesNotMatch(named, /Other Client Secret|PRIVATE-PASSPORT|PRIVATE-VISA-DOCUMENT/);
 
-    await page.locator('#ctOverview summary').click();
     await page.locator('#csRowSearch').fill('Nurse');
     assert.equal(await page.locator('#csRows tr').count(), 1);
     // Printing must represent every candidate for the selected client, not just the screen's page/filters.
