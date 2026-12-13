@@ -212,7 +212,13 @@ async function checkActionAlignment(page,mode) {
     // Validate the same Action geometry on a narrow viewport with a long office value.
     await page.locator('#ctBackToDirectory').click();
     await page.locator('.cs-project').filter({hasText:'Construction Demo'}).click();
-    for(const mode of ['dark','black','light'])await checkActionAlignment(page,'phone '+mode);
+    for(const mode of ['dark','black','light']) {
+      await page.evaluate(next=>{
+        document.body.dataset.appearance=next;
+        document.body.classList.toggle('ent-dark',next!=='light');
+      },mode);
+      await checkActionAlignment(page,'phone '+mode);
+    }
 
     await page.evaluate(()=>document.body.classList.remove('ent-authenticated'));
     await page.waitForFunction(()=>document.querySelectorAll('#ctRows tr').length===0);
