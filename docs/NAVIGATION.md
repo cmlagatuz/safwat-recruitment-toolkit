@@ -22,6 +22,7 @@ This is an authenticated single-page application. A search-engine sitemap would 
 | F-09 Delete Word Files | `panel-delete` | Existing destructive-file confirmation workflow |
 | F-11 Compress PDF (Lossless) | `panel-pdf-compress` | Local lossless PDF optimization, optional target in MB |
 | F-12 Resize PDF Pages | `panel-pdf-resize` | Local A4/preset/custom PDF page resizing with scale-to-fit |
+| F-13 Applicant Package Optimizer | `panel-applicant-package` | Lossless ZIP packing, bounded email-size parts and verified reconstruction |
 
 The guide invokes existing navigation buttons, excludes hidden/disabled buttons and rechecks visibility on click. It does not assign roles or grant permissions. Firebase rules remain the cloud access boundary. Desktop File System Access restrictions still apply.
 

@@ -28,6 +28,7 @@ GitHub `main` is the source of truth. After any push to `main`, `.github/workflo
 | F-02–F-06 | Extract, sort, rename, create folders and list files |
 | F-07–F-09 | PDF merging, conversion workflow and Word-file cleanup |
 | **F-11–F-12** | Local PDF optimization and page resizing (A4/presets/custom) |
+| **F-13** | Applicant ZIP package optimization, email-size splitting and SHA-256-verified restoration |
 | CLAIRE | Existing assistant, local query engine and save-status interface |
 
 ## Local PDF utilities (F-11 and F-12)
@@ -37,6 +38,14 @@ GitHub `main` is the source of truth. After any push to `main`, `.github/workflo
 **F-12 — Resize PDF Pages:** Select A4 (default), A3, A5, A6, B5, US Letter, Legal, Tabloid, Executive or Custom. Choose automatic source orientation, portrait or landscape; for Custom, enter width and height in millimeters, centimeters or inches. Pages are uniformly scaled and centered to fit without intentional cropping. PDF text remains text and images are not resampled; changing page size does not necessarily reduce megabytes.
 
 Both tools run entirely in the authenticated browser session with the already bundled pdf-lib library. They do not upload selected files or write to RTDB. Sign-out removes local file selections and download links. Scans requiring image recompression, digitally signed PDFs, interactive forms, PDFs with embedded attachments and unsupported/encrypted files are deliberately not rewritten to avoid document-integrity damage. Always preview a resized output before submitting or printing it.
+
+## F-13 — Lossless applicant packages and email-size parts
+
+F-13 is a browser-only ZIP packaging tool for recruitment handoffs. Select a parent folder containing applicant subfolders, or multiple ordinary ZIPs (or individual files). Top-level ZIP sources are unpacked and rebuilt as one compressed ZIP; applicant folder paths are preserved. The output is a standard ZIP containing byte-for-byte original documents, including digitally signed PDFs and photographs. Each restored file is checked against its original SHA-256 hash before downloads are exposed. No network upload, database write, image resampling or document transformation occurs.
+
+Compression uses the existing bundled JSZip DEFLATE engine (standard or maximum setting), **not zpaqfranz**. zpaqfranz is a native executable and is not bundled or executed by this web application; no compression ratio is guaranteed. An archive at or below the selected limit downloads as a single `Applicant_Package.zip`. Larger archives are divided into numbered `.zip.001`, `.zip.002`, etc., plus `Applicant_Package.sfmanifest.json`. Each part is at most 20, 24 (default), 25 or 30 MB. The 24 MB default allows room for typical email encoding overhead under the stated 35 MB message cap, but each email's full size must be checked in the actual email system. Splitting does not change total bytes, and all parts must be sent; generally one attachment per email.
+
+Operations can open F-13 and select the manifest and **all** numbered parts together to verify each SHA-256 digest, reconstruct the original ZIP, verify its whole-archive digest and ZIP CRC, and download a normal ZIP that extracts in Windows. Missing, extra, mismatched, modified or corrupt parts are rejected. Input is bounded to 160 MB, 1,500 files, 220 MB uncompressed and 250 parts to reduce browser memory risk. This is a transport fragmentation format, not PKZIP split-volume or a directly extractable `.001`; the recipient must reassemble the pieces using F-13 first. Authentication/session changes revoke output links. Use approved secure transmission for applicant documents; fragmentation is not encryption.
 
 ## Run locally
 

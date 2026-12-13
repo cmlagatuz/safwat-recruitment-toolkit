@@ -18,6 +18,7 @@ The application shell loads classic scripts in the same order as before extracti
 | `public/js/appearance.js`, `public/css/appearance.css` | Shared Graphite, Midnight and Light appearance |
 | `public/js/offer-signing-core.js` | Local PDF placement geometry and image embedding |
 | `public/js/pdf-utilities-core.js`, `public/js/pdf-utilities.js`, `public/css/pdf-utilities.css` | F-11/F-12 client-only lossless PDF optimization and page-size conversion |
+| `public/js/applicant-package-core.js`, `public/js/applicant-package.js`, `public/css/applicant-package.css` | F-13 local ZIP packaging, SHA-256 verified splitting and reassembly |
 | `public/js/offer-signing.js` | F-10 transient batch selection, preview and export |
 | `public/css/operations.css` | Operations layout and print styling |
 | `database.rules.json` | Server-enforced access and write validation |
