@@ -122,6 +122,8 @@ async function checkPalette(page,mode,samples,surface) {
     await page.evaluate(data=>{
       window.DB=data;document.body.dataset.appearance='dark';
       document.body.classList.add('ent-dark','ent-authenticated');
+      // In an authenticated staff fixture the sign-in gate is no longer mounted.
+      document.getElementById('entAuthGate')?.remove();
     },fixture);
     await page.locator('[data-tab="client-status"]').click();
     assert.equal(await page.locator('#ctDirectory').isVisible(),true);
