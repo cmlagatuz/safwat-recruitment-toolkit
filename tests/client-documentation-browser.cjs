@@ -90,7 +90,7 @@ const fixture = {
       assert.match(await page.locator('#ctProfileBody').innerText(),new RegExp(heading));
     }
     assert.match(page.url(),/\/applicant\/0$/);
-    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/);
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Expired/,'private medical status must remain hidden until reveal');
     assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
     await page.goBack();
     await page.waitForFunction(()=>!document.querySelector('#ctProject').hidden);
@@ -104,6 +104,7 @@ const fixture = {
     assert.match(await page.locator('#ctRows').innerText(),/VISA-SECRET-123/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/,'valid recorded medical expiry is shown after reveal');
     await page.locator('#ctClose').click();
 
     await page.evaluate(()=>{
