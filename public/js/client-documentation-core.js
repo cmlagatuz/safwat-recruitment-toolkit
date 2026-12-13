@@ -107,7 +107,7 @@
     };
   }
   const columns = Object.freeze([
-    ['uid', 'UID'], ['name', 'Name'], ['passport', 'Passport No.'],
+    ['uid', 'UID'], ['name', 'Name'], ['position', 'Position'], ['passport', 'Passport No.'],
     ['birthDate', 'Birth Date'], ['passportIssue', 'Passport Issue Date'],
     ['passportExpiry', 'Passport Expiry Date'], ['medicalFit', 'Medical Fit Date'],
     ['medicalExpiry', 'Medical Expiry Date'], ['police', 'Police Clearance'],
