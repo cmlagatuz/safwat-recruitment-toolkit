@@ -20,6 +20,12 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-13 — R-05 Visa Tracker reference-style three-screen navigation (PR pending)
+
+- The connected Edge session exposed the Construction and Resturant individual applicant pages, including their Passport Details, Medical Information, Additional Information, Visa Information, Flight Information and Remark groups. The screenshots establish the blue Applicants header, 20-column horizontally scrolling pale table, alternating rows, status pills and View links. Do not import or commit the reference website's real applicant data, credentials or images.
+- R-05 is being changed to client cards → full-page applicant table → full-page applicant details with back/browser history, responsive layout, status indicators, medical expiry derived from Riyadh date, and optional on-screen identifier reveal. Existing data/links, privacy-minimized HTML exports and read-only R-05 behavior remain. Existing candidate notes are visible internally only after reveal; edits remain in R-02 (no new remark persistence). True multi-project IDs and live external client sharing are NOT added. Code: `public/js/client-documentation.js`, `public/css/client-portal-v2.css` and the existing R-05 cores.
+- Verify PR Chromium/units/Firebase emulator, merge only when green, verify matching `main` GitHub Actions Firebase Hosting deployment/live index. No production data, account, database rules or migrations changed.
+
 ### 2026-12-13 — R-05 client-scoped recruitment and visa reporting (feature branch)
 
 - The connected Edge browser now shows both Visa Tracker project listings (Construction 6 records; Resturant 3 records). Their identical reference tables include passport, medical, police clearance, Tasheer, MOFA, visa date/number, training/fingerprint, manpower, flight and agency fields. The individual applicant View pages were not opened; do not assert their details or import the reference records. The current Safwat model groups by free-text client, not stable project IDs. See [docs/CLIENT_STATUS_PORTAL.md](docs/CLIENT_STATUS_PORTAL.md).
