@@ -10,7 +10,7 @@
   const role = () => window.EntRbac?.myRecord?.role || 'viewer';
   const canEdit = () => signedIn() && ['editor', 'admin'].includes(role());
   const labels = { home: 'Recruitment overview', visa: 'Visa inventory', pipeline: 'Recruitment pipeline', operations: 'Operations', offer: 'Offer creation', 'offer-signing': 'Offer signing', guide: 'Toolkit guide', database: 'Database' };
-  const descriptions = { visa: 'Visa slots, assignments and recorded deadlines', pipeline: 'Candidates, recruitment stages and employment details', operations: 'Client delivery, follow-ups and visa deadlines', offer: 'Create employment offers from a template', 'offer-signing': 'Apply signature and stamp images to local PDF offers', guide: 'Find a tool and its workflow', database: 'Database, imports, data health and backups' };
+  const descriptions = { visa: 'Visa slots, assignments and recorded deadlines', pipeline: 'Candidates, recruitment stages and employment details', operations: 'Client delivery, follow-ups and visa deadlines', offer: 'Create employment offers from a template', 'offer-signing': 'Apply signature and stamp images to local PDF offers', 'applicant-package': 'Lossless applicant ZIP packaging and verified multipart restoration', guide: 'Find a tool and its workflow', database: 'Database, imports, data health and backups' };
   const scopeIds = { pipeline: 'wsPipelineScope', visa: 'wsVisaScope' };
   const scopes = { pipeline: null, visa: null };
   const wrappedGetters = new Set();
