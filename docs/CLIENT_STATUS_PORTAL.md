@@ -17,7 +17,7 @@ The read-only R-05 workspace displays a searchable directory of **clients** with
 - Milestone date sources: dateOfferSent, dateOfferSigned, dateMedicalResult, dateVisaIssued, dateArrivalKsa and dateWorkStarted. Missing/invalid dates mean "not recorded".
 - A linked visa is shown only with an explicit linkedVisaId or linkedRecruitmentCaseId and only when the candidate and visa records have exactly the same selected client. Names/passports are never used to infer a relationship.
 
-Names are hidden by default. The sender can explicitly include them for an approved recipient. The export never includes passport identifiers, visa document numbers, salary, contacts, notes, original documents or sensitive medical details. Staff may copy an **aggregate-only** status summary, download a self-contained HTML snapshot, or print/save as PDF. All exports are dated snapshots, never live links, and involve no RTDB writes or external uploads.
+Names are hidden by default in aggregate reports and can be included for an approved recipient. The **aggregate** export excludes passport identifiers, visa document numbers, salary, contacts, notes, original documents and sensitive medical details; the separate **detailed** HTML export includes passport and explicitly linked MOFA application numbers by default but excludes other visa numbers, private medical details, salary, notes and attachments. Staff may copy an **aggregate-only** status summary, download a self-contained HTML snapshot, or print/save as PDF. All exports are dated snapshots, never live links, and involve no RTDB writes or external uploads.
 
 The on-screen applicant table previews up to 100 filtered records. The downloadable HTML report and print operation include all applicant records for the chosen client. No cross-client export is supported.
 
@@ -55,12 +55,15 @@ completion.
 
 Client reports include a Name column; the original **Include candidate names**
 checkbox still controls whether names are displayed rather than Withheld.
-Passport # and MOFA App # are **separately sensitive** and default to Withheld.
-A second explicit opt-in on the R-05 page can include those two numbers when
-an authorized recipient requires them. That setting resets with client changes
-and sign-out; the on-screen reveal option does not silently affect the download.
-All other private medical dates, source IDs, visa numbers, salaries, source files,
-case notes and unapproved client records remain excluded.
+Passport # and MOFA App # are **included automatically** in the
+downloaded detailed client tracker. The separate document-number checkbox
+was removed at the owner's request on 14 December 2026. No on-screen reveal
+or permission checkbox is required to populate these two export columns.
+Verify the intended recipient and approved secure transfer channel **before**
+sending this HTML, as it can be opened offline without authentication.
+Candidate names remain a separate opt-in, and other private medical dates,
+source IDs, visa numbers, salaries, source files, case notes and unapproved
+client records remain excluded.
 
 ## Live internal updates versus external client links
 
@@ -105,7 +108,7 @@ The table shows staff-authorized candidate names, but personal identifiers, birt
 
 **Level 3 — Individual applicant profile** opens a built-in read-only dialog scoped to the active client. It groups applicant/recruitment, passport/clearance, visa processing and mobilization fields, plus a timeline made only from valid recorded dates. It is not an audited history of every stage transition. Visa matching uses only exact existing case↔visa IDs within the selected client, not passport/name guesses. Wrong-client, inconsistent and ambiguous matches are excluded.
 
-**Private view vs shareable output:** On-screen passport, birth, personal medical dates, visa numbers and internal IDs are restricted until the authorized staff member explicitly selects *Reveal personal identifiers*. Candidate names follow the already-existing recipient names checkbox. The reveal preference resets when clients change and on sign-out. The downloadable detailed HTML is reconstructed separately from a minimal allowlist and never includes passports, medical dates, visa numbers, raw record IDs, notes, attachments or salaries, even if identifiers are visible on screen. Candidate names are included only if explicitly selected. Existing R-05 aggregate snapshots and copy-summary continue to work; the new detailed report is a dated offline HTML file, not a public URL.
+**Private view vs shareable output:** On-screen passport, birth, personal medical dates, visa numbers and internal IDs are restricted until the authorized staff member explicitly selects *Reveal personal identifiers*. Candidate names follow the already-existing recipient names checkbox. The reveal preference resets when clients change and on sign-out. The downloadable detailed HTML is reconstructed separately from a 17-column allowlist. It includes the selected client's passport numbers and explicitly same-client linked MOFA application numbers by default, but never other visa numbers, medical dates, raw record IDs, notes, attachments or salaries. Candidate names are included only if explicitly selected. Existing R-05 aggregate snapshots and copy-summary continue to work; the new detailed report is a dated offline HTML file, not a public URL.
 
 The existing client-status Print / Save as PDF deliberately hides the internal detailed tracker and any private applicant profile from its output. R-01 and R-02 remain the data-editing sources of truth; missing optional fields require a future reviewed schema/editor extension before staff can record them centrally.
 

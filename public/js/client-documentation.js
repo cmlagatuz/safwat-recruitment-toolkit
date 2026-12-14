@@ -125,7 +125,7 @@
     '<label class="ct-reveal"><input id="ctReveal" type="checkbox">' +
     'Reveal personal identifiers for internal review</label></div>' +
     '<p class="ct-privacy">Applicant names are visible to authenticated staff. Passport, birth, medical ' +
-    'and visa identifiers require the reveal option. Exports always exclude them.</p>' +
+    'and visa identifiers require the reveal option. The downloaded tracker includes Passport # and MOFA App # by default.</p>' +
     '<div class="ct-table-scroll" tabindex="0" aria-label="Scrollable recruitment applicant table">' +
     '<table class="ct-table"><thead><tr id="ctColumns"></tr></thead>' +
     '<tbody id="ctRows"></tbody></table></div>' +
@@ -133,9 +133,6 @@
     '<div class="ct-pager"><span id="ctPage" role="status"></span>' +
     '<button type="button" id="ctPrev" class="secondary">Previous</button>' +
     '<button type="button" id="ctNext" class="secondary">Next</button></div>' +
-    '<div class="ct-export-policy"><label for="ctExportDocs">' +
-    '<input id="ctExportDocs" type="checkbox"> Include passport numbers and MOFA application numbers in the downloaded report (approved recipient only)</label>' +
-    '<p>Leave unchecked for redacted reports. Candidate names have a separate checkbox above.</p></div>' +
     '<div class="ct-actions"><button type="button" id="ctDownload">Download client tracker (.html)</button>' +
     '<button type="button" id="ctCopyInternal" class="secondary">Copy internal live link</button>' +
     '<button type="button" id="ctRefresh" class="secondary">Refresh records</button>' +
@@ -202,7 +199,7 @@
     revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctSearch').value='';
     $('ctFilter').replaceChildren(new Option('All stages',''));
-    $('ctReveal').checked=false;$('ctProfileReveal').checked=false;$('ctExportDocs').checked=false;
+    $('ctReveal').checked=false;$('ctProfileReveal').checked=false;
     state.sourceSignature='';
     $('ctProfileBody').replaceChildren();$('ctProfileTitle').textContent='';
     $('ctProfileSubtitle').textContent='';$('ctAvatar').textContent='A';
@@ -216,7 +213,7 @@
     revoke();
     state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctReveal').checked=false;
-    $('ctExportDocs').checked=false;state.sourceSignature='';
+    state.sourceSignature='';
     $('ctEmpty').hidden=true;$('ctEmpty').textContent='';
     $('ctProfileBody').replaceChildren();$('ctProfileReveal').checked=false;
     $('ctSearch').value='';
@@ -332,7 +329,7 @@
       } finally { state.restoring=false; }
     }
     const changed=client!==state.client;
-    if(changed){revoke();$('ctExportDocs').checked=false;}
+    if(changed)revoke();
     state.client=client;state.ordinal=null;
     try{projectModel(changed||reset);}catch(e){goDirectory(false);pageMessage.textContent=e.message;return;}
     show('project');
@@ -466,7 +463,6 @@
   },true);
   window.addEventListener('afterprint',()=>{overview.open=overviewWasOpen;});
   $('csNames').addEventListener('change',revoke);
-  $('ctExportDocs').addEventListener('change',revoke);
   $('ctRefresh').addEventListener('click',()=>refreshFromLoaded(true));
   $('ctCopyInternal').addEventListener('click',async()=>{
     if(!authenticated()||!state.client)return scrub();
@@ -498,15 +494,14 @@
     if(!authenticated()||!state.client)return scrub();
     try{
       const html=core.exportHtml(window.DB,{
-        client:state.client,includeNames:$('csNames').checked,
-        includeDocumentIds:$('ctExportDocs').checked
+        client:state.client,includeNames:$('csNames').checked
       });
       revoke();state.download=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
       const a=document.createElement('a');
       a.download='Safwat-Applicants-'+state.client.replace(/[^a-z0-9_-]/gi,'-').slice(0,60)+'.html';
       a.href=state.download;a.click();
-      $('csStatus').textContent='Downloaded '+state.client+' offline snapshot.'+
-        ($('ctExportDocs').checked?' Passport and MOFA application numbers included — verify recipient authorization.':' Identifiers withheld by default.');
+      $('csStatus').textContent='Downloaded '+state.client+
+        ' offline snapshot with passport and MOFA application numbers. Verify the intended recipient before sharing.';
     }catch(e){$('csStatus').textContent='Unable to export: '+e.message;}
   });
   const tab=document.querySelector('[data-tab="client-status"]');

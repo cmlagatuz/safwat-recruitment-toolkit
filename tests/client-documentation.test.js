@@ -76,15 +76,17 @@ test('individual profile has recorded timeline and verifies ordinal scope', () =
   assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:-1}),/no longer belongs/);
   assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:'bad'}),/no longer belongs/);
 });
-test('detailed HTML reports exclude secrets even with screen reveal enabled', () => {
+test('detailed HTML shows selected-client passport and MOFA by default, but excludes other private fields', () => {
   const html=tracker.exportHtml(db,{client:'Construction A',includeNames:false,revealIdentifiers:true});
   assert.match(html,/Construction A/);
   assert.match(html,/Police Clearance/);
   assert.match(html,/Visa Issued Date/);
   assert.match(html,/Not recorded/);
+  assert.match(html,/SECRET-PASSPORT-1234/);
+  assert.match(html,/ANOTHER SECRET 9999/);
+  assert.match(html,/PRIVATE-MOFA-NUMBER/);
   for(const secret of ['ALPHA SECRET NAME','SECOND SECRET NAME','OTHER CLIENT SECRET',
-    'SECRET-PASSPORT-1234','ANOTHER SECRET 9999','RC-000001','VR-000001',
-    'PRIVATE-VISA-NUMBER','PRIVATE-MOFA-NUMBER','PRIVATE-DOCUMENT-NUMBER',
+    'RC-000001','VR-000001','PRIVATE-VISA-NUMBER','PRIVATE-DOCUMENT-NUMBER',
     '2026-08-01','2027-02-01','1991-01-02','PRIVATE CASE NOTES','3000000',
     'private-attachment.pdf','OTHER CLIENT VISA SECRET']) {
     assert.equal(html.includes(secret),false,'Exported confidential field: '+secret);
@@ -94,7 +96,8 @@ test('detailed HTML reports exclude secrets even with screen reveal enabled', ()
   const named=tracker.exportHtml(db,{client:'Construction A',includeNames:true,revealIdentifiers:true});
   assert.match(named,/ALPHA SECRET NAME/);
   assert.match(named,/SECOND SECRET NAME/);
-  assert.doesNotMatch(named,/OTHER CLIENT SECRET|SECRET-PASSPORT|PRIVATE-VISA/);
+  assert.match(named,/SECRET-PASSPORT-1234|PRIVATE-MOFA-NUMBER/);
+  assert.doesNotMatch(named,/OTHER CLIENT SECRET|PRIVATE-VISA/);
 });
 test('active content from data is escaped in downloaded reports', () => {
   const payload='<img src=x onerror=alert(1)>';
@@ -133,22 +136,23 @@ test('status capsules show evidence-based progress and keep unknown unknown', ()
   assert.match(report,/class="status neutral">Not recorded/);
   assert.match(report,/class="status pending">Pending/);
 });
-test('passport and MOFA numbers are released only by separate explicit export opt-in', () => {
-  const defaultHtml=tracker.exportHtml(db,{
-    client:'Construction A',includeNames:true,revealIdentifiers:true
+test('passport and linked MOFA numbers always appear without checkbox or toggle', () => {
+  const normal=tracker.exportHtml(db,{client:'Construction A',includeNames:true});
+  const formerOptOut=tracker.exportHtml(db,{
+    client:'Construction A',includeNames:true,includeDocumentIds:false
   });
-  assert.doesNotMatch(defaultHtml,/SECRET-PASSPORT|PRIVATE-MOFA-NUMBER/);
-  const approved=tracker.exportHtml(db,{
-    client:'Construction A',includeNames:true,includeDocumentIds:true
-  });
-  assert.match(approved,/SECRET-PASSPORT-1234/);
-  assert.match(approved,/PRIVATE-MOFA-NUMBER/);
-  assert.doesNotMatch(approved,/PRIVATE-VISA-NUMBER|PRIVATE-DOCUMENT-NUMBER|PRIVATE CASE NOTES|3000000/);
-  assert.doesNotMatch(approved,/OTHER PASSPORT|OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET/);
-  const anonymous=tracker.exportHtml(db,{
-    client:'Construction A',includeNames:false,includeDocumentIds:true
-  });
-  assert.doesNotMatch(anonymous,/ALPHA SECRET NAME/);
-  assert.match(anonymous,/SECRET-PASSPORT-1234/);
-  assert.match(anonymous,/Withheld/);
+  for(const html of [normal,formerOptOut]){
+    assert.match(html,/SECRET-PASSPORT-1234/);
+    assert.match(html,/ANOTHER SECRET 9999/);
+    assert.match(html,/PRIVATE-MOFA-NUMBER/);
+    assert.doesNotMatch(html,/PRIVATE-VISA-NUMBER|PRIVATE-DOCUMENT-NUMBER|PRIVATE CASE NOTES|3000000/);
+    assert.doesNotMatch(html,/OTHER PASSPORT|OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET/);
+  }
+  const withheldNames=tracker.exportHtml(db,{client:'Construction A',includeNames:false});
+  assert.doesNotMatch(withheldNames,/ALPHA SECRET NAME|SECOND SECRET NAME/);
+  assert.match(withheldNames,/SECRET-PASSPORT-1234|PRIVATE-MOFA-NUMBER/);
+  assert.match(withheldNames,/Withheld/);
+  // A matching visa under a different client cannot leak even via a forged case link.
+  const bad=tracker.exportHtml(db,{client:'Resturant B',includeNames:false});
+  assert.doesNotMatch(bad,/PRIVATE-MOFA-NUMBER|SECRET-PASSPORT-1234/);
 });

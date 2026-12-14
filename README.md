@@ -34,17 +34,18 @@ GitHub `main` is the source of truth. After any push to `main`, `.github/workflo
 
 ## R-05 Client Status Center
 
-Open the authenticated Client Status Center to select one client and review recruitment stages, linked visa inventory status and explicitly recorded milestones. Candidate names are hidden in reports by default; allow them only for an approved recipient. Copy an aggregate-only status summary, download an offline client-specific HTML snapshot or print/save a PDF. Snapshots are dated and are not live externally hosted links. No passport numbers, visa document numbers, salaries, contacts or attachments are exported. No new account role, Firebase rule, database write or external upload is introduced. **Do not invite external customers as ordinary Firebase viewers**: the current rules still give approved viewers access to the full shared database. A real live external portal requires separately scoped server-enforced access and authenticated staging. See [Client Status Portal specification](docs/CLIENT_STATUS_PORTAL.md).
+Open the authenticated Client Status Center to select one client and review recruitment stages, linked visa inventory status and explicitly recorded milestones. Candidate names are hidden in reports by default; allow them only for an approved recipient. Copy an aggregate-only status summary, download an offline client-specific HTML snapshot or print/save a PDF. Snapshots are dated and are not live externally hosted links. The **aggregate** report remains minimized; the **detailed client tracker HTML** includes passport numbers and same-client linked MOFA application numbers by default, but excludes other visa numbers, salaries, contacts, medical details, case IDs and source attachments. Only share with verified, authorized recipients over an approved secure channel. No new account role, Firebase rule, database write or external upload is introduced. **Do not invite external customers as ordinary Firebase viewers**: the current rules still give approved viewers access to the full shared database. A real live external portal requires separately scoped server-enforced access and authenticated staging. See [Client Status Portal specification](docs/CLIENT_STATUS_PORTAL.md).
 
 ### R-05 client HTML export and internal live status access
 
 R-05's detailed HTML download uses a readable 17-column, horizontal-scroll
 layout and 3-letter client prefixes (e.g. `GUF-001` for GULF UNION FOODS COMPANY).
 It includes SVP/QVP and requested visa/flight and agency fields. Names remain
-optional; passport and MOFA application numbers require a separate,
-initially unchecked, approved-recipient opt-in and never follow the internal
-on-screen reveal automatically. Unrelated medical details and source documents
-are not exported.
+optional; passport numbers and explicitly linked MOFA application numbers
+are included automatically in the detailed HTML, regardless of the internal
+on-screen reveal option. The separate document-number checkbox was removed.
+Verify the recipient before sharing; other visa identifiers, unrelated medical
+details and source documents are not exported.
 
 For continuously updated **internal** status, use **Copy internal live link**
 inside a selected R-05 project; approved staff can access the same hosted
@@ -57,7 +58,7 @@ do not share staff credentials or invite clients as ordinary staff viewers.
 
 ### R-05 — Detailed applicant documentation and profile
 
-Inside the existing authenticated Client Status Center, select a client card to open a dedicated Visa Tracker-style Applicants page with a blue heading, alternating table rows, green/amber/blue status pills, horizontal scrolling and 20 reference-aligned columns. Select **View** for a separate applicant profile page with Passport, Medical, Additional, Visa, Flight and read-only Remarks sections; use breadcrumbs/back controls to navigate between views. Search or filter by stage, use View for a read-only individual applicant profile, and review actual recorded timeline dates. Identifiers and medical dates are hidden until deliberately revealed, then clear on client changes/sign-out. A separate detailed HTML export is client-scoped, privacy-minimized and excludes all passport/visa numbers, medical details and source documents even if on-screen reveal is enabled. Absent data is labeled **Not recorded**; no new applicant data or the external Visa Tracker's records are imported. **No public sharing link is created**; external access needs server-scoped client permissions. More details: [docs/CLIENT_STATUS_PORTAL.md](docs/CLIENT_STATUS_PORTAL.md).
+Inside the existing authenticated Client Status Center, select a client card to open a dedicated Visa Tracker-style Applicants page with a blue heading, alternating table rows, green/amber/blue status pills, horizontal scrolling and 20 reference-aligned columns. Select **View** for a separate applicant profile page with Passport, Medical, Additional, Visa, Flight and read-only Remarks sections; use breadcrumbs/back controls to navigate between views. Search or filter by stage, use View for a read-only individual applicant profile, and review actual recorded timeline dates. Identifiers and medical dates are hidden until deliberately revealed, then clear on client changes/sign-out. A separate detailed HTML export is client-scoped and includes passport and linked MOFA application numbers by default, but excludes visa numbers, medical details and source documents even if on-screen reveal is enabled. Absent data is labeled **Not recorded**; no new applicant data or the external Visa Tracker's records are imported. **No public sharing link is created**; external access needs server-scoped client permissions. More details: [docs/CLIENT_STATUS_PORTAL.md](docs/CLIENT_STATUS_PORTAL.md).
 
 ## Local PDF utilities (F-11 and F-12)
 
