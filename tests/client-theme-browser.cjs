@@ -189,7 +189,7 @@ async function checkActionAlignment(page,mode) {
 
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),true);
-    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/DO-NOT-RELEASE/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/DO-NOT-RELEASE-111/,'recorded passport is immediately shown to staff');
     for(const mode of ['dark','black','light'])
       await checkPalette(page,mode,profileSamples,'#ctProfile .ct-profile-header');
     assert.match(await page.locator('#ctProfileTitle').innerText(),/SYNTHETIC/);
