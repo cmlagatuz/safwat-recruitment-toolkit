@@ -245,18 +245,18 @@
     // The approved detailed report always includes the selected client's
     // passport and explicitly linked MOFA application number. Render ONLY
     // safeColumns: source IDs, medical details, visa numbers, notes, and
-    // unrelated clients remain excluded. The internal reveal toggle is separate.
+    // unrelated clients remain excluded. Names and approved identifiers are included unconditionally.
     const report=tracking(db,{client:safeOptions.client,
-      includeNames:safeOptions.includeNames===true,revealIdentifiers:true});
+      includeNames:true,revealIdentifiers:true});
     const h=C.escapeHtml;
     const statusKeys=new Set(['svp','police','tasheer']);
     const rows=report.rows.map(row=>'<tr>'+safeColumns.map(([key])=>{
-      const raw=key==='name'&&!report.includeNames ? 'Withheld' : row[key];
+      const raw=row[key];
       if (statusKeys.has(key)) {
         const status=progressStatus(raw);
         return '<td><span class="status '+status.tone+'">'+h(status.text)+'</span></td>';
       }
-      const cell=raw==='Restricted'?'Withheld':raw==='Hidden'?'Withheld':raw;
+      const cell=raw==='Restricted'||raw==='Hidden'?'Not recorded':raw;
       const absent=cell==null || cell==='' || cell==='Not linked' || cell==='Not recorded';
       return '<td'+(key==='agency'?' dir="auto"':'')+'>'+
         (absent?'<span class="muted">'+h(cell||'Not recorded')+'</span>':h(cell))+'</td>';
@@ -277,7 +277,7 @@
       ' applicant'+(report.count===1?'':'s')+' · This copy does not update automatically.</p></header>'+
       '<section class="guide" aria-label="Report information"><strong>Reading this report</strong>'+
       '<p>Information comes from recorded Safwat recruitment cases and explicitly linked visa records. '+
-      'Missing status or dates do not mean completion. This report includes passport and MOFA application numbers; verify recipient authorization before sharing. Candidate names may be withheld.</p></section>'+
+      'Missing status or dates do not mean completion. This report includes names, passport and linked MOFA application numbers; verify recipient authorization before sharing.</p></section>'+
       '<div class="table-scroll" role="region" tabindex="0" aria-label="Applicant tracker; scroll horizontally to see every column">'+
       '<table><caption>Applicant tracker for '+h(report.client)+'</caption><colgroup>'+
       safeColumns.map(([key,,width])=>'<col class="col-'+h(key)+'" style="width:'+width+'px">').join('')+

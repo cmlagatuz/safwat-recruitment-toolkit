@@ -122,10 +122,9 @@
     '<div class="ct-table-controls"><label for="ctSearch">Search applicants' +
     '<input type="search" id="ctSearch" placeholder="Name, UID, stage, agency..." autocomplete="off"></label>' +
     '<label for="ctFilter">Recruitment stage<select id="ctFilter"><option value="">All stages</option></select></label>' +
-    '<label class="ct-reveal"><input id="ctReveal" type="checkbox">' +
-    'Reveal personal identifiers for internal review</label></div>' +
-    '<p class="ct-privacy">Applicant names are visible to authenticated staff. Passport, birth, medical ' +
-    'and visa identifiers require the reveal option. The downloaded tracker includes Passport # and MOFA App # by default.</p>' +
+    '</div>' +
+    '<p class="ct-privacy">Recorded names, passport numbers, medical dates and visa details are visible to authenticated staff. ' +
+    'Downloaded client trackers include names, passport numbers and linked MOFA applications; share only with an approved recipient.</p>' +
     '<div class="ct-table-scroll" tabindex="0" aria-label="Scrollable recruitment applicant table">' +
     '<table class="ct-table"><thead><tr id="ctColumns"></tr></thead>' +
     '<tbody id="ctRows"></tbody></table></div>' +
@@ -159,8 +158,7 @@
   profileHeader.innerHTML='<button type="button" class="ct-back" id="ctClose">← Back to applicants</button>' +
     '<div class="ct-profile-hero"><span id="ctAvatar" aria-hidden="true">A</span>' +
     '<div><p class="ct-label">Applicant profile</p><h2 id="ctProfileTitle"></h2>' +
-    '<p id="ctProfileSubtitle"></p></div></div>' +
-    '<label class="ct-profile-reveal"><input type="checkbox" id="ctProfileReveal">Show private fields</label>';
+    '<p id="ctProfileSubtitle"></p></div></div>';
   profile.append(profileHeader);
   const profileBody=node('div',undefined,'ct-profile-grid');
   profileBody.id='ctProfileBody';
@@ -199,7 +197,6 @@
     revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctSearch').value='';
     $('ctFilter').replaceChildren(new Option('All stages',''));
-    $('ctReveal').checked=false;$('ctProfileReveal').checked=false;
     state.sourceSignature='';
     $('ctProfileBody').replaceChildren();$('ctProfileTitle').textContent='';
     $('ctProfileSubtitle').textContent='';$('ctAvatar').textContent='A';
@@ -212,10 +209,10 @@
     if(!authenticated()){scrub();return;}
     revoke();
     state.client='';state.ordinal=null;state.model=null;state.page=0;
-    $('ctRows').replaceChildren();$('ctReveal').checked=false;
+    $('ctRows').replaceChildren();
     state.sourceSignature='';
     $('ctEmpty').hidden=true;$('ctEmpty').textContent='';
-    $('ctProfileBody').replaceChildren();$('ctProfileReveal').checked=false;
+    $('ctProfileBody').replaceChildren();
     $('ctSearch').value='';
     $('ctFilter').replaceChildren(new Option('All stages',''));
     show('directory');
@@ -252,7 +249,7 @@
   function recordModel(){
     if(!authenticated()||!state.client)throw new Error('Choose an authorized client first.');
     return core.tracking(window.DB,{client:state.client,
-      includeNames:true,revealIdentifiers:$('ctReveal').checked});
+      includeNames:true,revealIdentifiers:true});
   }
   function tableCell(row,key){
     const value=row[key] || '—';
@@ -304,7 +301,7 @@
     $('ctDownload').disabled=false;
   }
   function projectModel(reset){
-    if(reset){state.page=0;$('ctSearch').value='';$('ctReveal').checked=false;}
+    if(reset){state.page=0;$('ctSearch').value='';}
     state.model=recordModel();
     const prior=reset?'':$('ctFilter').value;
     const stages=[...new Set(state.model.rows.map(row=>row.stage))].sort((a,b)=>a.localeCompare(b));
@@ -363,7 +360,6 @@
     $('ctProfileTitle').textContent=row.name==='Hidden'?row.reference:row.name;
     $('ctProfileSubtitle').textContent=row.reference+'  ·  '+row.position+'  ·  '+row.nationality;
     $('ctAvatar').textContent=(row.name==='Hidden'?'A':row.name.trim().charAt(0)).toUpperCase()||'A';
-    $('ctProfileReveal').checked=$('ctReveal').checked;
     profileBody.replaceChildren();
 
     card('Passport Details',[
@@ -396,12 +392,12 @@
     const remark=node('section',undefined,'ct-detail-card ct-remark');
     remark.append(node('h3','Remark'));
     const source=sourceRecord();
-    const text=source&&$('ctReveal').checked&&String(source.notes||'').trim();
-    remark.append(node('p',text||('Internal remarks are '+($('ctReveal').checked?'not recorded.':'restricted until private fields are revealed.')),'ct-remark-copy'));
+    const text=source&&String(source.notes||'').trim();
+    remark.append(node('p',text||'No internal remarks recorded.','ct-remark-copy'));
     remark.append(node('p','To add or change a remark, use the candidate editor in R-02. R-05 never saves confidential notes or exposes them in client reports.','ct-footnote'));
     profileBody.append(remark);
     const audit=core.profile(window.DB,{client:state.client,ordinal:index,
-      includeNames:true,revealIdentifiers:$('ctReveal').checked});
+      includeNames:true,revealIdentifiers:true});
     const timeline=node('section',undefined,'ct-detail-card ct-timeline');
     timeline.append(node('h3','Recorded milestones'));
     if(!audit.events.length)timeline.append(node('p','No dated milestones are recorded.','ct-missing'));
@@ -437,16 +433,6 @@
   $('ctFilter').addEventListener('change',()=>{state.page=0;renderRows();});
   $('ctPrev').addEventListener('click',()=>{state.page--;renderRows();});
   $('ctNext').addEventListener('click',()=>{state.page++;renderRows();});
-  $('ctReveal').addEventListener('change',()=>{
-    revoke();
-    if(!authenticated()||!state.client)return scrub();
-    state.model=recordModel();renderRows();
-    if(state.screen==='applicant')goApplicant(state.ordinal,false);
-  });
-  $('ctProfileReveal').addEventListener('change',()=>{
-    $('ctReveal').checked=$('ctProfileReveal').checked;
-    $('ctReveal').dispatchEvent(new Event('change'));
-  });
   // Existing R-05 client selection remains functional inside the project screen.
   $('csClient').addEventListener('change',()=>{
     if(state.restoring)return;
@@ -462,7 +448,6 @@
     overview.open=true;
   },true);
   window.addEventListener('afterprint',()=>{overview.open=overviewWasOpen;});
-  $('csNames').addEventListener('change',revoke);
   $('ctRefresh').addEventListener('click',()=>refreshFromLoaded(true));
   $('ctCopyInternal').addEventListener('click',async()=>{
     if(!authenticated()||!state.client)return scrub();
@@ -494,7 +479,7 @@
     if(!authenticated()||!state.client)return scrub();
     try{
       const html=core.exportHtml(window.DB,{
-        client:state.client,includeNames:$('csNames').checked
+        client:state.client,includeNames:true
       });
       revoke();state.download=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
       const a=document.createElement('a');

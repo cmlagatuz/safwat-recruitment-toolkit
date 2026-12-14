@@ -24,7 +24,7 @@
   function clear() {
     clearExportUrl();
     state.groups = []; state.selected = ''; state.report = null;
-    $('csSearch').value = ''; $('csRowSearch').value = ''; $('csNames').checked = false;
+    $('csSearch').value = ''; $('csRowSearch').value = '';
     $('csProjects').replaceChildren();
     $('csClient').replaceChildren(new Option('Select a client', ''));
     $('csMetrics').replaceChildren();
@@ -118,7 +118,7 @@
       return;
     }
     try {
-      const report = C.snapshot(window.DB, { client: selected, includeNames: $('csNames').checked });
+      const report = C.snapshot(window.DB, { client: selected, includeNames: true });
       state.report = report;
       $('csHeading').textContent = report.client;
       $('csPrepared').textContent = 'Generated ' + report.generatedLabel +
@@ -143,8 +143,7 @@
       $('csSummary').hidden = false;
       $('csActions').hidden = false;
       $('csStatus').textContent = 'Viewing ' + selected +
-        ' only. Candidate names are ' + (report.includeNames ? 'included' : 'hidden') +
-        '. No passport numbers, financial details or documents are included.';
+        ' only. Candidate names are included. No passport numbers, financial details or documents are included in the aggregate report.';
     } catch (error) {
       $('csStatus').textContent = 'Unable to prepare report: ' + error.message;
     }
@@ -174,7 +173,6 @@
     '<div class="card cs-report"><div class="cs-titleline"><div><h3>Client recruitment &amp; visa report</h3>' +
     '<p class="cs-muted">Select exactly one client before sharing. This is a dated snapshot, not a live link.</p></div></div>' +
     '<label for="csClient">Selected client</label><select id="csClient"><option value="">Select a client</option></select>' +
-    '<label class="cs-check"><input id="csNames" type="checkbox">Include candidate names in reports (only for an approved recipient)</label>' +
     '<p id="csStatus" class="cs-status" role="status" aria-live="polite">Sign in and load the database.</p>' +
     '<div id="csSummary" hidden><h3 id="csHeading"></h3><p id="csPrepared" class="cs-muted"></p>' +
     '<div id="csMetrics" class="cs-metrics"></div><div class="cs-columns">' +
@@ -191,7 +189,7 @@
     '<button id="csExport" type="button">Download client report (.html)</button>' +
     '<button id="csPrint" type="button">Print / Save as PDF</button></div></div>' +
     '<p class="cs-muted">Reports deliberately exclude passport numbers, visa document numbers, contact details, ' +
-    'salaries, notes, attachments and original documents. Names are hidden by default. ' +
+    'salaries, notes, attachments and original documents. Candidate names are included automatically. ' +
     'Use approved distribution channels; downloaded snapshots can be forwarded by recipients.</p></div>';
   $('csRefresh').addEventListener('click', refresh);
   $('csSearch').addEventListener('input', renderProjects);
@@ -200,7 +198,6 @@
     $('csRowSearch').value = '';
     renderSelected(); renderProjects();
   });
-  $('csNames').addEventListener('change', renderSelected);
   $('csRowSearch').addEventListener('input', renderRows);
   $('csCopy').addEventListener('click', async () => {
     if (!available() || !state.report) return clear();
@@ -215,7 +212,7 @@
     if (!available() || !state.report) return clear();
     clearExportUrl();
     // Build a fresh, strictly client-scoped snapshot at the moment of export.
-    const report = C.snapshot(window.DB, { client: state.selected, includeNames: $('csNames').checked });
+    const report = C.snapshot(window.DB, { client: state.selected, includeNames: true });
     const html = C.exportHtml(report);
     state.downloadUrl = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
     const anchor = document.createElement('a');

@@ -129,14 +129,6 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
   display:flex;flex:1 1 195px;flex-direction:column;gap:4px;
   font-size:12px;color:var(--ct-ink);font-weight:650;margin:0;
 }
-#panel-client-status .ct-table-controls .ct-reveal {
-  display:flex;flex:1.2 1 215px;flex-direction:row;align-items:center;
-  gap:10px;min-height:43px;padding:9px 11px;background:var(--ct-muted-surface);
-  border:1px solid var(--ct-line);border-radius:7px;cursor:pointer;box-sizing:border-box;
-}
-#panel-client-status .ct-reveal input {
-  flex:none;width:17px;height:17px;accent-color:#2563eb;
-}
 #panel-client-status .ct-privacy {font-size:12px;color:var(--ct-soft);margin:5px 0 14px;line-height:1.55;}
 #panel-client-status .ct-table-scroll {
   position:relative;overflow:auto;max-height:575px;max-width:100%;
@@ -344,12 +336,6 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
 #panel-client-status .ct-profile-header p {margin:0;color:var(--ct-soft);font-size:13px;}
 #panel-client-status .ct-label {font-size:11px!important;text-transform:uppercase;
   letter-spacing:.08em;font-weight:700;color:var(--ct-accent)!important;}
-#panel-client-status .ct-profile-reveal {
-  font-size:12px;display:flex;align-items:center;gap:8px;color:var(--ct-ink);
-  padding:8px;border-radius:7px;background:var(--ct-muted-surface);
-  border:1px solid var(--ct-line);cursor:pointer;
-}
-#panel-client-status .ct-profile-reveal input {accent-color:#2563eb;}
 #panel-client-status .ct-profile-grid {
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;
   gap:16px;min-width:0;
