@@ -75,7 +75,7 @@ const fixture = {
     assert.equal(firstRowCount,2);
     assert.equal(await page.locator('#ctColumns th').count(),21,'20 reference data columns plus View');
     const initial=await page.locator('#ctRows').innerText();
-    assert.match(initial,/Applicant 001/);
+    assert.match(initial,/RC-001/,'recorded applicant identifier is immediately visible to staff');
     assert.match(initial,/PASSPORT-SECRET-111/);
     assert.match(initial,/VISA-SECRET-123/);
     assert.match(initial,/Completed/);
