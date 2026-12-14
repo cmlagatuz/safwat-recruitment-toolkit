@@ -287,22 +287,6 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
   color:var(--ct-ink);border:1px solid var(--ct-line);border-radius:7px;
   font-size:13px;line-height:1.6;
 }
-#panel-client-status .ct-export-policy {
-  display:flex;flex-direction:column;gap:5px;
-  padding:12px 15px;margin:14px 0;
-  color:var(--ct-ink);background:var(--ct-muted-surface);
-  border:1px solid var(--ct-line);border-radius:9px;
-}
-#panel-client-status .ct-export-policy label {
-  display:flex;align-items:flex-start;gap:10px;
-  color:var(--ct-ink);font-size:12px;font-weight:650;line-height:1.55;cursor:pointer;
-}
-#panel-client-status .ct-export-policy input {
-  flex:none;width:17px;height:17px;margin:2px 0 0;accent-color:var(--focus);
-}
-#panel-client-status .ct-export-policy p {
-  margin:0 0 0 27px;font-size:12px;color:var(--ct-soft);line-height:1.45;
-}
 #panel-client-status .ct-portal #ctCopyInternal,
 #panel-client-status .ct-portal #ctRefresh {
   color:var(--ct-accent);background:var(--ct-surface);
