@@ -150,10 +150,10 @@ test('passport and linked MOFA numbers always appear without checkbox or toggle'
     assert.doesNotMatch(html,/PRIVATE-VISA-NUMBER|PRIVATE-DOCUMENT-NUMBER|PRIVATE CASE NOTES|3000000/);
     assert.doesNotMatch(html,/OTHER PASSPORT|OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET/);
   }
-  const formerOptOut=tracker.exportHtml(db,{client:'Construction A',includeNames:false});
-  assert.match(formerOptOut,/ALPHA SECRET NAME|SECOND SECRET NAME/);
-  assert.match(formerOptOut,/SECRET-PASSPORT-1234|PRIVATE-MOFA-NUMBER/);
-  assert.doesNotMatch(formerOptOut,/Withheld/);
+  const formerNamesOptOut=tracker.exportHtml(db,{client:'Construction A',includeNames:false});
+  assert.match(formerNamesOptOut,/ALPHA SECRET NAME|SECOND SECRET NAME/);
+  assert.match(formerNamesOptOut,/SECRET-PASSPORT-1234|PRIVATE-MOFA-NUMBER/);
+  assert.doesNotMatch(formerNamesOptOut,/Withheld/);
   // A matching visa under a different client cannot leak even via a forged case link.
   const bad=tracker.exportHtml(db,{client:'Resturant B',includeNames:false});
   assert.doesNotMatch(bad,/PRIVATE-MOFA-NUMBER|SECRET-PASSPORT-1234/);
