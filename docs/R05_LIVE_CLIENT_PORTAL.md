@@ -18,9 +18,11 @@ can be stale; users can refresh the toolkit after reconnecting. Status timestamp
 in offline downloads represent the moment the copy was generated.
 
 The **Download client tracker** action remains a self-contained offline HTML
-snapshot: no scripts, network requests or bearer credentials. Once downloaded,
-it does **not** update, even if the original records change. Sending it once
-cannot turn it into a cloud-controlled live page.
+snapshot: no scripts, network requests or bearer credentials. It includes
+passport numbers and explicitly linked MOFA application numbers by default,
+so verify that the recipient is authorized and use a secure transfer channel.
+Once downloaded, it does **not** update, even if the original records change.
+Sending it once cannot turn it into a cloud-controlled live page.
 
 ## Why a customer-facing live link is not automatically enabled
 
