@@ -49,7 +49,6 @@ const directorySamples=[
 ];
 const projectSamples=[
   ['client heading','#ctProjectTitle','#ctProject .cs-report'],
-  ['report names toggle','#ctProject .cs-check','#ctProject .cs-check'],
   ['report status','#csStatus','#csStatus'],
   ['report notice','#ctProject .ct-information','#ctProject .ct-information'],
   ['filter label','#ctProject .ct-table-controls label:first-child','#ctProject .cs-report'],
@@ -70,7 +69,6 @@ const projectSamples=[
 const profileSamples=[
   ['applicant name','#ctProfileTitle','#ctProfile .ct-profile-header'],
   ['applicant subtitle','#ctProfileSubtitle','#ctProfile .ct-profile-header'],
-  ['reveal option','#ctProfile .ct-profile-reveal','#ctProfile .ct-profile-reveal'],
   ['passport section','#ctProfileBody .ct-detail-card h3','#ctProfileBody .ct-detail-card'],
   ['field label','#ctProfileBody .ct-fields dt','#ctProfileBody .ct-detail-card'],
   ['field content','#ctProfileBody .ct-fields dd','#ctProfileBody .ct-detail-card'],
@@ -191,7 +189,7 @@ async function checkActionAlignment(page,mode) {
 
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),true);
-    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/DO-NOT-RELEASE/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/DO-NOT-RELEASE-111/,'recorded passport is immediately shown to staff');
     for(const mode of ['dark','black','light'])
       await checkPalette(page,mode,profileSamples,'#ctProfile .ct-profile-header');
     assert.match(await page.locator('#ctProfileTitle').innerText(),/SYNTHETIC/);

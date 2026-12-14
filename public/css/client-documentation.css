@@ -5,8 +5,6 @@
 #panel-client-status .ct-tools { display:flex; flex-wrap:wrap; gap:12px; align-items:end; margin:12px 0; }
 #panel-client-status .ct-tools label { flex:2; min-width:170px; display:flex; flex-direction:column; font-weight:600; gap:5px; font-size:13px; }
 #panel-client-status .ct-tools label:nth-child(2) { flex:1; }
-#panel-client-status .ct-tools .ct-reveal { flex:2; display:flex; flex-direction:row; align-items:center; font-weight:500; cursor:pointer; padding:10px; background:var(--paper); border:1px solid var(--rule); border-radius:7px; }
-#panel-client-status .ct-reveal input { flex:none; width:18px; height:18px; accent-color:var(--focus); }
 #panel-client-status .ct-privacy { font-size:12px; color:var(--text-soft); margin:10px 0; }
 #panel-client-status .ct-table-scroll { max-height:550px; overflow:auto; border:1px solid var(--rule); border-radius:9px; position:relative; }
 #panel-client-status .ct-table { border-collapse:separate; border-spacing:0; font-size:12px; min-width:2100px; width:max-content; }

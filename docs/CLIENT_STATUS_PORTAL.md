@@ -13,11 +13,11 @@ The read-only R-05 workspace displays a searchable directory of **clients** with
 - Candidate totals: all, active, deployed, closed (using the existing SafwatCore.state categorization); visa records, unused, allocated and used; and cases with explicitly recorded arrival dates.
 - Exact recorded recruitment-stage counts, without inferring stage history. Missing stages remain "Not recorded".
 - Visa inventory statuses from the existing statusVisa field. A USED visa does not establish embassy approval, issuance or an employee's arrival.
-- Applicant rows with temporary display references, optionally candidate names, position, nationality, current stage, linked visa record status, last update and milestone dates only when actually stored.
+- Applicant rows with temporary display references, candidate names, position, nationality, current stage, linked visa record status, last update and milestone dates only when actually stored.
 - Milestone date sources: dateOfferSent, dateOfferSigned, dateMedicalResult, dateVisaIssued, dateArrivalKsa and dateWorkStarted. Missing/invalid dates mean "not recorded".
 - A linked visa is shown only with an explicit linkedVisaId or linkedRecruitmentCaseId and only when the candidate and visa records have exactly the same selected client. Names/passports are never used to infer a relationship.
 
-Names are hidden by default in aggregate reports and can be included for an approved recipient. The **aggregate** export excludes passport identifiers, visa document numbers, salary, contacts, notes, original documents and sensitive medical details; the separate **detailed** HTML export includes passport and explicitly linked MOFA application numbers by default but excludes other visa numbers, private medical details, salary, notes and attachments. Staff may copy an **aggregate-only** status summary, download a self-contained HTML snapshot, or print/save as PDF. All exports are dated snapshots, never live links, and involve no RTDB writes or external uploads.
+Names are included automatically in authenticated staff reports and downloaded client snapshots. The **aggregate** export excludes passport identifiers, visa document numbers, salary, contacts, notes, original documents and sensitive medical details; the separate **detailed** HTML export includes passport and explicitly linked MOFA application numbers by default but excludes other visa numbers, private medical details, salary, notes and attachments. Staff may copy an **aggregate-only** status summary, download a self-contained HTML snapshot, or print/save as PDF. All exports are dated snapshots, never live links, and involve no RTDB writes or external uploads.
 
 The on-screen applicant table previews up to 100 filtered records. The downloadable HTML report and print operation include all applicant records for the chosen client. No cross-client export is supported.
 
@@ -53,17 +53,13 @@ Tasheer use colored capsules: green Completed, blue Ongoing, amber Pending,
 or gray for unknown, retaining unrecognized source values without inventing
 completion.
 
-Client reports include a Name column; the original **Include candidate names**
-checkbox still controls whether names are displayed rather than Withheld.
-Passport # and MOFA App # are **included automatically** in the
-downloaded detailed client tracker. The separate document-number checkbox
-was removed at the owner's request on 14 December 2026. No on-screen reveal
-or permission checkbox is required to populate these two export columns.
-Verify the intended recipient and approved secure transfer channel **before**
-sending this HTML, as it can be opened offline without authentication.
-Candidate names remain a separate opt-in, and other private medical dates,
-source IDs, visa numbers, salaries, source files, case notes and unapproved
-client records remain excluded.
+Client reports automatically display candidate names, Passport # and linked
+MOFA App #; the name and document-number checkboxes have been removed. No
+on-screen reveal control is necessary for authenticated staff. Verify the
+intended recipient and approved secure transfer channel **before** sending
+this HTML, which can be opened offline without authentication. Other private
+medical dates, source IDs, visa numbers, salaries, source files, case notes
+and unapproved client records remain excluded from the download.
 
 ## Live internal updates versus external client links
 
@@ -96,9 +92,9 @@ An isolated Chromium check, `tests/client-theme-browser.cjs`, loads the real CSS
 
 R-05 now uses **three distinct internal views** instead of showing the directory, report table and applicant dialog simultaneously. The directory has selectable client cards. Selecting a card opens a dedicated Applicants page with a blue gradient header, 20 reference-aligned data columns plus View, pale sticky table headings, alternating white/gray rows, horizontal scrolling, semantically color-coded status pills, search/stage filtering and page controls. The *View* action opens a full-screen-in-workspace applicant profile, not a modal, with the same six information groups observed in the reference and an additional timeline containing only source-recorded dated events. Breadcrumbs and project/back navigation are available, with history fragments (`#r05`, `#r05/project/<encoded-client>` and `/applicant/<row-index>`) for internal navigation. These fragments are **not sharing links or authorization tokens**; external client access remains unavailable.
 
-The Applicant profile's Remark section is **read-only** for this release. It can show the existing case notes when private details have deliberately been revealed; it never creates an unverified remark or writes directly to RTDB. Staff must use the existing R-02 candidate editor to update notes. The reference site's Submit Remark behavior is not copied because Safwat has no audited project-specific remarks subsystem or client-grant policy.
+The Applicant profile's Remark section is **read-only** for this release. It shows existing case notes immediately to authenticated staff; it never creates an unverified remark or writes directly to RTDB. Staff must use the existing R-02 candidate editor to update notes. The reference site's Submit Remark behavior is not copied because Safwat has no audited project-specific remarks subsystem or client-grant policy.
 
-The table shows staff-authorized candidate names, but personal identifiers, birth/medical dates and visa numbers are obscured until the staff member enables the on-screen reveal option. Reveal resets on client changes and sign-out. The existing include-names checkbox controls **only recipient exports**; both export types remain client-scoped, minimized, self-contained and explicitly dated. Missing field values are displayed as blanks/Not recorded, never simulated Completed badges; an Expired badge is calculated only from a valid medical expiry date relative to Asia/Riyadh. No new applicant fields, data migration, or client-project memberships are written.
+The table shows staff-authorized candidate names, personal identifiers, birth/medical dates and linked visa identifiers immediately. Switching clients or signing out clears the previous view. There are no reveal or include-names checkboxes; both export types remain client-scoped, minimized, self-contained and explicitly dated. Missing field values are displayed as blanks/Not recorded, never simulated Completed badges; an Expired badge is calculated only from a valid medical expiry date relative to Asia/Riyadh. No new applicant fields, data migration, or client-project memberships are written.
 
 ## R-05 Level 2 and Level 3: detailed tracker and applicant profile
 

@@ -75,7 +75,7 @@ const fixture = {
     assert.equal(await page.locator('#ctRows tr').count(),2);
     assert.match(await page.locator('#csStatus').innerText(), /Alpha Demo only/);
     assert.equal(await page.locator('#csRows tr').count(), 2);
-    assert.equal(await page.locator('#csRows tr').first().locator('td').nth(1).innerText(), 'Hidden');
+    assert.equal(await page.locator('#csRows tr').first().locator('td').nth(1).innerText(), 'Alpha Private Name');
     assert.match(await page.locator('#csMetrics').textContent(), /Applicants/);
     assert.equal(await page.locator('#csRows').innerText().then(s => s.includes('Other Client Secret')), false);
     assert.match(await page.locator('#csRows tr').nth(1).innerText(), /Not linked/, 'foreign-client visa must not join');
@@ -91,21 +91,19 @@ const fixture = {
     });
     mark('download client HTML snapshot');
     await page.locator('#csExport').click();
-    mark('read redacted snapshot');
+    mark('read automatically named snapshot');
     const html = await page.evaluate(async () => await (await fetch(window.__clientStatusDownload)).text());
     assert.match(html, /Alpha Demo/);
-    assert.doesNotMatch(html, /Alpha Private Name|Second Private Name|Other Client Secret/);
+    assert.match(html, /Alpha Private Name|Second Private Name/);
+    assert.doesNotMatch(html, /Other Client Secret|Withheld/);
     assert.doesNotMatch(html, /PRIVATE-PASSPORT|PRIVATE-VISA-DOCUMENT|9999/);
     assert.doesNotMatch(html, /<script/i);
     assert.match(html, /Snapshot|snapshot/);
 
-    mark('toggle candidate names');
-    await page.locator('#csNames').check();
+    mark('verify no name toggle is needed');
+    assert.equal(await page.locator('#csNames').count(),0);
     assert.match(await page.locator('#csRows').innerText(), /Alpha Private Name/);
-    await page.locator('#csExport').click();
-    const named = await page.evaluate(async () => await (await fetch(window.__clientStatusDownload)).text());
-    assert.match(named, /Alpha Private Name/);
-    assert.doesNotMatch(named, /Other Client Secret|PRIVATE-PASSPORT|PRIVATE-VISA-DOCUMENT/);
+    assert.doesNotMatch(html, /Other Client Secret|PRIVATE-PASSPORT|PRIVATE-VISA-DOCUMENT/);
 
     await page.locator('#csRowSearch').fill('Nurse');
     assert.equal(await page.locator('#csRows tr').count(), 1);
@@ -135,6 +133,6 @@ const fixture = {
     mark('final assertions');
     assert.deepEqual(errors, [], 'no uncaught exceptions');
     assert.deepEqual(blocked, [], 'client report never makes a network request');
-    console.log('R-05 Chromium PASS: directory, scope isolation, redacted and named reports, filtered UI, full print and session cleanup.');
+    console.log('R-05 Chromium PASS: directory, scope isolation, automatically named reports, filtered UI, full print and session cleanup.');
   } finally { clearTimeout(watchdog); await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

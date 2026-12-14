@@ -20,7 +20,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
-### 2026-12-14 — R-05 download includes Passport # and MOFA App # automatically (current)
+### 2026-12-14 — R-05 default visible staff identifiers and names in exports (follow-up)
+
+- The owner reported `Withheld` in the HTML export and requested elimination of name and reveal checkboxes. R-05 now shows authenticated staff the selected client's recorded names, passport/medical/visa identifiers and existing internal remarks immediately. Removed `csNames`, `ctReveal` and `ctProfileReveal` controls from the UI.
+- Detailed and aggregate HTML exports automatically include selected-client candidate names. Detailed exports still include passport # and same-client explicitly linked MOFA App # only; medical dates, visa numbers, source IDs, notes, salaries, attachments and unrelated clients remain excluded. Aggregate HTML continues to exclude passport and document identifiers. Offline files require approved recipients and secure delivery.
+- Tests exercise immediately visible staff details, exported names without controls, client isolation, no network leakage and sign-out cleanup. Verify CI, PR merge, then main-to-Firebase Hosting release and live asset parity before claiming deployment. No rule, account, database or external client-grant changes.
+
+### 2026-12-14 — R-05 download includes Passport # and MOFA App # automatically (prior release)
 
 - The owner explicitly removed the extra document-number approval checkbox from the R-05 tracker. The detailed offline HTML export **always** includes the selected client's recorded passport numbers and same-client, explicitly linked MOFA application numbers, without requiring `ctExportDocs` or an `includeDocumentIds` opt-in. These are requested report fields, not a public live link.
 - Candidate **names** remain under the existing `csNames` include-names checkbox. The on-screen private identifier reveal in the internal applicant table/profile is unchanged. Report construction still uses `safeColumns` and same-client explicit case↔visa linkage, excluding medical data, raw case IDs, other visa numbers, financial data, notes and other clients. The aggregate R-05 export remains minimized separately.

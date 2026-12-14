@@ -75,13 +75,14 @@ const fixture = {
     assert.equal(firstRowCount,2);
     assert.equal(await page.locator('#ctColumns th').count(),21,'20 reference data columns plus View');
     const initial=await page.locator('#ctRows').innerText();
-    assert.match(initial,/Applicant 001/);
-    assert.match(initial,/••••/);
+    assert.match(initial,/RC-001/,'recorded applicant identifier is immediately visible to staff');
+    assert.match(initial,/PASSPORT-SECRET-111/);
+    assert.match(initial,/VISA-SECRET-123/);
     assert.match(initial,/Completed/);
     assert.match(initial,/Processing/);
     assert.match(initial,/Not linked/);
     assert.match(initial,/SECRET ALPHA NAME/,'authorized applicant names are visible in staff view');
-    assert.doesNotMatch(initial,/PASSPORT-SECRET-111|FOREIGN CLIENT SECRET/);
+    assert.doesNotMatch(initial,/FOREIGN CLIENT SECRET|PASSPORT-OTHER/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),true);
     assert.equal(await page.locator('#ctProject').isVisible(),false);
@@ -90,8 +91,8 @@ const fixture = {
       assert.match(await page.locator('#ctProfileBody').innerText(),new RegExp(heading));
     }
     assert.match(page.url(),/\/applicant\/0$/);
-    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Expired/,'private medical status must remain hidden until reveal');
-    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/,'recorded medical expiry is visible immediately');
+    assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
     await page.goBack();
     await page.waitForFunction(()=>!document.querySelector('#ctProject').hidden);
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
@@ -99,12 +100,13 @@ const fixture = {
     assert.equal(await page.locator('#ctProfile').isVisible(),true);
     await page.locator('#ctClose').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
-    await page.locator('#ctReveal').check();
+    for(const id of ['#ctReveal','#ctProfileReveal','#csNames'])
+      assert.equal(await page.locator(id).count(),0,id+' obsolete checkbox removed');
     assert.match(await page.locator('#ctRows').innerText(),/PASSPORT-SECRET-111/);
     assert.match(await page.locator('#ctRows').innerText(),/VISA-SECRET-123/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
-    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/,'valid recorded medical expiry is shown after reveal');
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/,'valid recorded medical expiry is shown immediately');
     await page.locator('#ctClose').click();
 
     await page.evaluate(()=>{
@@ -114,28 +116,29 @@ const fixture = {
       };
     });
     await page.locator('#ctDownload').click();
-    const redacted=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
-    assert.match(redacted,/Construction Demo/);
-    assert.match(redacted,/Police Clearance/);
-    assert.match(redacted,/Applicant Reference/);
-    assert.match(redacted,/Visa Issued Date/);
-    assert.match(redacted,/Last Record Activity/);
-    assert.match(redacted,/class="table-scroll"/);
-    assert.match(redacted,/class="status ongoing">Ongoing/);
-    assert.doesNotMatch(redacted,/Expected visa stamping|Visa inventory status|Manpower status/i);
-    assert.match(redacted,/PASSPORT-SECRET-111/,'passport included without a checkbox');
-    assert.match(redacted,/MOFA-SECRET-112/,'linked MOFA application included without a checkbox');
-    assert.doesNotMatch(redacted,/VISA-SECRET-123|SECRET ALPHA NAME|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30/);
+    const snapshot=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
+    assert.match(snapshot,/Construction Demo/);
+    assert.match(snapshot,/Police Clearance/);
+    assert.match(snapshot,/Applicant Reference/);
+    assert.match(snapshot,/Visa Issued Date/);
+    assert.match(snapshot,/Last Record Activity/);
+    assert.match(snapshot,/class="table-scroll"/);
+    assert.match(snapshot,/class="status ongoing">Ongoing/);
+    assert.doesNotMatch(snapshot,/Expected visa stamping|Visa inventory status|Manpower status/i);
+    assert.match(snapshot,/PASSPORT-SECRET-111/,'passport included without a checkbox');
+    assert.match(snapshot,/MOFA-SECRET-112/,'linked MOFA application included without a checkbox');
+    assert.match(snapshot,/SECRET ALPHA NAME/,'names included without a checkbox');
+    assert.doesNotMatch(snapshot,/Withheld|VISA-SECRET-123|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30/);
     assert.equal(await page.locator('#ctExportDocs').count(),0,'obsolete document opt-in must be removed');
-    assert.doesNotMatch(await page.locator('#ctTracker').innerText(),/Include passport numbers and MOFA application numbers|Leave unchecked for redacted reports/);
-    assert.doesNotMatch(redacted,/<script|<iframe|<img/i);
+    assert.doesNotMatch(await page.locator('#ctTracker').innerText(),/Include passport numbers and MOFA application numbers|Leave unchecked for snapshot reports/);
+    assert.doesNotMatch(snapshot,/<script|<iframe|<img/i);
 
     // Exercise the downloaded HTML as a document, not only a string:
     // header cells must be wide enough to read and fit within a local
     // horizontal scroll region on desktop and mobile without clipped text.
     const offline=await browser.newPage({viewport:{width:1280,height:860}});
     try {
-      await offline.setContent(redacted,{waitUntil:'domcontentloaded'});
+      await offline.setContent(snapshot,{waitUntil:'domcontentloaded'});
       assert.equal(await offline.locator('thead th').count(),17);
       const wide=await offline.evaluate(()=>{
         const box=document.querySelector('.table-scroll');
@@ -167,16 +170,16 @@ const fixture = {
     }finally{await offline.close();}
 
 
-    await page.locator('#csNames').check();
+    assert.equal(await page.locator('#csNames').count(),0);
     assert.match(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME/);
-    assert.equal(await page.locator('#ctReveal').isChecked(),true);
+    assert.equal(await page.locator('#ctReveal').count(),0);
     assert.match(await page.locator('#ctProjectTitle').innerText(),/Construction Demo/);
     await page.locator('#ctDownload').click();
     const named=await page.evaluate(async()=>await(await fetch(window.__trackerUrl)).text());
     assert.match(named,/SECRET ALPHA NAME/);
     assert.match(named,/PASSPORT-SECRET-111|MOFA-SECRET-112/);
     assert.doesNotMatch(named,/FOREIGN CLIENT SECRET|PASSPORT-OTHER|VISA-SECRET-123/);
-    // Names retain their separate recipient checkbox. Document identifiers do not.
+    // Names and identifiers require no additional checkbox.
     assert.match(await page.locator('#ctTracker').innerText(),/Download client tracker/);
 
     // An internal live link is only a route within the approved staff app; it
@@ -208,8 +211,7 @@ const fixture = {
     assert.equal(await page.locator('#ctDirectory').isVisible(),true);
     await page.locator('.cs-project').filter({hasText:'Restaurant Demo'}).click();
     assert.equal(await page.locator('#ctProject').isVisible(),true);
-    assert.equal(await page.locator('#ctReveal').isChecked(),false,'identifiers reset on client change');
-    assert.equal(await page.locator('#ctReveal').isChecked(),false,'sensitive display resets on client change');
+    assert.match(await page.locator('#ctRows').innerText(),/FOREIGN CLIENT SECRET|PASSPORT-OTHER/,'selected client details visible immediately');
     assert.equal(await page.locator('#ctRows tr').count(),1);
     assert.doesNotMatch(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME|PASSPORT-SECRET-111/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
@@ -217,10 +219,10 @@ const fixture = {
     await page.evaluate(()=>document.body.classList.remove('ent-authenticated'));
     await page.waitForFunction(()=>document.querySelectorAll('#ctRows tr').length===0);
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
-    assert.equal(await page.locator('#ctReveal').isChecked(),false);
+    assert.equal(await page.locator('#ctReveal').count(),0);
     assert.equal(await page.locator('#ctProfileBody').innerText(),'');
     assert.deepEqual(errors,[],'no page exceptions');
     assert.deepEqual(external,[],'no applicant data sent to a server');
-    console.log('R-05 documentation Chromium PASS: no document checkbox; passport/MOFA default export, client isolation, protected staff view, formatting, and sign-out cleanup.');
+    console.log('R-05 documentation Chromium PASS: names and identifiers immediate, no privacy controls, client isolation, staff-only view and sign-out cleanup.');
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
