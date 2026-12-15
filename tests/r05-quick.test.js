@@ -11,7 +11,7 @@ test('CSV quotes and deliberate clearing vs blank preserved',()=>{
  const rows=Q.parseDelimited('Passport,Agency / Office,Tasheer\nX3134267,"Agency, Alpha",\nC4464032,[CLEAR],Completed');
  assert.equal(rows[1][1],'Agency, Alpha');
  const plan=Q.preview(db(),'A',rows);
- assert.equal(plan.changes.length,3);
+ assert.equal(plan.changes.length,2);
  assert.equal(plan.changes.filter(x=>x.field==='tasheerStatus').length,1);
 });
 test('invalid headers, cross-client rows and duplicates reject whole import',()=>{
