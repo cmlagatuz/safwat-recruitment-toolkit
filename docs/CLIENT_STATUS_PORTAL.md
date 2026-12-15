@@ -152,3 +152,10 @@ The live public/share-link feature remains blocked until that backend and access
 - public/index.html, public/js/toolkit-guide.js: authenticated sidebar and guide.
 
 Run npm run check, TZ=Asia/Riyadh npm test, all Chromium suites and Firebase emulator tests in the GitHub workflow. Confirm PR, successful main CI and live asset parity before declaring R-05 deployed. This feature does not change account roles, RTDB rules, production records or credential storage.
+
+
+## 2026-12-15 — Editing entry points
+
+- R-05 adds **Add Applicant**, **Edit Applicant** and **Edit Linked Visa** controls for verified editors/admins. Candidate actions reuse the existing R-02 editor; visa action opens the linked R-01 form only for a same-client explicitly linked visa. Client selection prepopulates new candidate forms. Viewer accounts remain read-only.
+- R-02 stable row Edit action now routes to the current candidate form without depending on table header text. Existing recruitment case editor now includes previously missing recorded passport/birth dates, medical/formality fields, flight milestones and internal remarks without overwriting absent optional fields on unrelated edits.
+- Validate with tests and Firebase CI; multi-passport search, bulk editing and Excel update are separate planned releases.

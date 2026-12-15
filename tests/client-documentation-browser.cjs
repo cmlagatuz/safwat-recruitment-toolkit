@@ -60,6 +60,17 @@ const fixture = {
     assert.equal(await page.locator('#ctProject').isVisible(),true);
     assert.match(page.url(),/#r05\/project\/Construction%20Demo$/);
     assert.match(await page.locator('.ct-bluehead').innerText(),/Applicants/);
+    assert.equal(await page.locator('#ctAddApplicant').isVisible(),false,'a read-only fixture has no edit access');
+    await page.evaluate(()=>{
+      window.firebase={auth:()=>({currentUser:{uid:'staff-fixture',emailVerified:true,isAnonymous:false}})};
+      window.EntRbac={myRecord:{uid:'staff-fixture',role:'editor'}};
+      window._entEditCase=id=>{window.__editorOpened=id==null?'NEW':id;};
+      window.openVisaForm=id=>{window.__visaEditorOpened=id;};
+    });
+    await page.locator('#ctRefresh').click();
+    assert.equal(await page.locator('#ctAddApplicant').isVisible(),true);
+    await page.locator('#ctAddApplicant').click();
+    assert.equal(await page.evaluate(()=>window.__editorOpened),'NEW');
     assert.equal(await page.locator('.ct-table-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
     const firstRowCount = await page.locator('#ctRows tr').count();
     if (firstRowCount !== 2) {
@@ -86,6 +97,12 @@ const fixture = {
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),true);
     assert.equal(await page.locator('#ctProject').isVisible(),false);
+    assert.equal(await page.locator('#ctEditApplicant').isVisible(),true);
+    assert.equal(await page.locator('#ctEditVisa').isVisible(),true);
+    await page.locator('#ctEditApplicant').click();
+    assert.equal(await page.evaluate(()=>window.__editorOpened),'RC-001');
+    await page.locator('#ctEditVisa').click();
+    assert.equal(await page.evaluate(()=>window.__visaEditorOpened),'VR-001');
     for (const heading of ['Passport Details','Medical Information','Additional Information',
       'Visa Information','Flight Information','Remark','Recorded milestones']) {
       assert.match(await page.locator('#ctProfileBody').innerText(),new RegExp(heading));

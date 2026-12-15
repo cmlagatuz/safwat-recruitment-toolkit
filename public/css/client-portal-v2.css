@@ -396,3 +396,11 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
   body.cs-print #ctOverview {border:0!important;background:white!important;}
   body.cs-print #csSummary>h3 {height:auto!important;font-size:16px!important;overflow:visible!important;}
 }
+
+/* R-05 editing actions use the existing authenticated R-01 and R-02 forms. */
+#panel-client-status .ct-manage-action {min-height:38px;flex:none;padding:8px 13px;border-radius:7px;background:var(--focus);color:var(--paper);font:inherit;font-size:13px;font-weight:700;border:1px solid var(--focus);cursor:pointer;}
+#panel-client-status .ct-manage-action.secondary {background:var(--paper-raised);color:var(--text);border-color:var(--rule);}
+#panel-client-status .ct-profile-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-left:auto;}
+#panel-client-status .ct-project-intro #ctAddApplicant {margin-left:auto;}
+#panel-client-status .ct-manage-action:focus-visible {outline:3px solid var(--focus);outline-offset:3px;}
+#panel-client-status .ct-manage-action[hidden] {display:none!important;}
