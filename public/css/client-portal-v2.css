@@ -404,3 +404,7 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
 #panel-client-status .ct-project-intro #ctAddApplicant {margin-left:auto;}
 #panel-client-status .ct-manage-action:focus-visible {outline:3px solid var(--focus);outline-offset:3px;}
 #panel-client-status .ct-manage-action[hidden] {display:none!important;}
+
+/* R-05 editing errors are visible beside the profile actions, not hidden in the project report. */
+#panel-client-status .ct-edit-feedback { margin:10px 16px; padding:10px 12px; border-radius:7px; border:1px solid var(--rule); border-left:3px solid var(--focus); background:var(--paper); color:var(--text); font-size:13px; line-height:1.5; }
+#panel-client-status .ct-edit-feedback[hidden] {display:none!important;}

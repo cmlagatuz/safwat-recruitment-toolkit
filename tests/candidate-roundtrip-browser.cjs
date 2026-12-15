@@ -45,12 +45,20 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
     // Real RTDB lists can contain empty visa slots. The R-05 tracker safely
     // filters them; the shared editor must do the same when gathering datalists.
-    await page.evaluate(()=>window.DB.visaRecords.push(null));
+    await page.evaluate(()=>{
+      const foreign={...window.DB.recruitmentCases[0],client:'Demo Client South',
+        id:'RC-000001',name:'WRONG CLIENT SYNTHETIC RECORD'};
+      window.DB.recruitmentCases.unshift(foreign);
+      window.DB.visaRecords.push(null);
+    });
     await page.locator('#ctEditApplicant').click();
     try { await page.waitForSelector('#rcOverlay.open', {timeout:1500}); }
-    finally { await page.evaluate(()=>window.DB.visaRecords.pop()); }
+    finally { await page.evaluate(()=>{
+      window.DB.visaRecords.pop();
+      window.DB.recruitmentCases.shift();
+    }); }
     assert.equal(await page.locator('#rc_name').inputValue(),'Demo Candidate 1',
-      'a null entry in unrelated visa inventory must not block applicant editing');
+      'R-05 edits its exact selected client case even with duplicate IDs and null inventory rows');
     await page.locator('#rc_cancel').click();
     await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
     await page.locator('[data-tab="pipeline"]').click();

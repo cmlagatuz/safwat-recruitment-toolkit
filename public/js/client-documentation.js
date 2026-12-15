@@ -170,6 +170,16 @@
     '<div class="ct-profile-actions"><button type="button" class="ct-manage-action" id="ctEditApplicant" hidden>Edit Applicant</button>'+
     '<button type="button" class="ct-manage-action secondary" id="ctEditVisa" hidden>Edit Linked Visa</button></div>';
   profile.append(profileHeader);
+  const editFeedback=node('p','', 'ct-edit-feedback');
+  editFeedback.id='ctEditFeedback';
+  editFeedback.setAttribute('role','status');
+  editFeedback.setAttribute('aria-live','polite');
+  editFeedback.hidden=true;
+  profile.append(editFeedback);
+  function announceEdit(message){
+    editFeedback.textContent=message||'';
+    editFeedback.hidden=!message;
+  }
   const profileBody=node('div',undefined,'ct-profile-grid');
   profileBody.id='ctProfileBody';
   profile.append(profileBody);
@@ -375,6 +385,7 @@
   }
   function goApplicant(index,push){
     if(!authenticated()||!state.client)return scrub();
+    announceEdit('');
     const fresh=recordModel();
     if(!Number.isSafeInteger(index)||index<0||index>=fresh.rows.length){
       goProject(state.client,false,false);return;
@@ -454,8 +465,22 @@
     const input=$('rc_client');if(input&&$('rcOverlay')?.classList.contains('open')){input.value=state.client;input.dispatchEvent(new Event('input',{bubbles:true}));}
   });
   $('ctEditApplicant').addEventListener('click',()=>{
-    if(!editable())return;const rec=sourceRecord();
-    if(rec&&typeof window._entEditCase==='function')window._entEditCase(rec.id);
+    if(!editable())return announceEdit('Editing requires an approved, verified editor or administrator session.');
+    const rec=sourceRecord();
+    if(!rec||!rec.id)return announceEdit('Applicant reference is missing. Refresh records and try again.');
+    if(typeof window._entEditCase!=='function')
+      return announceEdit('The candidate form did not load. Refresh the toolkit and try again.');
+    try{
+      // Pass the exact selected case, not only its ID: imported datasets may
+      // have duplicate IDs in different clients.
+      const result=window._entEditCase(rec);
+      if(result===false||!$('rcOverlay')?.classList.contains('open'))
+        return announceEdit('Unable to open the applicant form. Refresh records or use R-02 Recruitment Pipeline.');
+      announceEdit('');
+    }catch(error){
+      console.error('[R-05] Unable to open selected applicant editor',error);
+      announceEdit('The applicant form could not be opened. Refresh records or use R-02 Recruitment Pipeline.');
+    }
   });
   $('ctEditVisa').addEventListener('click',()=>{
     if(!editable())return;const visa=linkedVisaForCurrent();
