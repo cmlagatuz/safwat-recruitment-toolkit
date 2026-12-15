@@ -59,8 +59,17 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     }); }
     assert.equal(await page.locator('#rc_name').inputValue(),'Demo Candidate 1',
       'R-05 edits its exact selected client case even with duplicate IDs and null inventory rows');
-    await page.locator('#rc_cancel').click();
+    await page.locator('#rc_notes').fill('Synthetic R-05 note update');
+    await page.locator('#rc_save').click();
     await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
+    await page.waitForFunction(()=>document.querySelector('#ctProfileBody .ct-remark-copy')?.textContent==='Synthetic R-05 note update');
+    const savedFromProfile=await page.evaluate(()=>window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(row=>row.id==='RC-000001'&&row.client==='Demo Client North')?.notes);
+    assert.equal(savedFromProfile,'Synthetic R-05 note update','R-05 save must persist through the existing cloud coordinator');
+    // A missing editor must give the staff a visible explanation, not a no-op.
+    await page.evaluate(()=>{window.__realProfileEditor=window._entEditCase;window._entEditCase=undefined;});
+    await page.locator('#ctEditApplicant').click();
+    assert.match(await page.locator('#ctEditFeedback').innerText(),/form did not load/i);
+    await page.evaluate(()=>{window._entEditCase=window.__realProfileEditor;delete window.__realProfileEditor;});
     await page.locator('[data-tab="pipeline"]').click();
 
     const backend = id => page.evaluate(id => window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(c => c.id === id), id);
