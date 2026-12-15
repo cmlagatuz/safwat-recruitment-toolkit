@@ -10,7 +10,7 @@ function db(){return {recruitmentCases:[
   {id:'RC-6',name:'F',client:'Client A',passport:'dup111'}],
   visaRecords:[{id:'VR-1',client:'Client A',linkedRecruitmentCaseId:'RC-1',candidateVisaDate:null,statusVisa:'ALLOCATED'}]};}
 test('paste Excel/Markdown passport column, dedupe, exact same-client match and ambiguous handling',()=>{
-  const d=db(),s=C.findCandidates(d,'Client A','| SAMPLEPASS001 |\n| -------- |\n| x3005859 |\n| SAMPLEPASS001 |\n| DUP111 |\n| SAMPLEPASS004 |\n| UNKNOWNPASS999 |');
+  const d=db(),s=C.findCandidates(d,'Client A','| SAMPLEPASS001 |\n| -------- |\n| samplepass002 |\n| SAMPLEPASS001 |\n| DUP111 |\n| SAMPLEPASS004 |\n| UNKNOWNPASS999 |');
   assert.deepEqual(s.matches.map(x=>x.id),['RC-1','RC-2']);
   assert.deepEqual(s.duplicates,['SAMPLEPASS001']);
   assert.deepEqual(s.ambiguous,[{passport:'DUP111',count:2}]);
