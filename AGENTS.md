@@ -20,6 +20,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-15 — R-05 multi-passport reviewed bulk editing (second release)
+- Added client-scoped paste search (`public/js/client-bulk-core.js` and UI/CSS) with exact matching and separate unmatched, duplicates and ambiguous results. Editor/admin can apply up to 10 validated fields to up to 200 selected candidates with review of old/new values, explicit clearing, cloud-version/session checks and one confirmed existing `dbSave` call. Only same-client explicit visa links can be bulk-edited for R-01 fields; no automatic visa assignment or passport/MOFA mass-overwrite.
+- No new RTDB rules, cloud collection, roles, bulk delete, external client access or production candidate data. Verify unit, Chromium, rules emulator PR checks and main Firebase release. Exports remain unchanged.
+
 ### 2026-12-15 — R-05 editing entry points (first enhancement release)
 - R-05 adds editor/admin-only Add Applicant, Edit Applicant and Edit Linked Visa actions using the existing R-02 and R-01 editors; R-02 Edit is matched by its stable row action before fallback heading detection. Candidate form 070 exposes additional recorded personal dates, medical/formality status, mobilization and internal remarks; missing optional fields remain absent unless explicitly entered. No new database or permission model.
 - Verify all CI jobs in the feature PR, merge after green, confirm main Firebase Hosting release. Multi-passport bulk editing and Excel updates follow separately; no production candidate edits or RTDB rules changes in this release.

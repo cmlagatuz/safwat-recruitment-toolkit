@@ -1,0 +1,44 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const C=require('../public/js/client-bulk-core.js');
+function db(){return {recruitmentCases:[
+  {id:'RC-1',name:'A',client:'Client A',passport:'X3134267',stage:'MEDICAL ON PROGRESS',policeClearanceStatus:'Pending',notes:'Keep',linkedVisaId:'VR-1'},
+  {id:'RC-2',name:'B',client:'Client A',passport:'X3005859',policeClearanceStatus:'Processing'},
+  {id:'RC-3',name:'C',client:'Client A',passport:'C4464032'},
+  {id:'RC-4',name:'D',client:'Client B',passport:'W7389881'},
+  {id:'RC-5',name:'E',client:'Client A',passport:'DUP111'},
+  {id:'RC-6',name:'F',client:'Client A',passport:'dup111'}],
+  visaRecords:[{id:'VR-1',client:'Client A',linkedRecruitmentCaseId:'RC-1',candidateVisaDate:null,statusVisa:'ALLOCATED'}]};}
+test('paste Excel/Markdown passport column, dedupe, exact same-client match and ambiguous handling',()=>{
+  const d=db(),s=C.findCandidates(d,'Client A','| X3134267 |\n| -------- |\n| x3005859 |\n| X3134267 |\n| DUP111 |\n| W7389881 |\n| Z9999999 |');
+  assert.deepEqual(s.matches.map(x=>x.id),['RC-1','RC-2']);
+  assert.deepEqual(s.duplicates,['X3134267']);
+  assert.deepEqual(s.ambiguous,[{passport:'DUP111',count:2}]);
+  assert.deepEqual(s.missing,['W7389881','Z9999999']);
+});
+test('multi-field patch preserves untouched records and fields; rollback restores state',()=>{
+  const d=db(),old=JSON.stringify(d);
+  const plan=C.preview(d,'Client A',['RC-1','RC-2'],[{field:'policeClearanceStatus',mode:'set',value:'Completed'},{field:'medicalFitDate',mode:'set',value:'2026-12-15'}]);
+  assert.equal(plan.selectedCount,2);assert.equal(plan.changedCount,2);assert.equal(plan.changes.length,4);
+  const rollback=C.apply(d,plan,'2026-12-15T12:00:00Z');
+  assert.equal(d.recruitmentCases[0].policeClearanceStatus,'Completed');
+  assert.equal(d.recruitmentCases[0].notes,'Keep');assert.equal(d.recruitmentCases[2].medicalFitDate,undefined);
+  rollback();assert.equal(JSON.stringify(d),old);
+});
+test('linked visa fields require same-client explicit unambiguous case relationship',()=>{
+  const d=db();assert.throws(()=>C.preview(d,'Client A',['RC-2'],[{field:'visa.statusVisa',mode:'set',value:'USED'}]),/linked visa/);
+  const plan=C.preview(d,'Client A',['RC-1'],[{field:'visa.statusVisa',mode:'set',value:'USED'},{field:'visa.candidateVisaDate',mode:'set',value:'2026-12-15'}]);
+  C.apply(d,plan);assert.equal(d.visaRecords[0].statusVisa,'USED');assert.equal(d.visaRecords[0].candidateVisaDate,'2026-12-15');
+});
+test('rejects empty field selections, invalid dates, duplicates and other-client IDs',()=>{
+  const d=db();
+  assert.throws(()=>C.preview(d,'Client A',['RC-4'],[{field:'stage',mode:'set',value:'DEPLOYED'}]),/stale/);
+  assert.throws(()=>C.preview(d,'Client A',['RC-1'],[{field:'medicalFitDate',mode:'set',value:'2026-02-30'}]),/valid/);
+  assert.throws(()=>C.preview(d,'Client A',['RC-1'],[{field:'agency',mode:'set',value:'A'},{field:'agency',mode:'clear'}]),/duplicate/);
+  assert.throws(()=>C.preview(d,'Client A',['RC-1'],[]),/Choose/);
+});
+test('selected missing value is cleared only through explicit clear mode',()=>{
+  const d=db();const plan=C.preview(d,'Client A',['RC-1'],[{field:'policeClearanceStatus',mode:'clear'}]);
+  C.apply(d,plan);assert.equal(d.recruitmentCases[0].policeClearanceStatus,'');
+  assert.throws(()=>C.preview(d,'Client A',['RC-1'],[{field:'agency',mode:'set',value:''}]),/Enter/);
+});
