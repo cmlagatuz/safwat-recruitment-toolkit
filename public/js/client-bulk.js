@@ -19,7 +19,7 @@
  const overlay=make('div',undefined,'cm-overlay');overlay.id='cmOverlay';overlay.hidden=true;
  overlay.innerHTML='<section class="cm-dialog" role="dialog" aria-modal="true" aria-labelledby="cmTitle">'+
  '<div class="cm-heading"><div><p class="cm-muted">R-05 / Applicant Management</p><h2 id="cmTitle">Bulk Edit by Passport</h2><p id="cmClientName" class="cm-muted"></p></div><button id="cmClose" class="cm-secondary" type="button">Close</button></div>'+
- '<label for="cmPaste">Paste passports, one per line or from Excel</label><textarea id="cmPaste" rows="5" spellcheck="false" autocomplete="off" placeholder="X3134267&#10;X3005859&#10;C4464032"></textarea>'+
+ '<label for="cmPaste">Paste passports, one per line or from Excel</label><textarea id="cmPaste" rows="5" spellcheck="false" autocomplete="off" placeholder="SAMPLEPASS001&#10;SAMPLEPASS002&#10;SAMPLEPASS003"></textarea>'+
  '<p class="cm-muted">Exact client-scoped matching; accepts line breaks, tabs, commas and Markdown tables.</p>'+
  '<div class="cm-actions"><button id="cmFind" class="cm-primary" type="button">Find Applicants</button><button id="cmReset" class="cm-secondary" type="button">Clear</button></div>'+
  '<p id="cmSummary" role="status" aria-live="polite" class="cm-status"></p><div id="cmWarnings"></div><div id="cmMatches"></div>'+

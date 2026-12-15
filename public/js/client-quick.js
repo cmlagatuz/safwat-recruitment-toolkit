@@ -21,7 +21,7 @@
    '<button id="cqClose" type="button" class="cm-secondary">Close</button></div>'+
    '<p class="cm-muted">Use a Passport Number column and any of the supported R-05 field headers. Every row applies only to its exact matching candidate. Empty cells mean leave unchanged; enter [CLEAR] to remove an existing value.</p>'+
    '<label for="cqPaste">Paste Excel cells (tab-separated) or CSV with headers</label>'+
-   '<textarea id="cqPaste" spellcheck="false" rows="6" placeholder="Passport Number&#9;Tasheer&#9;Medical Fit Date&#10;X3134267&#9;Completed&#9;2026-12-15"></textarea>'+
+   '<textarea id="cqPaste" spellcheck="false" rows="6" placeholder="Passport Number&#9;Tasheer&#9;Medical Fit Date&#10;SAMPLEPASS001&#9;Completed&#9;2026-12-15"></textarea>'+
    '<div class="cm-actions"><label for="cqFile" class="cm-muted">Or choose a local Excel/CSV file:</label><input type="file" id="cqFile" accept=".xlsx,.xls,.xlsm,.csv,.tsv,.txt">'+
    '<button id="cqTemplate" type="button" class="cm-secondary">Download CSV template</button></div>'+
    '<p class="cm-muted">Files are processed in your browser. Unmatched, duplicate or invalid records block the entire update; there is no automatic candidate creation.</p>'+
