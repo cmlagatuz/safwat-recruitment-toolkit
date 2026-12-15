@@ -10,7 +10,8 @@ The application shell loads classic scripts in the same order as before extracti
 | `public/js/toolkit-core.js` | Pure data, dates, validation, CSV and operations calculations |
 | `public/js/persistence.js` | Immutable snapshots, revision checks and dirty-data guard |
 | `public/js/operations.js` | Read-only Operations dashboard |
-| `public/js/client-status-core.js`, `public/js/client-status.js`, `public/css/client-status.css` | R-05 internal client-scoped read-only recruitment/visa status reports and snapshot exports |
+| `public/js/client-status-core.js`, `public/js/client-status.js`, `public/css/client-status.css` | R-05 internal client-scoped recruitment/visa status reports and snapshot exports |
+| `public/js/client-bulk-core.js`, `public/js/client-bulk.js`, `public/css/client-bulk.css` | R-05 multi-passport exact matching, approved editor/admin selection, reviewed multi-field patch preview and single revision-checked bulk save |
 | `public/js/client-documentation-core.js`, `public/js/client-documentation.js`, `public/css/client-documentation.css`, `public/css/client-portal-v2.css` | R-05 client-directory → applicant tracker → full applicant profile navigation, internal history, safe dated client export |
 | `public/js/toolkit-guide.js` | Searchable permission-aware tool directory |
 | `public/js/workspace.js`, `public/css/workspace.css` | Overview, navigation, record search/scopes, Pipeline board, table controls and record inspectors |

@@ -48,6 +48,9 @@ const fixture = {
     await page.addScriptTag({path:'public/js/client-status.js'});
     await page.addScriptTag({path:'public/js/client-documentation-core.js'});
     await page.addScriptTag({path:'public/js/client-documentation.js'});
+    await page.addStyleTag({path:'public/css/client-bulk.css'});
+    await page.addScriptTag({path:'public/js/client-bulk-core.js'});
+    await page.addScriptTag({path:'public/js/client-bulk.js'});
     await page.evaluate(data=>{
       window.DB=data;
       document.body.classList.add('ent-authenticated');
@@ -71,6 +74,28 @@ const fixture = {
     assert.equal(await page.locator('#ctAddApplicant').isVisible(),true);
     await page.locator('#ctAddApplicant').click();
     assert.equal(await page.evaluate(()=>window.__editorOpened),'NEW');
+    await page.waitForFunction(()=>!document.querySelector('.cm-toolbar')?.hidden);
+    await page.locator('#cmOpen').click();
+    await page.locator('#cmPaste').fill('| PASSPORT-SECRET-111 |\n| ---- |\n| PASSPORT-SECRET-222 |\n| PASSPORT-SECRET-111 |\n| PASSPORT-OTHER |');
+    await page.locator('#cmFind').click();
+    assert.match(await page.locator('#cmSummary').innerText(),/2 matched; 1 not found/);
+    assert.match(await page.locator('#cmWarnings').innerText(),/Duplicate pasted values/);
+    assert.equal(await page.locator('#cmMatches tbody tr').count(),2);
+    assert.doesNotMatch(await page.locator('#cmMatches').innerText(),/FOREIGN CLIENT SECRET/);
+    await page.locator('#cmFieldRows .cm-field-key').selectOption('tasheerStatus');
+    await page.locator('#cmFieldRows .cm-field-value').selectOption('Completed');
+    await page.evaluate(()=>{
+      window._entCloudMode=true;
+      window.SafwatPersistence={versionFor:()=>1,signature:db=>JSON.stringify(db)};
+      window.dbSave=async()=>true;
+    });
+    await page.locator('#cmPreviewButton').click();
+    assert.match(await page.locator('#cmPreviewResult').innerText(),/2 selected; 2 candidates and 2 individual values/);
+    await page.locator('#cmApply').click();
+    await page.waitForFunction(()=>document.getElementById('cmOverlay').hidden);
+    assert.deepEqual(await page.evaluate(()=>window.DB.recruitmentCases.filter(c=>c.client==='Construction Demo').map(c=>c.tasheerStatus)),['Completed','Completed']);
+    assert.equal(await page.locator('#cmPaste').inputValue(),'','pasted passport values clear after confirmed save');
+    assert.match(await page.locator('#csStatus').innerText(),/Saved 2 changes/);
     assert.equal(await page.locator('.ct-table-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
     const firstRowCount = await page.locator('#ctRows tr').count();
     if (firstRowCount !== 2) {
