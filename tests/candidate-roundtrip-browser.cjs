@@ -43,6 +43,16 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     assert.match(await page.locator('#rcIdTag').innerText(),/RC-000001/);
     await page.locator('#rc_cancel').click();
     await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
+    // Real RTDB lists can contain empty visa slots. The R-05 tracker safely
+    // filters them; the shared editor must do the same when gathering datalists.
+    await page.evaluate(()=>window.DB.visaRecords.push(null));
+    await page.locator('#ctEditApplicant').click();
+    try { await page.waitForSelector('#rcOverlay.open', {timeout:1500}); }
+    finally { await page.evaluate(()=>window.DB.visaRecords.pop()); }
+    assert.equal(await page.locator('#rc_name').inputValue(),'Demo Candidate 1',
+      'a null entry in unrelated visa inventory must not block applicant editing');
+    await page.locator('#rc_cancel').click();
+    await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
     await page.locator('[data-tab="pipeline"]').click();
 
     const backend = id => page.evaluate(id => window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(c => c.id === id), id);
