@@ -51,7 +51,13 @@
   function uniq(arr){ return [...new Set(arr.filter(Boolean).map(x=>String(x).trim()))].sort((a,b)=>a.localeCompare(b)); }
   function optionsHtml(id, items){ return '<datalist id="'+id+'">'+items.map(v=>'<option value="'+esc(v)+'">').join('')+'</datalist>'; }
   function dataListsHtml(){
-    const cases=(window.DB&&window.DB.recruitmentCases)||[]; const visas=(window.DB&&window.DB.visaRecords)||[];
+    // Legacy imports and sparse Realtime Database arrays may contain null
+    // slots. R-05 deliberately ignores them; the shared editor must do so
+    // too, or a single unrelated slot aborts every Edit Applicant click.
+    const rows=(window.DB&&window.DB.recruitmentCases)||[];
+    const inventory=(window.DB&&window.DB.visaRecords)||[];
+    const cases=(Array.isArray(rows)?rows:[]).filter(c=>c&&typeof c==='object');
+    const visas=(Array.isArray(inventory)?inventory:[]).filter(v=>v&&typeof v==='object');
     const clients=uniq(cases.map(c=>c.client).concat(visas.map(v=>v.client)));
     const positions=uniq(cases.map(c=>c.position));
     const nats=uniq(cases.map(c=>c.nationality).concat(visas.map(v=>v.nationality)));
@@ -239,22 +245,55 @@
   }
 
   function open(recOrId){
-    if(!window.DB){ Toast().err('Database not open'); return; }
+    if(!window.DB||!Array.isArray(window.DB.recruitmentCases)){
+      Toast().err('Database not open','Load the shared database before editing.');return false;
+    }
     const context=captureContext();
-    if(!context){ Toast().warn('Editing unavailable','An approved editor or administrator session is required.'); return; }
+    if(!context){
+      Toast().warn('Editing unavailable','An approved editor or administrator session is required.');return false;
+    }
+    const isObject=!!recOrId&&typeof recOrId==='object';
+    const requestedId=isObject?recOrId.id:recOrId;
+    if(isObject&&!requestedId){
+      Toast().warn('Applicant reference missing','Refresh the client records before editing.');return false;
+    }
+    const records=window.DB.recruitmentCases.filter(row=>row&&typeof row==='object');
     let rec=null;
-    const requestedId=recOrId&&typeof recOrId==='object'?recOrId.id:recOrId;
-    if(requestedId){ rec=((window.DB.recruitmentCases)||[]).find(c=>c.id===requestedId)||null; }
-    if(requestedId&&!rec){ Toast().err('Candidate unavailable','The record is no longer in this database.'); return; }
-    const isNew=!rec;
-    if(isNew){ rec={ id:null, recruitmentType:'LOCAL_TRANSFER', stage:'PENDING OFFER LETTER', requestDate:new Date().toISOString().slice(0,10) }; }
+    if(isObject){
+      // R-05 passes the selected source object, not just an ID. Imported
+      // datasets may reuse IDs across clients; do not edit another client's
+      // first matching record.
+      if(records.includes(recOrId)) rec=recOrId;
+      else{
+        const matches=records.filter(row=>row.id===requestedId&&row.client===recOrId.client);
+        if(matches.length===1)rec=matches[0];
+      }
+    }else if(requestedId){
+      const matches=records.filter(row=>row.id===requestedId);
+      if(matches.length===1)rec=matches[0];
+      else if(matches.length>1){
+        Toast().warn('Ambiguous applicant reference','Multiple records share this ID. Open the applicant from its client project.');return false;
+      }
+    }
+    if((requestedId||isObject)&&!rec){
+      Toast().err('Candidate unavailable','The selected record is missing or ambiguous. Refresh records and retry.');return false;
+    }
+    if(!rec)rec={id:null,recruitmentType:'LOCAL_TRANSFER',stage:'PENDING OFFER LETTER',requestDate:new Date().toISOString().slice(0,10)};
     EDITOR={rec,context,stage:stageValue(rec),request:null,waitingFor:pendingById.get(rec.id)||null};
-    $('rcIdTag').textContent=rec.id?('· '+rec.id):'· NEW';
-    $('rcBody').innerHTML=buildForm(rec);
-    fillForm(rec); wire();
-    if(EDITOR.waitingFor) saveState(true,'A previous save for this candidate is still pending. Your current entries have not been submitted.');
-    $('rcOverlay').classList.add('open');
-    log('Opened editor for '+(rec.id||'NEW'));
+    try{
+      $('rcIdTag').textContent=rec.id?('· '+rec.id):'· NEW';
+      $('rcBody').innerHTML=buildForm(rec);
+      fillForm(rec);wire();
+      if(EDITOR.waitingFor)saveState(true,'A previous save for this candidate is still pending. Your current entries have not been submitted.');
+      $('rcOverlay').classList.add('open');
+      log('Opened editor for '+(rec.id||'NEW'));
+      return true;
+    }catch(error){
+      console.error('[SafwatCaseEditor] Applicant form failed to initialize',error);
+      close();
+      Toast().err('Applicant form unavailable','Unable to load this record for editing. Refresh records or open R-02.');
+      return false;
+    }
   }
   function close(){
     EDITOR=null;
@@ -267,7 +306,9 @@
     if(editor.request||pendingById.has(editor.rec.id)) return;
     const name=($('rc_name').value||'').trim();
     if(!name){ Toast().err('Name is required'); $('rc_name').focus(); return; }
-    const rec=editor.rec.id?(window.DB.recruitmentCases||[]).find(row=>row.id===editor.rec.id):editor.rec;
+    // The opened source record is authoritative. A global ID-only lookup
+    // could edit another client's applicant if imported IDs are duplicated.
+    const rec=editor.rec.id?(window.DB.recruitmentCases||[]).find(row=>row===editor.rec):editor.rec;
     if(!rec){ Toast().err('Candidate unavailable','The record is no longer in this database.'); return; }
     editor.rec=rec;
     const isNew=!rec.id;

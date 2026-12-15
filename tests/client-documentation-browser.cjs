@@ -155,7 +155,9 @@ const fixture = {
     assert.equal(await page.locator('#ctEditApplicant').isVisible(),true);
     assert.equal(await page.locator('#ctEditVisa').isVisible(),true);
     await page.locator('#ctEditApplicant').click();
-    assert.equal(await page.evaluate(()=>window.__editorOpened),'RC-001');
+    assert.equal(await page.evaluate(()=>window.__editorOpened?.id),'RC-001');
+    assert.equal(await page.evaluate(()=>window.__editorOpened?.client),'Construction Demo',
+      'R-05 passes the exact selected client case rather than an ambiguous ID');
     await page.locator('#ctEditVisa').click();
     assert.equal(await page.evaluate(()=>window.__visaEditorOpened),'VR-001');
     for (const heading of ['Passport Details','Medical Information','Additional Information',

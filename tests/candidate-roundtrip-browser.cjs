@@ -14,6 +14,64 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     const signIn = () => app.signIn(page);
     await signIn();
 
+    // R-05's actual profile Edit button must open the real R-02 candidate editor,
+    // not merely invoke a mocked global function. All data here is synthetic.
+    await page.locator('[data-tab="client-status"]').click();
+    await page.waitForSelector('#csProjects button.cs-project');
+    await page.locator('#csProjects button.cs-project').filter({hasText:'Demo Client North'}).click();
+    await page.waitForSelector('#ctRows button[data-ct-ordinal="0"]');
+    await page.locator('#ctRows button[data-ct-ordinal="0"]').click();
+    await page.waitForSelector('#ctProfile:not([hidden])');
+    await page.locator('#ctEditApplicant').click();
+    try { await page.waitForSelector('#rcOverlay.open', {timeout:2500}); }
+    catch(error) {
+      const diagnostics = await page.evaluate(() => ({
+        role:window.EntRbac?.myRecord?.role,
+        authenticated:document.body.classList.contains('ent-authenticated'),
+        editGlobal:typeof window._entEditCase,
+        overlayClass:document.getElementById('rcOverlay')?.className,
+        editorId:document.getElementById('rcIdTag')?.textContent,
+        candidateInDb:window.DB?.recruitmentCases?.some(x=>x.id==='RC-000001'),
+        bodyFields:document.querySelectorAll('#rcBody input').length,
+        profileVisible:!document.getElementById('ctProfile')?.hidden,
+        status:document.getElementById('csStatus')?.textContent
+      }));
+      throw new Error('R-05 Edit Applicant must open the real editor: '+JSON.stringify(diagnostics)+'; '+error.message);
+    }
+    assert.equal(await page.locator('#rc_name').inputValue(),'Demo Candidate 1',
+      'R-05 must open the matching source recruitment case, not another applicant');
+    assert.match(await page.locator('#rcIdTag').innerText(),/RC-000001/);
+    await page.locator('#rc_cancel').click();
+    await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
+    // Real RTDB lists can contain empty visa slots. The R-05 tracker safely
+    // filters them; the shared editor must do the same when gathering datalists.
+    await page.evaluate(()=>{
+      const foreign={...window.DB.recruitmentCases[0],client:'Demo Client South',
+        id:'RC-000001',name:'WRONG CLIENT SYNTHETIC RECORD'};
+      window.DB.recruitmentCases.unshift(foreign);
+      window.DB.visaRecords.push(null);
+    });
+    await page.locator('#ctEditApplicant').click();
+    try { await page.waitForSelector('#rcOverlay.open', {timeout:1500}); }
+    finally { await page.evaluate(()=>{
+      window.DB.visaRecords.pop();
+      window.DB.recruitmentCases.shift();
+    }); }
+    assert.equal(await page.locator('#rc_name').inputValue(),'Demo Candidate 1',
+      'R-05 edits its exact selected client case even with duplicate IDs and null inventory rows');
+    await page.locator('#rc_notes').fill('Synthetic R-05 note update');
+    await page.locator('#rc_save').click();
+    await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
+    await page.waitForFunction(()=>document.querySelector('#ctProfileBody .ct-remark-copy')?.textContent==='Synthetic R-05 note update');
+    const savedFromProfile=await page.evaluate(()=>window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(row=>row.id==='RC-000001'&&row.client==='Demo Client North')?.notes);
+    assert.equal(savedFromProfile,'Synthetic R-05 note update','R-05 save must persist through the existing cloud coordinator');
+    // A missing editor must give the staff a visible explanation, not a no-op.
+    await page.evaluate(()=>{window.__realProfileEditor=window._entEditCase;window._entEditCase=undefined;});
+    await page.locator('#ctEditApplicant').click();
+    assert.match(await page.locator('#ctEditFeedback').innerText(),/form did not load/i);
+    await page.evaluate(()=>{window._entEditCase=window.__realProfileEditor;delete window.__realProfileEditor;});
+    await page.locator('[data-tab="pipeline"]').click();
+
     const backend = id => page.evaluate(id => window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(c => c.id === id), id);
     const openEditor = async id => { await page.evaluate(id => window._entEditCase(id), id); await page.waitForSelector('#rcOverlay.open'); };
     const editorClosed = () => page.waitForSelector('#rcOverlay.open', { state: 'hidden' });

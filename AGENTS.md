@@ -20,6 +20,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-15 — R-05 Edit Applicant profile action follow-up (PR #25)
+- The R-05 profile Edit Applicant action now passes the exact source case object to the existing R-02 editor, preventing a wrong-client edit when historical imports reuse an ID. The case editor tolerates null/sparse rows across unrelated candidate/visa inventory when building datalists, returns an explicit open result, and gives a visible R-05 error message if loading fails. Saves locate the same source object, never the first global ID-only match.
+- Full-script synthetic Chromium acceptance clicks the real R-05 Edit Applicant button, verifies the correct record and verifies the modal still opens amid an unrelated null visa row and a cross-client duplicate ID. No production applicant, rules or role changes. Require PR static/unit/emulator/browser gates, merge to main and verify Firebase Hosting before marking live.
+
 ### 2026-12-15 — R-05 Excel/CSV Quick Edit (third release)
 - R-05 supports candidate-specific, per-field edits via tabular Excel paste, local XLSX/CSV import and CSV template. Exact same-client passport matching rejects invalid, ambiguous, unmatched or duplicate rows; empty cells are unchanged and `[CLEAR]` is explicit. Uses existing field validation, one cloud revision-checked save and combined audit entry; no new data collections, grants or live applicant modifications in source/test.
 - Verify synthetic unit and Chromium coverage, emulator and full GitHub PR checks, then main Firebase Hosting release. This release does not introduce permanent audit snapshots or a server-side rollback API, which require a separately reviewed security design.
