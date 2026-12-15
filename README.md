@@ -180,3 +180,8 @@ Open Documents → Offer Signing. Select the PDFs, attach separate authorized PN
 ### R-05 bulk update by passport (2026-12-15)
 
 Approved editors/admins can paste multiple passport numbers into **Bulk Edit by Passport** on a selected R-05 client, review exact client-scoped matches, exclusions and ambiguities, select/deselect candidates, choose up to 10 fields and preview old/new values before applying the validated batch. The first release limits confirmed bulk saves to 200 applicants. Only R-02 candidate fields and explicitly linked same-client R-01 visa details are eligible. Passport and MOFA number overwrites, client reassignment and salary bulk changes are not in this tool. It reuses the existing revision-checked `dbSave` coordinator and never changes a live database solely because a list was pasted. Downloaded HTML snapshots remain independent read-only files.
+
+
+### R-05 Quick Edit and Excel import (2026-12-15)
+
+Editors/admins can update **different values for different applicants** through the R-05 Quick Edit / Excel Update tool. Paste a table from Excel with `Passport Number` and any supported R-05 field headers, or load a local XLSX/CSV file and preview all field-level differences. Empty cells are ignored; use `[CLEAR]` intentionally to clear a field. Unknown headings, invalid values, duplicate/missing passports, client mismatches and visa link ambiguities block the entire update. No new applicant is created on import; successful changes pass through the existing shared database save coordinator. The CSV template is generated locally. The feature does not publish uploaded workbook contents or send them to another service.

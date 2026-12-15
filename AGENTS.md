@@ -20,6 +20,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-15 — R-05 Excel/CSV Quick Edit (third release)
+- R-05 supports candidate-specific, per-field edits via tabular Excel paste, local XLSX/CSV import and CSV template. Exact same-client passport matching rejects invalid, ambiguous, unmatched or duplicate rows; empty cells are unchanged and `[CLEAR]` is explicit. Uses existing field validation, one cloud revision-checked save and combined audit entry; no new data collections, grants or live applicant modifications in source/test.
+- Verify synthetic unit and Chromium coverage, emulator and full GitHub PR checks, then main Firebase Hosting release. This release does not introduce permanent audit snapshots or a server-side rollback API, which require a separately reviewed security design.
+
 ### 2026-12-15 — R-05 multi-passport reviewed bulk editing (second release)
 - Added client-scoped paste search (`public/js/client-bulk-core.js` and UI/CSS) with exact matching and separate unmatched, duplicates and ambiguous results. Editor/admin can apply up to 10 validated fields to up to 200 selected candidates with review of old/new values, explicit clearing, cloud-version/session checks and one confirmed existing `dbSave` call. Only same-client explicit visa links can be bulk-edited for R-01 fields; no automatic visa assignment or passport/MOFA mass-overwrite.
 - No new RTDB rules, cloud collection, roles, bulk delete, external client access or production candidate data. Verify unit, Chromium, rules emulator PR checks and main Firebase release. Exports remain unchanged.

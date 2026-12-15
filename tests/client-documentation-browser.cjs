@@ -51,6 +51,9 @@ const fixture = {
     await page.addStyleTag({path:'public/css/client-bulk.css'});
     await page.addScriptTag({path:'public/js/client-bulk-core.js'});
     await page.addScriptTag({path:'public/js/client-bulk.js'});
+    await page.addStyleTag({path:'public/css/client-quick.css'});
+    await page.addScriptTag({path:'public/js/client-quick-core.js'});
+    await page.addScriptTag({path:'public/js/client-quick.js'});
     await page.evaluate(data=>{
       window.DB=data;
       document.body.classList.add('ent-authenticated');
@@ -103,6 +106,26 @@ const fixture = {
       delete window.DB.recruitmentCases[1].tasheerStatus;
     });
     await page.locator('#ctRefresh').click();
+    await page.locator('#cqOpen').click();
+    await page.locator('#cqPaste').fill('Passport Number\tTasheer\nPASSPORT-SECRET-111\tCompleted\nPASSPORT-SECRET-222\tPending');
+    await page.locator('#cqPreview').click();
+    await page.waitForFunction(()=>!document.getElementById('cqApply').disabled);
+    assert.match(await page.locator('#cqPreviewResult').innerText(),/2 applicants matched; 2 candidates and 2 field values/);
+    await page.locator('#cqApply').click();
+    await page.waitForFunction(()=>document.getElementById('cqOverlay').hidden);
+    assert.deepEqual(await page.evaluate(()=>window.DB.recruitmentCases.filter(c=>c.client==='Construction Demo').map(c=>c.tasheerStatus)),['Completed','Pending']);
+    assert.equal(await page.locator('#cqPaste').inputValue(),'','confirmed Quick Edit clears local pasted data');
+    await page.evaluate(()=>{
+      window.DB.recruitmentCases[0].tasheerStatus='Processing';
+      delete window.DB.recruitmentCases[1].tasheerStatus;
+    });
+    await page.locator('#ctRefresh').click();
+    await page.locator('#cqOpen').click();
+    await page.locator('#cqPaste').fill('Passport Number\tTasheer\nPASSPORT-OTHER\tCompleted');
+    await page.locator('#cqPreview').click();
+    assert.match(await page.locator('#cqStatus').innerText(),/not found in this client/i);
+    assert.equal(await page.locator('#cqApply').isDisabled(),true,'cross-client spreadsheet edits cannot save');
+    await page.locator('#cqClose').click();
     assert.equal(await page.locator('.ct-table-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
     const firstRowCount = await page.locator('#ctRows tr').count();
     if (firstRowCount !== 2) {
