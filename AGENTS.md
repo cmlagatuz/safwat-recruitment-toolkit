@@ -20,6 +20,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-15 — R-05 editing entry points (first enhancement release)
+- R-05 adds editor/admin-only Add Applicant, Edit Applicant and Edit Linked Visa actions using the existing R-02 and R-01 editors; R-02 Edit is matched by its stable row action before fallback heading detection. Candidate form 070 exposes additional recorded personal dates, medical/formality status, mobilization and internal remarks; missing optional fields remain absent unless explicitly entered. No new database or permission model.
+- Verify all CI jobs in the feature PR, merge after green, confirm main Firebase Hosting release. Multi-passport bulk editing and Excel updates follow separately; no production candidate edits or RTDB rules changes in this release.
+
 ### 2026-12-14 — R-05 default visible staff identifiers and names in exports (follow-up)
 
 - The owner reported `Withheld` in the HTML export and requested elimination of name and reveal checkboxes. R-05 now shows authenticated staff the selected client's recorded names, passport/medical/visa identifiers and existing internal remarks immediately. Removed `csNames`, `ctReveal` and `ctProfileReveal` controls from the UI.

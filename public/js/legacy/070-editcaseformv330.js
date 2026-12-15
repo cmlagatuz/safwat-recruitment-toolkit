@@ -25,6 +25,13 @@
     ['dateWorkStarted','Work Started to Client']
   ];
   const SAL_FIELDS=[['basicSalary','Basic'],['foodAllowance','Food'],['housingAllowance','Housing'],['transportationAllowance','Transport'],['specialAllowance','Special']];
+  const EXTRA_DATES=[['medicalFitDate','Medical Fit Date'],['medicalExpiryDate','Medical Expiry'],['probableFlightDate','Probable Flight'],['confirmedFlightDate','Confirmed Flight'],['dateVisaIssued','Visa Issued (Recruitment Milestone)']];
+  const STATUS_FIELDS=[['policeClearanceStatus','Police Clearance'],['tasheerStatus','Tasheer'],['mofaStatus','MOFA Status (Recruitment)'],['trainingFingerStatus','Training / Fingerprint']];
+  function statusChoices(current){
+    const values=['Pending','Ongoing','Processing','Completed'];
+    if(current&&!values.includes(current))values.push(current);
+    return [{value:'',label:'Not recorded'}].concat(values);
+  }
 
   /* Stage choices: the v3.3.0 list, then the application's seed and custom
      stages, then the record's exact stored value. A record opened for editing
@@ -144,6 +151,9 @@
         field('Email','rc_email',{type:'email'})+
         field('Phone #','rc_phone')+
       '</div></div>'+
+      '<div class="rc-sec"><h3>Passport and Personal Dates</h3><div class="rc-grid">'+
+        dateField('rc_birthDate','Birth Date')+dateField('rc_passportIssueDate','Passport Issue Date')+dateField('rc_passportExpiryDate','Passport Expiry Date')+
+      '</div></div>'+
       /* STATUS & CLASSIFICATION */
       '<div class="rc-sec"><h3>Status &amp; Classification</h3><div class="rc-grid">'+
         field('Client','rc_client',{list:'rc_clients'})+
@@ -164,6 +174,13 @@
       /* PIPELINE */
       '<div class="rc-sec"><h3>Pipeline</h3><div class="rc-grid">'+
         PIPELINE_DATES.map(([id,label])=>dateField('rc_'+id, label)).join('')+
+      '</div></div>'+
+      '<div class="rc-sec"><h3>Medical, Documentation and Mobilization</h3><div class="rc-grid">'+
+        STATUS_FIELDS.map(([id,label])=>selectField(label,'rc_'+id,statusChoices(rec[id]),rec[id])).join('')+
+        EXTRA_DATES.map(([id,label])=>dateField('rc_'+id,label)).join('')+
+      '</div></div>'+
+      '<div class="rc-sec"><h3>Internal Remarks</h3><div class="rc-grid">'+
+        '<div class="rc-field"><label for="rc_notes">Candidate remarks</label><textarea id="rc_notes" rows="4">'+esc(rec.notes||'')+'</textarea></div>'+
       '</div></div>'+
       /* SALARY */
       '<div class="rc-sec"><h3>Salary (SAR)</h3><div class="rc-grid tri">'+
@@ -197,6 +214,12 @@
     $('rc_agency').value=rec.agency||'';
     $('rc_iqama').value=rec.iqama||'';
     $('rc_iban').value=rec.iban||rec.ibanNumber||'';
+    $('rc_birthDate').value=toDateInput(rec.birthDate||rec.dateOfBirth);
+    $('rc_passportIssueDate').value=toDateInput(rec.passportIssueDate||rec.passportDateOfIssue);
+    $('rc_passportExpiryDate').value=toDateInput(rec.passportExpiryDate||rec.passportExpirationDate);
+    STATUS_FIELDS.forEach(([id])=>{ $('rc_'+id).value=rec[id]||''; });
+    EXTRA_DATES.forEach(([id])=>{ $('rc_'+id).value=toDateInput(rec[id]); });
+    $('rc_notes').value=rec.notes||'';
     PIPELINE_DATES.forEach(([id])=>{ const el=$('rc_'+id); if(el) el.value=toDateInput(rec[id]); });
     SAL_FIELDS.forEach(([id])=>{ const el=$('rc_'+id); if(el) el.value=(rec[id]!=null&&rec[id]!=='')?rec[id]:''; });
     recomputeTotal();
@@ -266,6 +289,15 @@
     else if(isLocal(rec.recruitmentType)){ rec.iqama=($('rc_iqama').value||'').trim(); rec.iban=($('rc_iban').value||'').trim(); rec.visaCategory=''; rec.agency=''; }
     /* dates */
     PIPELINE_DATES.forEach(([id])=>{ rec[id]=fromDateInput($('rc_'+id).value)||null; });
+    /* Only persist optional values that already exist or were explicitly entered. */
+    for(const [key,aliases] of [['birthDate',['dateOfBirth']],['passportIssueDate',['passportDateOfIssue']],['passportExpiryDate',['passportExpirationDate']]]){
+      const val=fromDateInput($('rc_'+key).value)||null;
+      const target=Object.prototype.hasOwnProperty.call(rec,key)?key:(aliases.find(alias=>Object.prototype.hasOwnProperty.call(rec,alias))||key);
+      if(val!==null||Object.prototype.hasOwnProperty.call(rec,target))rec[target]=val;
+    }
+    for(const [key] of EXTRA_DATES){const val=fromDateInput($('rc_'+key).value)||null;if(val!==null||Object.prototype.hasOwnProperty.call(rec,key))rec[key]=val;}
+    for(const [key] of STATUS_FIELDS){const val=$('rc_'+key).value;if(val||Object.prototype.hasOwnProperty.call(rec,key))rec[key]=val;}
+    const notes=$('rc_notes').value.trim();if(notes||Object.prototype.hasOwnProperty.call(rec,'notes'))rec.notes=notes;
     /* salary */
     SAL_FIELDS.forEach(([id])=>{ rec[id]=num($('rc_'+id).value); });
     rec.totalSalary=SAL_FIELDS.reduce((s,[id])=>s+num(rec[id]),0);
@@ -341,8 +373,11 @@
     const isEdit = t==='EDIT' || title==='EDIT' || /(^|\s)edit(\s|$)/i.test(btn.className||'') || btn.dataset&&/edit/i.test(btn.dataset.action||'');
     if(!isEdit) return;
     const tr=btn.closest('tr'); if(!tr) return;
-    const tbl=candidatesTable(); if(!tbl||!tbl.contains(tr)) return;    /* only R-02 candidate rows */
-    const id=idFromRow(tr); if(!id) return;
+    // Prefer the stable row action even when redesigned headers are hidden.
+    const direct=btn.matches('button[data-action="edit-case"]')&&!!btn.closest('#pipelineMainTable');
+    const tbl=direct?$('pipelineMainTable'):candidatesTable();
+    if(!tbl||!tbl.contains(tr))return;
+    const id=direct?btn.dataset.id:idFromRow(tr);if(!id)return;
     e.preventDefault(); e.stopImmediatePropagation();
     open(id);
   }, true);

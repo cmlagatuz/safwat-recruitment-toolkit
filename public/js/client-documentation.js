@@ -21,6 +21,13 @@
     page:0, download:null, active:false, restoring:false, sourceSignature:'' };
   const authenticated = () => document.body.classList.contains('ent-authenticated') &&
     Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
+  function editable(){
+    if(!authenticated())return false;
+    try{const user=window.firebase?.auth?.().currentUser,profile=window.EntRbac?.myRecord;
+      return !!user?.uid&&user.emailVerified===true&&!user.isAnonymous&&!!profile&&!profile.disabled&&
+        (!profile.uid||profile.uid===user.uid)&&['editor','admin'].includes(profile.role);
+    }catch(_){return false;}
+  }
   const node = (tag,value,cls) => {
     const el=document.createElement(tag);
     if (value !== undefined) el.textContent=String(value == null ? '' : value);
@@ -111,7 +118,8 @@
   const projectIntro=node('div',undefined,'ct-project-intro');
   projectIntro.innerHTML='<button type="button" class="ct-back" id="ctBackToDirectory">← Projects</button>' +
     '<div><h3 id="ctProjectTitle"></h3><p id="ctProjectMeta"></p></div>' +
-    '<span class="ct-internal">Internal staff view · Live from loaded records</span>';
+    '<span class="ct-internal">Internal staff view · Live from loaded records</span>'+
+    '<button type="button" class="ct-manage-action" id="ctAddApplicant" hidden>Add Applicant</button>';
   report.insertBefore(projectIntro,blue.nextSibling);
   const info=node('div',undefined,'ct-information');
   info.textContent='Only recorded information is shown. A completed recruitment stage does not establish completion of unrelated formalities.';
@@ -158,12 +166,14 @@
   profileHeader.innerHTML='<button type="button" class="ct-back" id="ctClose">← Back to applicants</button>' +
     '<div class="ct-profile-hero"><span id="ctAvatar" aria-hidden="true">A</span>' +
     '<div><p class="ct-label">Applicant profile</p><h2 id="ctProfileTitle"></h2>' +
-    '<p id="ctProfileSubtitle"></p></div></div>';
+    '<p id="ctProfileSubtitle"></p></div></div>'+
+    '<div class="ct-profile-actions"><button type="button" class="ct-manage-action" id="ctEditApplicant" hidden>Edit Applicant</button>'+
+    '<button type="button" class="ct-manage-action secondary" id="ctEditVisa" hidden>Edit Linked Visa</button></div>';
   profile.append(profileHeader);
   const profileBody=node('div',undefined,'ct-profile-grid');
   profileBody.id='ctProfileBody';
   profile.append(profileBody);
-  const notice=node('p','Information is read-only in R-05. Update recruitment records and internal remarks through R-02; visa records through R-01.','ct-footnote');
+  const notice=node('p','Approved editors can update this record here. R-01 and R-02 continue to use the same database and access permissions.','ct-footnote');
   profile.append(notice);
   const pageMessage=node('p','Sign in and load the recruitment database to view clients.','ct-page-message');
   directory.insertBefore(pageMessage,picker);
@@ -182,8 +192,22 @@
         node('span','Applicant '+String(state.ordinal+1).padStart(3,'0'),'ct-crumb-current'));
     }
   }
+  function linkedVisaForCurrent(){
+    const rec=sourceRecord();if(!rec)return null;
+    const visas=(window.DB?.visaRecords||[]).filter(v=>v&&String(v.client||'').trim()===state.client);
+    const direct=visas.filter(v=>v.id===rec.linkedVisaId&&(!v.linkedRecruitmentCaseId||v.linkedRecruitmentCaseId===rec.id));
+    if(direct.length===1)return direct[0];
+    const reverse=visas.filter(v=>v.linkedRecruitmentCaseId===rec.id&&(!rec.linkedVisaId||v.id===rec.linkedVisaId));
+    return reverse.length===1?reverse[0]:null;
+  }
+  function updateManageActions(){
+    const yes=editable();
+    $('ctAddApplicant').hidden=!(yes&&state.screen==='project');
+    $('ctEditApplicant').hidden=!(yes&&state.screen==='applicant'&&sourceRecord());
+    $('ctEditVisa').hidden=!(yes&&state.screen==='applicant'&&linkedVisaForCurrent());
+  }
   function show(view){
-    state.screen=view;
+    state.screen=view;updateManageActions();
     directory.hidden=view!=='directory';
     project.hidden=view!=='project';
     profile.hidden=view!=='applicant';
@@ -394,7 +418,7 @@
     const source=sourceRecord();
     const text=source&&String(source.notes||'').trim();
     remark.append(node('p',text||'No internal remarks recorded.','ct-remark-copy'));
-    remark.append(node('p','To add or change a remark, use the candidate editor in R-02. R-05 never saves confidential notes or exposes them in client reports.','ct-footnote'));
+    remark.append(node('p','Authorized editors may update internal remarks from Edit Applicant. Downloaded client reports do not include case notes.','ct-footnote'));
     profileBody.append(remark);
     const audit=core.profile(window.DB,{client:state.client,ordinal:index,
       includeNames:true,revealIdentifiers:true});
@@ -422,6 +446,24 @@
       // The legacy card handler updates csClient before delegated bubbling completes.
       goProject($('csClient').value,true);
     }
+  });
+  $('ctAddApplicant').addEventListener('click',()=>{
+    if(!editable()||!state.client)return;
+    if(typeof window._entEditCase!=='function'){$('csStatus').textContent='Candidate editor unavailable. Try R-02.';return;}
+    window._entEditCase(null);
+    const input=$('rc_client');if(input&&$('rcOverlay')?.classList.contains('open')){input.value=state.client;input.dispatchEvent(new Event('input',{bubbles:true}));}
+  });
+  $('ctEditApplicant').addEventListener('click',()=>{
+    if(!editable())return;const rec=sourceRecord();
+    if(rec&&typeof window._entEditCase==='function')window._entEditCase(rec.id);
+  });
+  $('ctEditVisa').addEventListener('click',()=>{
+    if(!editable())return;const visa=linkedVisaForCurrent();
+    if(visa&&typeof window.openVisaForm==='function')window.openVisaForm(visa.id);
+  });
+  document.addEventListener('safwat:case-save',event=>{
+    if(event.detail?.outcome!=='saved'||!authenticated()||!state.client)return;
+    try{refreshFromLoaded(true);}catch(_){}
   });
   $('ctBackToDirectory').addEventListener('click',()=>goDirectory(true));
   $('ctClose').addEventListener('click',()=>goProject(state.client,true,false));
