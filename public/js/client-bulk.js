@@ -162,16 +162,30 @@
      invalidate();status('The database or session changed. Search and preview again.',true);return;
    }
    if(typeof window.dbSave!=='function')return status('Save coordinator unavailable.',true);
-   state.working=true;$('cmApply').disabled=true;$('cmClose').disabled=true;let rollback=null;
+   state.working=true;$('cmApply').disabled=true;$('cmClose').disabled=true;
+   let rollback=null,auditBaseline=null,hadAudit=false;
    try{
      rollback=C.apply(window.DB,p.plan);
+     // Audit the selected case IDs and field names (not passport numbers).
+     // Add the entry BEFORE dbSave so the change and audit share one commit.
+     hadAudit=Array.isArray(window.DB.meta?.audit);
+     if(hadAudit)auditBaseline=window.DB.meta.audit.slice();
+     if(typeof window.Audit?.push==='function'){
+       window.Audit.push('bulk','recruitmentCase',null,{
+         client:p.client,caseIds:[...new Set(p.plan.changes.map(x=>x.id))],
+         fields:[...new Set(p.plan.changes.map(x=>x.label))]
+       },'R-05 confirmed bulk update: '+p.plan.changedCount+' applicants, '+p.plan.changes.length+' field changes');
+     }
      if(await window.dbSave()!==true)throw Error('The database did not confirm this save.');
-     try{window.Audit?.push?.('bulk','recruitmentCase',null,null,'R-05 reviewed update: '+p.plan.changedCount+' applicants; '+[...new Set(p.plan.changes.map(x=>x.label))].join(', '));}catch(_){}
      try{window.refreshPipelineView?.();window.refreshVisaView?.();$('ctRefresh')?.click();}catch(_){}
      const summary='Saved '+p.plan.changes.length+' changes across '+p.plan.changedCount+' applicants to the shared database.';
      overlay.hidden=true;clear();if($('csStatus'))$('csStatus').textContent=summary;
    }catch(e){
-     if(rollback&&window.DB===p.db)rollback();
+     if(rollback&&window.DB===p.db){
+       rollback();
+       if(hadAudit)window.DB.meta.audit=auditBaseline;
+       else if(window.DB.meta)delete window.DB.meta.audit;
+     }
      invalidate();status('Not saved: '+e.message+' Your pasted passports remain available.',true);
    }finally{state.working=false;$('cmClose').disabled=false;visible();}
  }
