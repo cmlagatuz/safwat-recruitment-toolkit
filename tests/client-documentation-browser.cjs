@@ -96,6 +96,13 @@ const fixture = {
     assert.deepEqual(await page.evaluate(()=>window.DB.recruitmentCases.filter(c=>c.client==='Construction Demo').map(c=>c.tasheerStatus)),['Completed','Completed']);
     assert.equal(await page.locator('#cmPaste').inputValue(),'','pasted passport values clear after confirmed save');
     assert.match(await page.locator('#csStatus').innerText(),/Saved 2 changes/);
+    // Restore the synthetic fixture so the pre-existing documentation tests
+    // continue to assert their unchanged recorded values.
+    await page.evaluate(()=>{
+      window.DB.recruitmentCases[0].tasheerStatus='Processing';
+      delete window.DB.recruitmentCases[1].tasheerStatus;
+    });
+    await page.locator('#ctRefresh').click();
     assert.equal(await page.locator('.ct-table-scroll').evaluate(el=>el.scrollWidth>el.clientWidth),true);
     const firstRowCount = await page.locator('#ctRows tr').count();
     if (firstRowCount !== 2) {
