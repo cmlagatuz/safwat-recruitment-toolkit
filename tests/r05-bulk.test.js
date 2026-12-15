@@ -2,19 +2,19 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const C=require('../public/js/client-bulk-core.js');
 function db(){return {recruitmentCases:[
-  {id:'RC-1',name:'A',client:'Client A',passport:'X3134267',stage:'MEDICAL ON PROGRESS',policeClearanceStatus:'Pending',notes:'Keep',linkedVisaId:'VR-1'},
-  {id:'RC-2',name:'B',client:'Client A',passport:'X3005859',policeClearanceStatus:'Processing'},
-  {id:'RC-3',name:'C',client:'Client A',passport:'C4464032'},
-  {id:'RC-4',name:'D',client:'Client B',passport:'W7389881'},
+  {id:'RC-1',name:'A',client:'Client A',passport:'SAMPLEPASS001',stage:'MEDICAL ON PROGRESS',policeClearanceStatus:'Pending',notes:'Keep',linkedVisaId:'VR-1'},
+  {id:'RC-2',name:'B',client:'Client A',passport:'SAMPLEPASS002',policeClearanceStatus:'Processing'},
+  {id:'RC-3',name:'C',client:'Client A',passport:'SAMPLEPASS003'},
+  {id:'RC-4',name:'D',client:'Client B',passport:'SAMPLEPASS004'},
   {id:'RC-5',name:'E',client:'Client A',passport:'DUP111'},
   {id:'RC-6',name:'F',client:'Client A',passport:'dup111'}],
   visaRecords:[{id:'VR-1',client:'Client A',linkedRecruitmentCaseId:'RC-1',candidateVisaDate:null,statusVisa:'ALLOCATED'}]};}
 test('paste Excel/Markdown passport column, dedupe, exact same-client match and ambiguous handling',()=>{
-  const d=db(),s=C.findCandidates(d,'Client A','| X3134267 |\n| -------- |\n| x3005859 |\n| X3134267 |\n| DUP111 |\n| W7389881 |\n| Z9999999 |');
+  const d=db(),s=C.findCandidates(d,'Client A','| SAMPLEPASS001 |\n| -------- |\n| samplepass002 |\n| SAMPLEPASS001 |\n| DUP111 |\n| SAMPLEPASS004 |\n| UNKNOWNPASS999 |');
   assert.deepEqual(s.matches.map(x=>x.id),['RC-1','RC-2']);
-  assert.deepEqual(s.duplicates,['X3134267']);
+  assert.deepEqual(s.duplicates,['SAMPLEPASS001']);
   assert.deepEqual(s.ambiguous,[{passport:'DUP111',count:2}]);
-  assert.deepEqual(s.missing,['W7389881','Z9999999']);
+  assert.deepEqual(s.missing,['SAMPLEPASS004','UNKNOWNPASS999']);
 });
 test('multi-field patch preserves untouched records and fields; rollback restores state',()=>{
   const d=db(),old=JSON.stringify(d);
