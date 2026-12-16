@@ -18,11 +18,11 @@ test('paste Excel/Markdown passport column, dedupe, exact same-client match and 
 });
 test('multi-field patch preserves untouched records and fields; rollback restores state',()=>{
   const d=db(),old=JSON.stringify(d);
-  const plan=C.preview(d,'Client A',['RC-1','RC-2'],[{field:'policeClearanceStatus',mode:'set',value:'Completed'},{field:'medicalFitDate',mode:'set',value:'2026-12-15'}]);
+  const plan=C.preview(d,'Client A',['RC-1','RC-2'],[{field:'policeClearanceStatus',mode:'set',value:'Completed'},{field:'dateMedicalResult',mode:'set',value:'2026-12-15'}]);
   assert.equal(plan.selectedCount,2);assert.equal(plan.changedCount,2);assert.equal(plan.changes.length,4);
   const rollback=C.apply(d,plan,'2026-12-15T12:00:00Z');
   assert.equal(d.recruitmentCases[0].policeClearanceStatus,'Completed');
-  assert.equal(d.recruitmentCases[0].notes,'Keep');assert.equal(d.recruitmentCases[2].medicalFitDate,undefined);
+  assert.equal(d.recruitmentCases[0].notes,'Keep');assert.equal(d.recruitmentCases[2].dateMedicalResult,undefined);
   rollback();assert.equal(JSON.stringify(d),old);
 });
 test('linked visa fields require same-client explicit unambiguous case relationship',()=>{
@@ -33,7 +33,7 @@ test('linked visa fields require same-client explicit unambiguous case relations
 test('rejects empty field selections, invalid dates, duplicates and other-client IDs',()=>{
   const d=db();
   assert.throws(()=>C.preview(d,'Client A',['RC-4'],[{field:'stage',mode:'set',value:'DEPLOYED'}]),/stale/);
-  assert.throws(()=>C.preview(d,'Client A',['RC-1'],[{field:'medicalFitDate',mode:'set',value:'2026-02-30'}]),/valid/);
+  assert.throws(()=>C.preview(d,'Client A',['RC-1'],[{field:'dateMedicalResult',mode:'set',value:'2026-02-30'}]),/valid/);
   assert.throws(()=>C.preview(d,'Client A',['RC-1'],[{field:'agency',mode:'set',value:'A'},{field:'agency',mode:'clear'}]),/duplicate/);
   assert.throws(()=>C.preview(d,'Client A',['RC-1'],[]),/Choose/);
 });
@@ -55,6 +55,9 @@ test('medical statuses are explicitly validated, case-normalized and safe to bat
   for(const allowed of C.MEDICAL_CHOICES)
     assert.doesNotThrow(()=>C.preview(d,'Client A',['RC-1'],
       [{field:'medicalStatus',mode:'set',value:allowed}]));
+  assert.equal(C.FIELDS.some(x=>x.key==='medicalFitDate'),false,
+    'duplicate Medical Fit Date is not an editable choice');
+  assert.equal(C.FIELDS.find(x=>x.key==='dateMedicalResult').label,'Medical Result');
   assert.equal(C.FIELDS.find(x=>x.key==='dateMedicalOutset').label,'Medical Date');
   assert.equal(C.FIELDS.find(x=>x.key==='confirmedFlightDate').label,'Deployment Date');
 });
