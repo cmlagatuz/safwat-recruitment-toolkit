@@ -54,6 +54,7 @@ const fixture = {
     await page.addScriptTag({ path: 'public/js/client-status-core.js' });
     await page.addScriptTag({ path: 'public/js/client-status.js' });
     await page.addScriptTag({ path: 'public/js/client-documentation-core.js' });
+    await page.addScriptTag({ path: 'public/js/visa-pdf-core.js' });
     await page.addScriptTag({ path: 'public/js/client-documentation.js' });
     assert.ok(await page.locator('[data-tab="client-status"]').count());
     await page.evaluate(data => {
