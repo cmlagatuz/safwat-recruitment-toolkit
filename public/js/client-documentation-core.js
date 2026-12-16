@@ -134,6 +134,10 @@
       qiwaDate: v ? recordedDate(v, ['qiwaVisaDate']) : 'Not linked',
       qiwaExpiry: v ? recordedDate(v, ['expirationDate']) : 'Not linked',
       visaCategory: v ? tracked(v, ['visaCategory']) : 'Not linked',
+      // Sponsor ID is the recorded R-01 sponsorId, not the derived sponsor
+      // classification (SAFWAT/CLIENT). Only expose an explicitly linked,
+      // same-client visa to authenticated R-05 staff.
+      sponsorId: v ? privateText(v, ['sponsorId']) : 'Not linked',
       sponsor: v ? tracked(v, ['sponsor']) : 'Not linked',
       mofaApplication: v ? privateText(v, ['mofaApplicationNumber']) : 'Not linked',
       visaDocument: v ? privateText(v, ['visaDocumentNumber']) : 'Not linked',
@@ -181,9 +185,10 @@
       ['tasheer', 'Tasheer'], ['training', 'Biometrics']
     ]],
     ['Visa processing', [
-      ['visaStatus', 'Visa inventory status'], ['visaCategory', 'Visa category'],
-      ['sponsor', 'Visa sponsor'], ['mofa', 'MOFA status'],
-      ['mofaApplication', 'MOFA application number'], ['visaDocument', 'Visa document number'],
+      ['visaStatus', 'Visa inventory status'],
+      ['visaDocument', 'Visa Document Number'], ['sponsorId', 'Sponsor ID'],
+      ['visaCategory', 'Visa category'], ['sponsor', 'Visa sponsor'],
+      ['mofa', 'MOFA status'], ['mofaApplication', 'MOFA application number'],
       ['visaDelegation', 'Visa delegation number'], ['agencyDelegation', 'Agency delegation number'],
       ['actualStamp', 'Candidate visa date / stamping'],
       ['individualVisa', 'Individual visa number'], ['visaExpiry', 'Candidate visa expiry'],
@@ -191,7 +196,6 @@
       ['visaAttachment', 'Visa copy reference (no document download)']
     ]],
     ['Mobilization', [
-      ['manpower', 'Manpower status'],
       ['confirmedFlight', 'Deployment Date'], ['arrival', 'Recorded arrival'],
       ['offerSent', 'Offer sent'], ['offerSigned', 'Offer signed'],
       ['caseVisaIssued', 'Visa issued (case milestone)']
