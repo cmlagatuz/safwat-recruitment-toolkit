@@ -18,11 +18,11 @@ can be stale; users can refresh the toolkit after reconnecting. Status timestamp
 in offline downloads represent the moment the copy was generated.
 
 The **Download client tracker** action remains a self-contained offline HTML
-snapshot: no scripts, network requests or bearer credentials. It includes
+snapshot: its fixed, hash-pinned inline script only filters the existing table locally; no network requests or bearer credentials. It includes
 passport numbers and explicitly linked MOFA application numbers by default,
 so verify that the recipient is authorized and use a secure transfer channel.
 Once downloaded, it does **not** update, even if the original records change.
-Sending it once cannot turn it into a cloud-controlled live page.
+Sending it once cannot turn it into a cloud-controlled live page. Newly downloaded copies support exact, case-insensitive single/multiple passport lookup and additive field/value filters (all selected criteria must match). Offline filters use only the 18 displayed, approved columns. The authenticated R-05 table also offers additional staff-only criteria from the selected client. Filters do not change stored records or the report disclosure scope.
 
 ## Why a customer-facing live link is not automatically enabled
 

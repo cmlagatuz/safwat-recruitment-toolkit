@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const tracker = require('../public/js/client-documentation-core.js');
 const db = {
   recruitmentCases: [
@@ -106,7 +107,7 @@ test('detailed HTML shows client names, passport and MOFA by default but exclude
     'private-attachment.pdf','OTHER CLIENT VISA SECRET']) {
     assert.equal(html.includes(secret),false,'Exported confidential field: '+secret);
   }
-  assert.doesNotMatch(html,/<script|<iframe|<img/i);
+  assert.doesNotMatch(html,/<iframe|<img/i);
   assert.match(html,/Content-Security-Policy/);
   const named=tracker.exportHtml(db,{client:'Construction A',includeNames:true,revealIdentifiers:true});
   assert.match(named,/ALPHA SECRET NAME/);
@@ -115,11 +116,12 @@ test('detailed HTML shows client names, passport and MOFA by default but exclude
   assert.doesNotMatch(named,/OTHER CLIENT SECRET|PRIVATE-VISA/);
 });
 test('active content from data is escaped in downloaded reports', () => {
-  const payload='<img src=x onerror=alert(1)>';
+  const payload='</script><img src=x onerror=alert(1)>';
   const input={recruitmentCases:[{id:'RC-1',client:'Client X',name:payload,stage:payload}],visaRecords:[]};
   const html=tracker.exportHtml(input,{client:'Client X',includeNames:true});
   assert.match(html,/&lt;img/);
-  assert.doesNotMatch(html,/<img|<script/i);
+  assert.doesNotMatch(html,/<img/i);
+  assert.equal([...html.matchAll(/<script>/g)].length,1);
 });
 
 test('shareable table uses requested field order, descriptive widths and a 3-letter client code', () => {
@@ -140,7 +142,7 @@ test('shareable table uses requested field order, descriptive widths and a 3-let
   assert.match(report,/class="table-scroll"/);
   assert.match(report,/table-layout:fixed/);
   assert.match(report,/width:2837px/);
-  assert.doesNotMatch(report,/<script\b|<iframe\b|fetch\(/i);
+  assert.doesNotMatch(report,/<iframe\b|fetch\(/i);
   for(const removed of ['Expected visa stamping','Visa inventory status','Manpower status',
     'Probable Flight','Passport #','MOFA App #','Agent / Office','Training / Fingerprint']){
     assert.doesNotMatch(report,new RegExp('>'+removed+'<','i'));
@@ -198,4 +200,23 @@ test('passport and linked MOFA numbers always appear without checkbox or toggle'
   // A matching visa under a different client cannot leak even via a forged case link.
   const bad=tracker.exportHtml(db,{client:'Resturant B',includeNames:false});
   assert.doesNotMatch(bad,/PRIVATE-MOFA-NUMBER|SECRET-PASSPORT-1234/);
+});
+
+test('offline filtering script is fixed, hash-pinned and never contains client data',()=>{
+  const a=tracker.exportHtml(db,{client:'Construction A'});
+  const b=tracker.exportHtml(db,{client:'Resturant B'});
+  const script=html=>{
+    const matches=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(matches.length,1);
+    const hash=createHash('sha256').update(matches[0][1]).digest('base64');
+    assert.ok(html.includes('script-src &#39;sha256-'+hash+'&#39;'));
+    assert.ok(html.includes('default-src &#39;none&#39;'));
+    return matches[0][1];
+  };
+  assert.equal(script(a),script(b));
+  assert.doesNotMatch(script(a),/SECRET-PASSPORT|PRIVATE-MOFA|OTHER CLIENT|fetch\(|XMLHttpRequest|localStorage|sessionStorage|innerHTML/);
+  assert.match(a,/id="reportFilters"/);
+  for(const key of ['medicalFit','medicalExpiry','medicalResult','svpOutset','svpResult','biometricsOutset','biometricsResult','mofa']){
+    assert.doesNotMatch(a,new RegExp('data-tracker-key="'+key+'"'));
+  }
 });

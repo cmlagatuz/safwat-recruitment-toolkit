@@ -141,6 +141,7 @@
     '<input type="search" id="ctSearch" placeholder="Name, UID, stage, agency..." autocomplete="off"></label>' +
     '<label for="ctFilter">Recruitment stage<select id="ctFilter"><option value="">All stages</option></select></label>' +
     '</div>' +
+    '<section id="ctCriteria" class="tracker-filters" aria-label="Passport search and filter criteria"></section>' +
     '<p class="ct-privacy">Recorded names, passport numbers, medical dates and visa details are visible to authenticated staff. ' +
     'Downloaded client trackers also include the recorded Medical Date and Medical Status with names, passports and linked MOFA applications; share only with an approved recipient.</p>' +
     '<div class="ct-table-scroll" tabindex="0" aria-label="Scrollable recruitment applicant table">' +
@@ -155,6 +156,28 @@
     '<button type="button" id="ctRefresh" class="secondary">Refresh records</button>' +
     '<p class="ct-footnote">The HTML download is an offline snapshot. The link requires approved staff sign-in and never grants client access.</p></div>';
   summary.insertBefore(tracker,info.nextSibling);
+  // Only this authenticated client's projected fields feed the live filters.
+  // The offline copy uses its separate allowed table columns instead.
+  const criterionFields=[
+    ['stage','Recruitment Stage'],['position','Position'],['agency','Team Member'],
+    ['nationality','Nationality'],['police','Police Clearance'],['tasheer','Tasheer'],
+    ['mofa','MOFA Processing Status'],['training','Biometrics'],
+    ['medicalStatus','Medical Status'],['medicalFit','Medical Fit Date'],
+    ['medicalExpiry','Medical Expiry Date'],['medicalDate','Medical Date'],
+    ['medicalResult','Medical Result'],['svp','SVP/QVP'],['svpOutset','SVP/QVP Outset'],
+    ['svpResult','SVP/QVP Result'],['biometricsOutset','Biometrics Outset'],
+    ['biometricsResult','Biometrics Result'],['offerSent','Offer Sent'],
+    ['offerSigned','Offer Signed'],['probableFlight','Probable Flight Date'],
+    ['confirmedFlight','Deployment Date'],['arrival','Arrival in KSA'],
+    ['workStarted','Work Started'],['visaStatus','Visa Inventory Status'],
+    ['actualStamp','Visa Issued Date'],['visaExpiry','Candidate Visa Expiry'],
+    ['mofaApplication','MOFA Application Number']
+  ];
+  const criteriaFilters=core.mountFilters($('ctCriteria'),criterionFields,cleared=>{
+    if(cleared){$('ctSearch').value='';$('ctFilter').value='';}
+    state.page=0;renderRows();
+  });
+
   const headers=displayColumns.concat([['action','Actions']]);
   for(const [key,label] of headers){
     const th=node('th',label);th.scope='col';
@@ -286,7 +309,7 @@
   function scrub(){
     closeInlineEditor();
     revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
-    $('ctRows').replaceChildren();$('ctSearch').value='';
+    $('ctRows').replaceChildren();$('ctSearch').value='';criteriaFilters.setRows([],true);
     $('ctFilter').replaceChildren(new Option('All stages',''));
     state.sourceSignature='';
     $('ctProfileBody').replaceChildren();$('ctProfileTitle').textContent='';
@@ -304,7 +327,7 @@
     state.sourceSignature='';
     $('ctEmpty').hidden=true;$('ctEmpty').textContent='';
     $('ctProfileBody').replaceChildren();
-    $('ctSearch').value='';
+    $('ctSearch').value='';criteriaFilters.setRows([],true);
     $('ctFilter').replaceChildren(new Option('All stages',''));
     show('directory');
     if(push)pushRoute(routeDirectory);
@@ -365,7 +388,7 @@
   function renderRows(){
     if(!authenticated() || !state.model) return;
     const query=$('ctSearch').value.trim().toLowerCase(),stage=$('ctFilter').value;
-    const filtered=state.model.rows.filter(row=>(!stage || row.stage===stage) &&
+    const filtered=state.model.rows.filter(row=>criteriaFilters.matches(row) && (!stage || row.stage===stage) &&
       (!query || core.columns.some(([key])=>String(row[key]||'').toLowerCase().includes(query))));
     const pages=Math.max(1,Math.ceil(filtered.length/PER_PAGE));
     state.page=Math.max(0,Math.min(state.page,pages-1));
@@ -383,7 +406,7 @@
     $('ctEmpty').hidden=filtered.length>0;
     $('ctEmpty').textContent=filtered.length ? '' : (state.model.rows.length===0
       ? 'No applicant records are assigned to this client. Visa inventory may still be available in Recruitment overview below.'
-      : 'No applicants match the current search or stage. Clear the filters to see the full client list.');
+      : 'No applicants match the current search or criteria. Clear the filters to see the full client list.');
     $('ctPrev').disabled=state.page===0;
     $('ctNext').disabled=state.page>=pages-1;
     $('ctPage').textContent=filtered.length
@@ -395,6 +418,7 @@
   function projectModel(reset){
     if(reset){state.page=0;$('ctSearch').value='';}
     state.model=recordModel();
+    criteriaFilters.setRows(state.model.rows,reset);
     const prior=reset?'':$('ctFilter').value;
     const stages=[...new Set(state.model.rows.map(row=>row.stage))].sort((a,b)=>a.localeCompare(b));
     $('ctFilter').replaceChildren(new Option('All stages',''));
