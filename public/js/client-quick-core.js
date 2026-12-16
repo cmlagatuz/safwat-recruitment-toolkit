@@ -17,6 +17,14 @@
   fieldMap.set('VISASTATUS', 'visa.statusVisa');
   fieldMap.set('VISAISSUEDDATE', 'visa.candidateVisaDate');
   fieldMap.set('VISAEXPIRYDATE', 'visa.candidateVisaExpiration');
+  // Existing saved Excel templates remain accepted after the visible header
+  // rename, but new templates use the current R-05 column names.
+  fieldMap.set('AGENTOFFICE','agency');
+  fieldMap.set('CONFIRMEDFLIGHT','confirmedFlightDate');
+  fieldMap.set('CONFIRMEDFLIGHTDATE','confirmedFlightDate');
+  fieldMap.set('TRAININGFINGERPRINT','trainingFingerStatus');
+  fieldMap.set('TRAININGFINGER','trainingFingerStatus');
+  fieldMap.set('MEDICALOUTSET','dateMedicalOutset');
   const passports=new Set(['PASSPORT','PASSPORTNO','PASSPORTNUMBER','PASSPORTID']);
   function parseDelimited(text){
     const src=String(text||'').replace(/\r\n?/g,'\n').trim();
