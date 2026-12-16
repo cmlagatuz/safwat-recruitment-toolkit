@@ -13,7 +13,10 @@
   for(const f of C.FIELDS){fieldMap.set(key(f.key),f.key);fieldMap.set(key(f.label),f.key);}
   fieldMap.set('POLICECLEARANCE', 'policeClearanceStatus');
   fieldMap.set('TASHEERSTATUS', 'tasheerStatus');
-  fieldMap.set('MEDICALFIT', 'medicalFitDate');
+  // Old spreadsheets may still label this equivalent milestone Medical Fit.
+  // Accept their headers but edit only the single displayed Medical Result.
+  fieldMap.set('MEDICALFIT', 'dateMedicalResult');
+  fieldMap.set('MEDICALFITDATE', 'dateMedicalResult');
   fieldMap.set('VISASTATUS', 'visa.statusVisa');
   fieldMap.set('VISAISSUEDDATE', 'visa.candidateVisaDate');
   fieldMap.set('VISAEXPIRYDATE', 'visa.candidateVisaExpiration');

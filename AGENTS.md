@@ -18,6 +18,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-16 — Consolidate duplicate medical result date in R-05
+- Retain **Medical Result** (`dateMedicalResult`) as the only date label, remove **Medical Fit Date** from R-05 profile/table/criteria and shared Edit Applicant/bulk choices. The R-02 shared editor uses the same form. Keep historical `medicalFitDate` in database; read it only when canonical result is absent, without migrating on an unrelated save.
+- Existing Quick Edit Excel headers Medical Fit and Medical Fit Date map to canonical Medical Result; newly generated templates show Medical Result only. Do not change actual applicant records or security rules. Verify synthetic R-05/R-02 editing, unit/browser/emulator checks and the exact main Firebase publication.
+
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
 ### 2026-12-16 — Remove four unused applicant fields

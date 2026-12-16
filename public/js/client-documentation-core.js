@@ -98,7 +98,6 @@
       birthDate: privateDate(c, ['birthDate', 'dateOfBirth']),
       passportIssue: privateDate(c, ['passportIssueDate', 'passportDateOfIssue']),
       passportExpiry: privateDate(c, ['passportExpiryDate', 'passportExpirationDate']),
-      medicalFit: privateDate(c, ['medicalFitDate']),
       medicalExpiry: privateDate(c, ['medicalExpiryDate']),
       // Medical Date is the recorded appointment/outset milestone, not the
       // medical-fit date or a date inferred from the recruitment stage.
@@ -118,7 +117,10 @@
       agency: show(first(c, ['agency']) || first(v, ['registeredAgencyName'])),
       stage: caseStage,
       visaStatus,
-      medicalResult: privateDate(c, ['dateMedicalResult']),
+      // Prefer the canonical result. Fall back to a legacy Medical Fit Date
+      // only if the canonical field is absent (an explicit null is a clear).
+      medicalResult: privateDate(c, Object.prototype.hasOwnProperty.call(c,'dateMedicalResult')
+        ? ['dateMedicalResult'] : ['medicalFitDate']),
       svpOutset: recordedDate(c, ['dateSvpOutset']),
       svpResult: recordedDate(c, ['dateSvpResult']),
       biometricsOutset: recordedDate(c, ['dateBioOutset']),
@@ -143,7 +145,7 @@
   const columns = Object.freeze([
     ['uid', 'UID'], ['name', 'Name'], ['position', 'Position'], ['passport', 'Passport Number'],
     ['birthDate', 'Birth Date'], ['passportIssue', 'Passport Issue Date'],
-    ['passportExpiry', 'Passport Expiry Date'], ['medicalFit', 'Medical Fit Date'],
+    ['passportExpiry', 'Passport Expiry Date'],
     ['medicalDate', 'Medical Date'],
     ['medicalStatus', 'Medical Status'], ['police', 'Police Clearance'],
     ['tasheer', 'Tasheer'], ['mofa', 'MOFA Status'],
@@ -175,8 +177,7 @@
       ['passport', 'Passport number'], ['birthDate', 'Date of birth'],
       ['passportIssue', 'Passport issued'], ['passportExpiry', 'Passport expires'],
       ['police', 'Police clearance'], ['medicalDate', 'Medical Date'],
-      ['medicalStatus', 'Medical Status'], ['medicalFit', 'Medical fit date'],
-      ['medicalResult', 'Medical result date'],
+      ['medicalStatus', 'Medical Status'], ['medicalResult', 'Medical result date'],
       ['tasheer', 'Tasheer'], ['training', 'Biometrics']
     ]],
     ['Visa processing', [

@@ -18,7 +18,6 @@
     {key:'mofaStatus',label:'MOFA Processing Status',type:'choice',owner:'case'},
     {key:'trainingFingerStatus',label:'Biometrics',type:'choice',owner:'case'},
     {key:'medicalStatus',label:'Medical Status',type:'medicalStatus',owner:'case'},
-    {key:'medicalFitDate',label:'Medical Fit Date',type:'date',owner:'case'},
     {key:'dateMedicalOutset',label:'Medical Date',type:'date',owner:'case'},
     {key:'dateMedicalResult',label:'Medical Result',type:'date',owner:'case'},
     {key:'dateSvpOutset',label:'SVP/QVP Outset',type:'date',owner:'case'},
