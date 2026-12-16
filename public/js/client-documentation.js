@@ -185,6 +185,40 @@
   profile.append(profileBody);
   const notice=node('p','Approved editors can update this record here. R-01 and R-02 continue to use the same database and access permissions.','ct-footnote');
   profile.append(notice);
+  // R-05 hosts the existing authorized R-02 case form inside the applicant
+  // profile. Avoid the full-screen modal/backdrop, which can display with
+  // no visible card in the production R-05 page.
+  const inlineEditor=node('section',undefined,'ct-inline-editor');
+  inlineEditor.id='ctInlineEditor';
+  inlineEditor.hidden=true;
+  inlineEditor.setAttribute('aria-label','Edit applicant details');
+  profile.insertBefore(inlineEditor,profileBody);
+  const caseOverlay=$('rcOverlay');
+  const overlayHome=caseOverlay?.parentNode||document.body;
+  const overlayNext=caseOverlay?.nextSibling||null;
+  const inlineActive=()=>!!caseOverlay&&inlineEditor.contains(caseOverlay);
+  function restoreInlineEditor(){
+    if(!inlineActive())return;
+    caseOverlay.classList.remove('rc-inline');
+    if(overlayNext?.parentNode===overlayHome)overlayHome.insertBefore(caseOverlay,overlayNext);
+    else overlayHome.append(caseOverlay);
+    inlineEditor.hidden=true;
+    profileBody.hidden=false;
+    notice.hidden=false;
+    $('ctEditApplicant').textContent='Edit Applicant';
+    if(authenticated()&&state.screen==='applicant'&&!profile.hidden)
+      $('ctEditApplicant').focus({preventScroll:true});
+  }
+  function closeInlineEditor(){
+    if(!inlineActive())return;
+    if(caseOverlay.classList.contains('open'))$('rc_cancel')?.click();
+    if(caseOverlay.classList.contains('open'))$('rcClose')?.click();
+    // Keep the form mounted while any unclosed editor still owns its draft.
+    if(!caseOverlay.classList.contains('open'))restoreInlineEditor();
+  }
+  if(caseOverlay)new MutationObserver(()=>{
+    if(inlineActive()&&!caseOverlay.classList.contains('open'))restoreInlineEditor();
+  }).observe(caseOverlay,{attributes:true,attributeFilter:['class']});
   const pageMessage=node('p','Sign in and load the recruitment database to view clients.','ct-page-message');
   directory.insertBefore(pageMessage,picker);
 
@@ -217,6 +251,7 @@
     $('ctEditVisa').hidden=!(yes&&state.screen==='applicant'&&linkedVisaForCurrent());
   }
   function show(view){
+    if(view!=='applicant')closeInlineEditor();
     state.screen=view;updateManageActions();
     directory.hidden=view!=='directory';
     project.hidden=view!=='project';
@@ -228,6 +263,7 @@
     if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
   }
   function scrub(){
+    closeInlineEditor();
     revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctSearch').value='';
     $('ctFilter').replaceChildren(new Option('All stages',''));
@@ -385,6 +421,7 @@
   }
   function goApplicant(index,push){
     if(!authenticated()||!state.client)return scrub();
+    if(inlineActive()&&index!==state.ordinal)closeInlineEditor();
     announceEdit('');
     const fresh=recordModel();
     if(!Number.isSafeInteger(index)||index<0||index>=fresh.rows.length){
@@ -465,21 +502,31 @@
     const input=$('rc_client');if(input&&$('rcOverlay')?.classList.contains('open')){input.value=state.client;input.dispatchEvent(new Event('input',{bubbles:true}));}
   });
   $('ctEditApplicant').addEventListener('click',()=>{
+    if(inlineActive())return closeInlineEditor();
     if(!editable())return announceEdit('Editing requires an approved, verified editor or administrator session.');
     const rec=sourceRecord();
     if(!rec||!rec.id)return announceEdit('Applicant reference is missing. Refresh records and try again.');
-    if(typeof window._entEditCase!=='function')
+    if(typeof window._entEditCase!=='function'||!caseOverlay)
       return announceEdit('The candidate form did not load. Refresh the toolkit and try again.');
     try{
-      // Pass the exact selected case, not only its ID: imported datasets may
-      // have duplicate IDs in different clients.
+      // Reuse R-02's authorized form, validation, conflict handling and save.
+      // Only its presentation moves under the selected applicant's header.
       const result=window._entEditCase(rec);
-      if(result===false||!$('rcOverlay')?.classList.contains('open'))
+      if(result===false||!caseOverlay.classList.contains('open')||!$('rc_name'))
         return announceEdit('Unable to open the applicant form. Refresh records or use R-02 Recruitment Pipeline.');
+      inlineEditor.hidden=false;
+      inlineEditor.append(caseOverlay);
+      caseOverlay.classList.add('rc-inline');
+      profileBody.hidden=true;
+      notice.hidden=true;
+      $('ctEditApplicant').textContent='Close editor';
       announceEdit('');
+      inlineEditor.scrollIntoView({block:'start',behavior:'instant'});
+      $('rc_name').focus({preventScroll:true});
     }catch(error){
-      console.error('[R-05] Unable to open selected applicant editor',error);
-      announceEdit('The applicant form could not be opened. Refresh records or use R-02 Recruitment Pipeline.');
+      console.error('[R-05] Unable to show selected applicant editor',error);
+      closeInlineEditor();
+      announceEdit('The applicant form could not be displayed. Refresh records or use R-02 Recruitment Pipeline.');
     }
   });
   $('ctEditVisa').addEventListener('click',()=>{
@@ -567,6 +614,9 @@
   window.addEventListener('hashchange',()=>{
     if(authenticated() && panel.classList.contains('active'))restoreRoute();
   });
+  new MutationObserver(()=>{
+    if(!panel.classList.contains('active'))closeInlineEditor();
+  }).observe(panel,{attributes:true,attributeFilter:['class']});
   new MutationObserver(()=>{
     const now=authenticated();
     if(!now){
