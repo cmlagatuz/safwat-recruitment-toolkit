@@ -37,6 +37,27 @@ test('rejects empty field selections, invalid dates, duplicates and other-client
   assert.throws(()=>C.preview(d,'Client A',['RC-1'],[{field:'agency',mode:'set',value:'A'},{field:'agency',mode:'clear'}]),/duplicate/);
   assert.throws(()=>C.preview(d,'Client A',['RC-1'],[]),/Choose/);
 });
+test('medical statuses are explicitly validated, case-normalized and safe to batch edit',()=>{
+  const d=db(),plan=C.preview(d,'Client A',['RC-1','RC-2'],[
+    {field:'medicalStatus',mode:'set',value:'reiterate'},
+    {field:'dateMedicalOutset',mode:'set',value:'2026-12-01'}
+  ]);
+  assert.equal(plan.changedCount,2);
+  assert.equal(plan.changes.length,4);
+  const undo=C.apply(d,plan,'2026-12-16T12:00:00Z');
+  assert.deepEqual(d.recruitmentCases.slice(0,2).map(r=>r.medicalStatus),['Reiterate','Reiterate']);
+  assert.deepEqual(d.recruitmentCases.slice(0,2).map(r=>r.dateMedicalOutset),['2026-12-01','2026-12-01']);
+  undo();assert.equal(d.recruitmentCases[0].medicalStatus,undefined);
+  for(const wrong of ['Fit','Unfit for work','Reiterate / Completed']){
+    assert.throws(()=>C.preview(d,'Client A',['RC-1'],
+      [{field:'medicalStatus',mode:'set',value:wrong}]),/Medical Status/);
+  }
+  for(const allowed of C.MEDICAL_CHOICES)
+    assert.doesNotThrow(()=>C.preview(d,'Client A',['RC-1'],
+      [{field:'medicalStatus',mode:'set',value:allowed}]));
+  assert.equal(C.FIELDS.find(x=>x.key==='dateMedicalOutset').label,'Medical Date');
+  assert.equal(C.FIELDS.find(x=>x.key==='confirmedFlightDate').label,'Deployment Date');
+});
 test('selected missing value is cleared only through explicit clear mode',()=>{
   const d=db();const plan=C.preview(d,'Client A',['RC-1'],[{field:'policeClearanceStatus',mode:'clear'}]);
   C.apply(d,plan);assert.equal(d.recruitmentCases[0].policeClearanceStatus,'');
