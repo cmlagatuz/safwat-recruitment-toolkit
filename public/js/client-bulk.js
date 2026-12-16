@@ -107,9 +107,10 @@
    function renderControl(){
      wrap.replaceChildren();
      const field=C.FIELDS.find(f=>f.key===key.value);
-     const input=(field&&['choice','stage','visaStatus'].includes(field.type))?document.createElement('select'):document.createElement('input');
+     const input=(field&&['choice','medicalStatus','stage','visaStatus'].includes(field.type))?document.createElement('select'):document.createElement('input');
      if(input.tagName==='SELECT'){
-       const vals=field.type==='choice'?C.CHOICES:field.type==='stage'?C.stageValues(window.DB||{recruitmentCases:[]}):['UNUSED','ALLOCATED','USED','EXPIRED','CANCELLED'];
+       const vals=field.type==='choice'?C.CHOICES:field.type==='medicalStatus'?C.MEDICAL_CHOICES:
+         field.type==='stage'?C.stageValues(window.DB||{recruitmentCases:[]}):['UNUSED','ALLOCATED','USED','EXPIRED','CANCELLED'];
        addOptions(input,vals,'Choose value');
      }else{input.type=field?.type==='date'?'date':'text';input.placeholder='New value';}
      input.className='cm-field-value';input.setAttribute('aria-label','New value');input.disabled=mode.value==='clear';
