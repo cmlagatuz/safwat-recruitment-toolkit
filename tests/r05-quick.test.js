@@ -14,6 +14,16 @@ test('CSV quotes and deliberate clearing vs blank preserved',()=>{
  assert.equal(plan.changes.length,2);
  assert.equal(plan.changes.filter(x=>x.field==='tasheerStatus').length,1);
 });
+test('Excel columns Medical Date and Medical Status update only selected applicant values',()=>{
+ const rows=Q.parseDelimited('Passport Number\tMedical Date\tMedical Status\tDeployment Date\nSAMPLEPASS001\t2026-12-01\tCompleted\t2026-12-25\nSAMPLEPASS003\t\tUnfit\t');
+ const d=db(),plan=Q.preview(d,'A',rows);
+ assert.equal(plan.selectedCount,2);
+ assert.equal(plan.changes.length,4);
+ assert.deepEqual(plan.changes.filter(x=>x.field==='medicalStatus').map(x=>x.after),['Completed','Unfit']);
+ assert.deepEqual(plan.changes.filter(x=>x.field==='dateMedicalOutset').map(x=>x.after),['2026-12-01']);
+ assert.deepEqual(plan.changes.filter(x=>x.field==='confirmedFlightDate').map(x=>x.after),['2026-12-25']);
+ assert.throws(()=>Q.preview(d,'A',Q.parseDelimited('Passport Number,Medical Status\nSAMPLEPASS001,Passed')),/Medical Status/);
+});
 test('invalid headers, cross-client rows and duplicates reject whole import',()=>{
  const d=db();
  assert.throws(()=>Q.preview(d,'A',Q.parseDelimited('Passport,Unknown\nSAMPLEPASS001,Yes')),/Unrecognized/);
