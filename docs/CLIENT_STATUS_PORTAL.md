@@ -17,23 +17,23 @@ The read-only R-05 workspace displays a searchable directory of **clients** with
 - Milestone date sources: dateOfferSent, dateOfferSigned, dateMedicalResult, dateVisaIssued, dateArrivalKsa and dateWorkStarted. Missing/invalid dates mean "not recorded".
 - A linked visa is shown only with an explicit linkedVisaId or linkedRecruitmentCaseId and only when the candidate and visa records have exactly the same selected client. Names/passports are never used to infer a relationship.
 
-Names are included automatically in authenticated staff reports and downloaded client snapshots. The **aggregate** export excludes passport identifiers, visa document numbers, salary, contacts, notes, original documents and sensitive medical details; the separate **detailed** HTML export includes passport and explicitly linked MOFA application numbers by default but excludes other visa numbers, private medical details, salary, notes and attachments. Staff may copy an **aggregate-only** status summary, download a self-contained HTML snapshot, or print/save as PDF. All exports are dated snapshots, never live links, and involve no RTDB writes or external uploads.
+Names are included automatically in authenticated staff reports and downloaded client snapshots. The **aggregate** export excludes passport identifiers, visa document numbers, salary, contacts, notes, original documents and sensitive medical details; the separate **detailed** HTML export includes passport and explicitly linked MOFA application numbers by default and the requested Medical Date and Medical Status, but excludes other visa numbers,
+medical fit/expiry records, salary, notes and attachments. Staff may copy an **aggregate-only** status summary, download a self-contained HTML snapshot, or print/save as PDF. All exports are dated snapshots, never live links, and involve no RTDB writes or external uploads.
 
 The on-screen applicant table previews up to 100 filtered records. The downloadable HTML report and print operation include all applicant records for the chosen client. No cross-client export is supported.
 
-## Updated 17-column client HTML export (December 2026)
+## Updated 18-column client HTML export (December 2026)
 
 The **Download client tracker (.html)** action creates an offline HTML report with
 large, fixed-width columns in a horizontally scrollable table, dark readable
 headers, zebra rows, Arabic-compatible wrapping, and print styling. The ordered
-columns are: Applicant Reference, Name, Passport #, Position, SVP/QVP,
-Nationality, Police Clearance, Tasheer, MOFA App #,
-Training / Fingerprint, Visa Issued Date, Candidate Visa Expiry,
-Probable Flight, Confirmed Flight, Agent / Office, Recruitment Stage,
-Last Record Activity.
+columns are: Applicant Reference, Name, Passport Number, Position, SVP/QVP,
+Nationality, Medical Date, Medical Status, Police Clearance, Tasheer,
+MOFA Application Number, Biometrics, Visa Issued Date, Candidate Visa Expiry,
+Deployment Date, Team Member, Recruitment Stage, Last Record Activity.
 
-The report excludes the previous Expected Visa Stamping,
-Visa Inventory Status and Manpower Status columns. MOFA App # is the explicitly
+The report excludes the previous Expected Visa Stamping, Probable Flight,
+Visa Inventory Status and Manpower Status columns. MOFA Application Number is the explicitly
 linked visa's **application number**, not the former MOFA status. Visa Issued
 Date displays the previously labeled candidate visa date from the matching visa
 record; it does not invent issuance if no linked visa date exists.
@@ -53,13 +53,18 @@ Tasheer use colored capsules: green Completed, blue Ongoing, amber Pending,
 or gray for unknown, retaining unrecognized source values without inventing
 completion.
 
-Client reports automatically display candidate names, Passport # and linked
-MOFA App #; the name and document-number checkboxes have been removed. No
+Client reports automatically display candidate names, Passport Number and linked
+MOFA Application Number; the name and document-number checkboxes have been removed. No
 on-screen reveal control is necessary for authenticated staff. Verify the
 intended recipient and approved secure transfer channel **before** sending
-this HTML, which can be opened offline without authentication. Other private
-medical dates, source IDs, visa numbers, salaries, source files, case notes
-and unapproved client records remain excluded from the download.
+this HTML, which can be opened offline without authentication. Medical Date (recorded `dateMedicalOutset`) and Medical Status (explicit
+`medicalStatus`) are now included by the owner's instruction. Medical Fit Date,
+medical expiry, result dates and other private medical fields, source IDs, visa
+numbers, salaries, source files, case notes and unapproved client records
+remain excluded from the download. Medical Status is never inferred from stage
+or milestones; its supported recorded values are Completed, Reiterate and Unfit.
+The R-05 authenticated tracker shares these header labels, omits Probable Flight,
+and uses color-coded capsules for medical status and recorded recruitment stage.
 
 ## Live internal updates versus external client links
 
