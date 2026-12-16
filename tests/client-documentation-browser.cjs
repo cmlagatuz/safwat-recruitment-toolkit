@@ -238,7 +238,8 @@ const fixture = {
     const offline=await browser.newPage({viewport:{width:1280,height:860}});
     const offlineRequests=[],offlineErrors=[];
     offline.on('pageerror',error=>offlineErrors.push(error.message));
-    await offline.route('**/*',route=>{offlineRequests.push(route.request().url());route.abort();});
+    offline.on('request',request=>offlineRequests.push(request.url()));
+    await offline.route(/^https?:\/\//,route=>route.abort());
     try {
       // Open an actual local HTML file just as a report recipient does.
       const os=require('node:os'),path=require('node:path'),{pathToFileURL}=require('node:url');
