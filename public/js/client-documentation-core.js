@@ -144,8 +144,8 @@
     ['medicalStatus', 'Medical Status'], ['police', 'Police Clearance'],
     ['tasheer', 'Tasheer'], ['mofa', 'MOFA Status'],
     ['mofaApplication', 'MOFA Application Number'], ['expectedStamp', 'Expected Visa Stamping'],
-    ['actualStamp', 'Visa Stamping / Candidate Visa Date'],
-    ['individualVisa', 'Individual Visa Number'], ['visaExpiry', 'Visa Expiry Date'],
+    ['actualStamp', 'Visa Issued Date'],
+    ['individualVisa', 'Individual Visa Number'], ['visaExpiry', 'Candidate Visa Expiry'],
     ['training', 'Biometrics'], ['manpower', 'Manpower Status'],
     ['confirmedFlight', 'Deployment Date'], ['agency', 'Team Member'],
     ['stage', 'Recruitment Stage'], ['visaStatus', 'Visa Inventory Status']
