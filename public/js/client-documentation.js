@@ -343,7 +343,7 @@
       includeNames:true,revealIdentifiers:true});
   }
   function tableCell(row,key){
-    const value=row[key] || '—';
+    const value=row[key] || (key==='stage'||key==='medicalStatus'?'Not recorded':'—');
     const td=node('td',undefined,privateKeys.has(key)?'ct-private-cell':'');
     if(statusKeys.has(key) && (key==='stage'||key==='medicalStatus'||!missing(value))){
       const pill=statusBadge(key,value);
