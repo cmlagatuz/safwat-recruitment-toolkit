@@ -27,10 +27,12 @@ const db = {
       statusVisa:'ALLOCATED', candidateVisaDate:'2026-12-01',
       candidateVisaExpiration:'2027-03-01', visaNumber:'PRIVATE-VISA-NUMBER',
       mofaApplicationNumber:'PRIVATE-MOFA-NUMBER', visaDocumentNumber:'PRIVATE-DOCUMENT-NUMBER',
+      sponsorId:'PRIVATE-SPONSOR-ID-001',visaCategory:'TECHNICIAN',
       expirationDate:'2028-05-01', registeredAgencyName:'PRIVATE VISA AGENCY',
       visaCopyFileName:'private-attachment.pdf' },
     { id:'VR-000002', client:'Resturant B', linkedRecruitmentCaseId:'RC-000003',
-      statusVisa:'USED', visaNumber:'OTHER CLIENT VISA SECRET' }
+      statusVisa:'USED', visaNumber:'OTHER CLIENT VISA SECRET',
+      sponsorId:'OTHER CLIENT SPONSOR SECRET',visaDocumentNumber:'OTHER CLIENT DOC SECRET' }
   ]
 };
 test('document tracker scopes to one client and explicit visa links', () => {
@@ -46,6 +48,8 @@ test('document tracker scopes to one client and explicit visa links', () => {
   assert.equal(report.rows[0].visaExpiry,'2027-03-01');
   assert.equal(report.rows[1].visaStatus,'Not linked');
   assert.equal(report.rows[0].mofa,'Pending');
+  assert.equal(report.rows[0].visaDocument,'Restricted');
+  assert.equal(report.rows[0].sponsorId,'Restricted');
   assert.equal(report.rows[0].medicalResult,'Restricted');
   assert.equal(report.rows[0].medicalDate,'Restricted');
   assert.equal(report.rows[0].medicalStatus,'Completed');
@@ -69,6 +73,10 @@ test('private identifiers require opt-in and never cross clients', () => {
   assert.equal(model.rows[0].medicalDate,'2026-07-15');
   assert.equal(model.rows[0].medicalStatus,'Completed');
   assert.equal(model.rows[0].visaDocument,'PRIVATE-DOCUMENT-NUMBER');
+  assert.equal(model.rows[0].sponsorId,'PRIVATE-SPONSOR-ID-001');
+  assert.equal(model.rows[1].sponsorId,'Not linked',
+    'a visa belonging to another client must never supply Sponsor ID');
+  assert.equal(model.rows[1].visaDocument,'Not linked');
   assert.equal(model.rows[1].visaStatus,'Not linked');
   assert.doesNotMatch(JSON.stringify(model),/OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET|PRIVATE CASE NOTES/);
 });
@@ -81,6 +89,12 @@ test('individual profile has recorded timeline and verifies ordinal scope', () =
     includeNames:true,revealIdentifiers:true});
   assert.equal(full.name,'ALPHA SECRET NAME');
   assert.match(JSON.stringify(full),/SECRET-PASSPORT-1234/);
+  const visa=full.groups.find(g=>g.title==='Visa processing');
+  const fieldKeys=visa.fields.map(x=>x.key);
+  assert.deepEqual(fieldKeys.slice(0,4),['visaStatus','visaDocument','sponsorId','visaCategory']);
+  assert.equal(visa.fields.find(x=>x.key==='visaDocument').value,'PRIVATE-DOCUMENT-NUMBER');
+  assert.equal(visa.fields.find(x=>x.key==='sponsorId').value,'PRIVATE-SPONSOR-ID-001');
+  assert.equal(full.groups.flatMap(g=>g.fields).some(x=>/manpower status/i.test(x.label)),false);
   assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:2}),/no longer belongs/);
   assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:-1}),/no longer belongs/);
   assert.throws(()=>tracker.profile(db,{client:'Construction A',ordinal:'bad'}),/no longer belongs/);
@@ -200,6 +214,7 @@ test('passport and linked MOFA numbers always appear without checkbox or toggle'
     assert.match(html,/PRIVATE-MOFA-NUMBER/);
     assert.doesNotMatch(html,/PRIVATE-VISA-NUMBER|PRIVATE-DOCUMENT-NUMBER|PRIVATE CASE NOTES|3000000/);
     assert.doesNotMatch(html,/OTHER PASSPORT|OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET/);
+    assert.doesNotMatch(html,/PRIVATE-SPONSOR-ID-001|OTHER CLIENT SPONSOR SECRET|OTHER CLIENT DOC SECRET/);
   }
   const formerNamesOptOut=tracker.exportHtml(db,{client:'Construction A',includeNames:false});
   assert.match(formerNamesOptOut,/ALPHA SECRET NAME|SECOND SECRET NAME/);

@@ -18,6 +18,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-16 — R-05 Visa Information card fields (PR pending)
+- Remove Manpower Status from the R-05 individual applicant profile Visa Information card and core profile sections (keep historical `manpowerStatus` records and other screens unchanged). Show existing linked R-01 `visaDocumentNumber` and `sponsorId` immediately before Visa Category. Sponsor ID is the recorded number, **not** the derived `sponsor` classification.
+- Only resolve through R-05's strict same-client explicit case↔visa link; missing values remain Not recorded/Not linked. Do not add these sensitive fields to downloaded client reports or change editing, database rules, or real records. Verify synthetic R-05 profile, cross-client isolation, CI gates and exact main Firebase release.
+
 ### 2026-12-16 — Consolidate duplicate medical result date in R-05
 - Retain **Medical Result** (`dateMedicalResult`) as the only date label, remove **Medical Fit Date** from R-05 profile/table/criteria and shared Edit Applicant/bulk choices. The R-02 shared editor uses the same form. Keep historical `medicalFitDate` in database; read it only when canonical result is absent, without migrating on an unrelated save.
 - Existing Quick Edit Excel headers Medical Fit and Medical Fit Date map to canonical Medical Result; newly generated templates show Medical Result only. Do not change actual applicant records or security rules. Verify synthetic R-05/R-02 editing, unit/browser/emulator checks and the exact main Firebase publication.

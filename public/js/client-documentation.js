@@ -499,8 +499,9 @@
     ]);
     card('Visa Information',[
       ['Stamping Date',row.actualStamp],['Individual Visa Number',row.individualVisa],
-      ['Visa Expiry',row.visaExpiry],['Manpower Status',row.manpower,'manpower'],
-      ['Visa Inventory Status',row.visaStatus],['Visa Category',row.visaCategory],
+      ['Visa Expiry',row.visaExpiry],['Visa Inventory Status',row.visaStatus],
+      ['Visa Document Number',row.visaDocument],['Sponsor ID',row.sponsorId],
+      ['Visa Category',row.visaCategory],
       ['Qiwa Visa Date',row.qiwaDate],['Qiwa Expiry',row.qiwaExpiry]
     ]);
     card('Flight Information',[
