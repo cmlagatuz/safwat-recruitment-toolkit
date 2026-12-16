@@ -15,8 +15,13 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     await signIn();
 
     const retiredValues={medicalExpiryDate:'2027-06-01',expectedVisaStampingDate:'2026-12-20',
-      probableFlightDate:'2026-12-25',dateWorkStarted:'2027-01-02'};
-    await page.evaluate(values=>Object.assign(window.DB.recruitmentCases.find(row=>row.id==='RC-000001'),values),retiredValues);
+      probableFlightDate:'2026-12-25',dateWorkStarted:'2027-01-02',
+      medicalFitDate:'2026-12-03'};
+    await page.evaluate(values=>{
+      const record=window.DB.recruitmentCases.find(row=>row.id==='RC-000001');
+      Object.assign(record,values);
+      delete record.dateMedicalResult; // Exercise a legacy-only result date.
+    },retiredValues);
 
     // R-05's actual profile Edit button must open the real R-02 candidate editor,
     // not merely invoke a mocked global function. All data here is synthetic.
@@ -48,7 +53,9 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     assert.match(await page.locator('#rcIdTag').innerText(),/RC-000001/);
     for(const key of Object.keys(retiredValues))
       assert.equal(await page.locator('#rc_'+key).count(),0,'retired editor field '+key);
-    assert.doesNotMatch(await page.locator('#rcBody').innerText(),/Medical Expiry|Expected Stamping|Probable Flight|Work Started/);
+    assert.doesNotMatch(await page.locator('#rcBody').innerText(),/Medical Fit Date|Medical Expiry|Expected Stamping|Probable Flight|Work Started/);
+    assert.equal(await page.locator('#rc_dateMedicalResult').inputValue(),'2026-12-03',
+      'the single Medical Result input reads a legacy-only recorded date');
     assert.equal(await page.locator('#rcOverlay').evaluate(el=>getComputedStyle(el).position),'static',
       'R-05 must not use the full-screen fixed overlay');
     const inlineGeometry=await page.locator('#ctInlineEditor #rcCard').evaluate(el=>{
@@ -112,6 +119,8 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       .recruitmentCases.find(row=>row.id==='RC-000001'&&row.client==='Demo Client North'));
     for(const [key,value] of Object.entries(retiredValues))
       assert.equal(savedMedical[key],value,'editing other fields preserves '+key);
+    assert.equal(Object.prototype.hasOwnProperty.call(savedMedical,'dateMedicalResult'),false,
+      'an unrelated save must not create a duplicate medical result for a legacy-only record');
     assert.equal(savedMedical.medicalStatus,'Completed');
     assert.equal(savedMedical.dateMedicalOutset,'2026-12-16');
     assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Status/);
