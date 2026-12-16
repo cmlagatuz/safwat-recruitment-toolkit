@@ -11,13 +11,15 @@ const fixture = {
       nationality:'FILIPINO', stage:'VISA ON PROGRESS', passport:'PASSPORT-SECRET-111',
       linkedVisaId:'VR-001', policeClearanceStatus:'Completed', tasheerStatus:'Processing',
       mofaStatus:'Pending', medicalFitDate:'2026-08-01', medicalExpiryDate:'2026-04-30',
+      dateMedicalOutset:'2026-11-01', medicalStatus:'Completed', confirmedFlightDate:'2026-12-24',
       dateOfBirth:'1995-01-01', dateOfferSent:'2026-10-01', probableFlightDate:'2027-01-01',
       updatedAt:'2026-12-11' },
     { id:'RC-002', name:'SECRET SECOND NAME', client:'Construction Demo', position:'DRIVER',
       nationality:'INDIAN', stage:'MEDICAL ON PROGRESS', passport:'PASSPORT-SECRET-222',
-      linkedVisaId:'VR-002' },
+      linkedVisaId:'VR-002', dateMedicalOutset:'2026-11-19', medicalStatus:'Reiterate' },
     { id:'RC-003', name:'FOREIGN CLIENT SECRET', client:'Restaurant Demo', position:'COOK',
       nationality:'BANGLADESHI', passport:'PASSPORT-OTHER', stage:'DEPLOYED',
+      medicalStatus:'Unfit',
       linkedVisaId:'VR-002' }
   ],
   visaRecords: [
@@ -139,7 +141,17 @@ const fixture = {
       })), errors);
     }
     assert.equal(firstRowCount,2);
-    assert.equal(await page.locator('#ctColumns th').count(),21,'20 reference data columns plus View');
+    assert.equal(await page.locator('#ctColumns th').count(),24,'23 live reference columns plus View');
+    const liveHeaders=await page.locator('#ctColumns').innerText();
+    for(const title of ['Passport Number','Medical Date','Medical Status','MOFA Application Number',
+      'Biometrics','Deployment Date','Team Member','Recruitment Stage'])
+      assert.match(liveHeaders,new RegExp(title),'missing live header '+title);
+    assert.doesNotMatch(liveHeaders,/Probable Flight|Passport No\.|Training \/ Finger|Agent \/ Office/);
+    assert.equal(await page.locator('#ctRows .ct-stage-pill').count(),2,
+      'each live applicant recruitment stage has a colored capsule');
+    assert.match(await page.locator('#ctRows .ct-status-good').first().innerText(),/Completed/);
+    assert.equal(await page.locator('#ctRows .ct-status-wait').filter({hasText:'Reiterate'}).count(),1,
+      'Medical Reiterate is an amber capsule');
     const initial=await page.locator('#ctRows').innerText();
     assert.match(initial,/RC-001/,'recorded applicant identifier is immediately visible to staff');
     assert.match(initial,/PASSPORT-SECRET-111/);
@@ -166,6 +178,10 @@ const fixture = {
     }
     assert.match(page.url(),/\/applicant\/0$/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/,'recorded medical expiry is visible immediately');
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Status/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Date/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Deployment Date/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Biometrics/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
     await page.goBack();
     await page.waitForFunction(()=>!document.querySelector('#ctProject').hidden);
@@ -195,6 +211,14 @@ const fixture = {
     assert.match(snapshot,/Police Clearance/);
     assert.match(snapshot,/Applicant Reference/);
     assert.match(snapshot,/Visa Issued Date/);
+    for(const title of ['Passport Number','Medical Date','Medical Status',
+      'MOFA Application Number','Biometrics','Deployment Date','Team Member','Recruitment Stage'])
+      assert.match(snapshot,new RegExp(title));
+    assert.doesNotMatch(snapshot,/>Probable Flight<|>Passport #<|>MOFA App #</);
+    assert.match(snapshot,/2026-11-01/,'authorized Medical Date is included');
+    assert.match(snapshot,/class="status done">Completed/);
+    assert.match(snapshot,/class="status pending">Reiterate/);
+    assert.match(snapshot,/class="status ongoing stage">MEDICAL ON PROGRESS/);
     assert.match(snapshot,/Last Record Activity/);
     assert.match(snapshot,/class="table-scroll"/);
     assert.match(snapshot,/class="status ongoing">Ongoing/);
@@ -213,7 +237,7 @@ const fixture = {
     const offline=await browser.newPage({viewport:{width:1280,height:860}});
     try {
       await offline.setContent(snapshot,{waitUntil:'domcontentloaded'});
-      assert.equal(await offline.locator('thead th').count(),17);
+      assert.equal(await offline.locator('thead th').count(),18);
       const wide=await offline.evaluate(()=>{
         const box=document.querySelector('.table-scroll');
         const table=box.querySelector('table');
@@ -239,7 +263,10 @@ const fixture = {
       assert.ok(narrow.left>=-1 && narrow.right<=narrow.viewport+1,
         'report does not overflow phone viewport: '+JSON.stringify(narrow));
       assert.ok(narrow.scrollWidth>narrow.clientWidth,'mobile report retains horizontal scrolling');
-      assert.match(await offline.locator('thead').innerText(),/Passport #/);
+      assert.match(await offline.locator('thead').innerText(),/Passport Number/);
+      assert.match(await offline.locator('thead').innerText(),/Medical Status/);
+      assert.doesNotMatch(await offline.locator('thead').innerText(),/Probable Flight/);
+      assert.equal(await offline.locator('tbody .status.stage').count(),2);
       assert.match(await offline.locator('tbody').innerText(),/Ongoing/);
     }finally{await offline.close();}
 
@@ -287,6 +314,10 @@ const fixture = {
     assert.equal(await page.locator('#ctProject').isVisible(),true);
     assert.match(await page.locator('#ctRows').innerText(),/FOREIGN CLIENT SECRET|PASSPORT-OTHER/,'selected client details visible immediately');
     assert.equal(await page.locator('#ctRows tr').count(),1);
+    assert.equal(await page.locator('#ctRows .ct-status-bad').filter({hasText:'Unfit'}).count(),1,
+      'medical Unfit is a red capsule');
+    assert.equal(await page.locator('#ctRows .ct-status-good').filter({hasText:'DEPLOYED'}).count(),1,
+      'deployed recruitment stage uses green capsule');
     assert.doesNotMatch(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME|PASSPORT-SECRET-111/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/SECRET ALPHA NAME/);
