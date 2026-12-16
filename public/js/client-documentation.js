@@ -17,7 +17,7 @@
   const statusKeys = new Set(['police','tasheer','mofa','training','manpower','medicalExpired',
     'medicalStatus','stage']);
   const privateKeys = new Set(['passport','birthDate','passportIssue','passportExpiry',
-    'medicalFit','medicalExpiry','medicalDate','individualVisa']);
+    'medicalResult','medicalExpiry','medicalDate','individualVisa']);
   const state = { client:'', screen:'directory', ordinal:null, model:null,
     page:0, download:null, active:false, restoring:false, sourceSignature:'' };
   const authenticated = () => document.body.classList.contains('ent-authenticated') &&
@@ -162,8 +162,7 @@
     ['stage','Recruitment Stage'],['position','Position'],['agency','Team Member'],
     ['nationality','Nationality'],['police','Police Clearance'],['tasheer','Tasheer'],
     ['mofa','MOFA Processing Status'],['training','Biometrics'],
-    ['medicalStatus','Medical Status'],['medicalFit','Medical Fit Date'],
-    ['medicalDate','Medical Date'],
+    ['medicalStatus','Medical Status'],['medicalDate','Medical Date'],
     ['medicalResult','Medical Result'],['svp','SVP/QVP'],['svpOutset','SVP/QVP Outset'],
     ['svpResult','SVP/QVP Result'],['biometricsOutset','Biometrics Outset'],
     ['biometricsResult','Biometrics Result'],['offerSent','Offer Sent'],
@@ -488,7 +487,7 @@
     ]);
     const med=[
       ['Medical Date',row.medicalDate],['Medical Status',row.medicalStatus,'medicalStatus'],
-      ['Medical Fit Date',row.medicalFit],
+      ['Medical Result',row.medicalResult],
       ['Biometrics',row.training,'training']
     ];
     card('Medical Information',med);
