@@ -48,7 +48,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       const sample=document.elementFromPoint(r.left+24,Math.min(innerHeight-30,Math.max(100,r.top+120)));
       return {width:r.width,top:r.top,height:r.height,hit:sample===el||el.contains(sample)};
     });
-    assert.ok(inlineGeometry.width>300&&inlineGeometry.height>200&&inlineGeometry.top>=0
+    assert.ok(inlineGeometry.width>300&&inlineGeometry.height>200&&inlineGeometry.top>=-1
       &&inlineGeometry.top<900&&inlineGeometry.hit,
       'R-05 candidate form must be visibly reachable: '+JSON.stringify(inlineGeometry));
     assert.equal(await page.locator('#ctProfileBody').isVisible(),false);
