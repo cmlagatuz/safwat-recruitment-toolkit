@@ -21,11 +21,10 @@
     ['dateMedicalOutset','Medical Date'],['dateMedicalResult','Medical Result'],
     ['dateSvpOutset','SVP/QVP Outset'],['dateSvpResult','SVP/QVP Result'],
     ['dateBioOutset','Biometrics Outset'],['dateBioResult','Biometrics Result'],
-    ['dateArrivalKsa','Arrival in KSA'],['dateArrivedAccommodation','Arrived in Accommodation'],
-    ['dateWorkStarted','Work Started to Client']
+    ['dateArrivalKsa','Arrival in KSA'],['dateArrivedAccommodation','Arrived in Accommodation']
   ];
   const SAL_FIELDS=[['basicSalary','Basic'],['foodAllowance','Food'],['housingAllowance','Housing'],['transportationAllowance','Transport'],['specialAllowance','Special']];
-  const EXTRA_DATES=[['medicalFitDate','Medical Fit Date'],['medicalExpiryDate','Medical Expiry'],['probableFlightDate','Probable Flight'],['confirmedFlightDate','Deployment Date'],['dateVisaIssued','Visa Issued (Recruitment Milestone)']];
+  const EXTRA_DATES=[['medicalFitDate','Medical Fit Date'],['confirmedFlightDate','Deployment Date'],['dateVisaIssued','Visa Issued (Recruitment Milestone)']];
   const STATUS_FIELDS=[['policeClearanceStatus','Police Clearance'],['tasheerStatus','Tasheer'],['mofaStatus','MOFA Status (Recruitment)'],['trainingFingerStatus','Biometrics'],['medicalStatus','Medical Status']];
   function statusChoices(current){
     const values=['Pending','Ongoing','Processing','Completed'];

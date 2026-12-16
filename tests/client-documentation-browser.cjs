@@ -177,7 +177,7 @@ const fixture = {
       assert.match(await page.locator('#ctProfileBody').innerText(),new RegExp(heading));
     }
     assert.match(page.url(),/\/applicant\/0$/);
-    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/,'recorded medical expiry is visible immediately');
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Medical Expiry|Expected Stamping Date|Probable Flight Date|Work Started|Medical validity/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Status/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Date/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Deployment Date/);
@@ -196,7 +196,7 @@ const fixture = {
     assert.match(await page.locator('#ctRows').innerText(),/VISA-SECRET-123/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
-    assert.match(await page.locator('#ctProfileBody').innerText(),/Expired/,'valid recorded medical expiry is shown immediately');
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Medical Expiry|Expected Stamping Date|Probable Flight Date|Work Started|Medical validity/);
     await page.locator('#ctClose').click();
 
     await page.evaluate(()=>{

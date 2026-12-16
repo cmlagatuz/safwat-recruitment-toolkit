@@ -16,8 +16,7 @@
     ['dateOfferSigned', 'Offer signed'],
     ['dateMedicalResult', 'Medical result'],
     ['dateVisaIssued', 'Visa issued'],
-    ['dateArrivalKsa', 'Arrived in Saudi Arabia'],
-    ['dateWorkStarted', 'Work started']
+    ['dateArrivalKsa', 'Arrived in Saudi Arabia']
   ]);
   const norm = value => String(value == null ? '' : value).trim();
   const text = value => norm(value).slice(0, 240);
