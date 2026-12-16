@@ -23,7 +23,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     await page.locator('#ctRows button[data-ct-ordinal="0"]').click();
     await page.waitForSelector('#ctProfile:not([hidden])');
     await page.locator('#ctEditApplicant').click();
-    try { await page.waitForSelector('#rcOverlay.open', {timeout:2500}); }
+    try { await page.waitForSelector('#ctInlineEditor #rcOverlay.open', {timeout:2500}); }
     catch(error) {
       const diagnostics = await page.evaluate(() => ({
         role:window.EntRbac?.myRecord?.role,
@@ -41,8 +41,37 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     assert.equal(await page.locator('#rc_name').inputValue(),'Demo Candidate 1',
       'R-05 must open the matching source recruitment case, not another applicant');
     assert.match(await page.locator('#rcIdTag').innerText(),/RC-000001/);
+    assert.equal(await page.locator('#rcOverlay').evaluate(el=>getComputedStyle(el).position),'static',
+      'R-05 must not use the full-screen fixed overlay');
+    const inlineGeometry=await page.locator('#ctInlineEditor #rcCard').evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      const sample=document.elementFromPoint(r.left+24,Math.min(innerHeight-30,Math.max(100,r.top+120)));
+      return {width:r.width,top:r.top,height:r.height,hit:sample===el||el.contains(sample)};
+    });
+    assert.ok(inlineGeometry.width>300&&inlineGeometry.height>200&&inlineGeometry.top>=-1
+      &&inlineGeometry.top<900&&inlineGeometry.hit,
+      'R-05 candidate form must be visibly reachable: '+JSON.stringify(inlineGeometry));
+    assert.equal(await page.locator('#ctProfileBody').isVisible(),false);
+    assert.match(await page.locator('#ctEditApplicant').innerText(),/Close editor/);
+    await page.locator('#ctEditApplicant').click();
+    await page.waitForFunction(()=>document.getElementById('rcOverlay').parentElement===document.body
+      && !document.getElementById('rcOverlay').classList.contains('open'));
+    assert.equal(await page.locator('#ctProfileBody').isVisible(),true,
+      'closing inline editor restores the read-only applicant details');
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#ctEditApplicant').click();
+    await page.waitForSelector('#ctInlineEditor #rcOverlay.open');
+    const phone=await page.locator('#ctInlineEditor #rcCard').evaluate(el=>{
+      const card=el.getBoundingClientRect(),overlay=getComputedStyle(document.getElementById('rcOverlay'));
+      return {width:card.width,pageWidth:innerWidth,height:card.height,position:overlay.position,
+        modalBackdrop:overlay.backgroundColor};
+    });
+    assert.ok(phone.width>300&&phone.width<=phone.pageWidth+1&&phone.height>300
+      &&phone.position==='static', 'mobile R-05 inline form remains visible '+JSON.stringify(phone));
     await page.locator('#rc_cancel').click();
-    await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
+    await page.waitForFunction(()=>document.getElementById('rcOverlay').parentElement===document.body
+      && !document.getElementById('rcOverlay').classList.contains('open'));
+    await page.setViewportSize({width:1440,height:900});
     // Real RTDB lists can contain empty visa slots. The R-05 tracker safely
     // filters them; the shared editor must do the same when gathering datalists.
     await page.evaluate(()=>{
@@ -52,7 +81,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       window.DB.visaRecords.push(null);
     });
     await page.locator('#ctEditApplicant').click();
-    try { await page.waitForSelector('#rcOverlay.open', {timeout:1500}); }
+    try { await page.waitForSelector('#ctInlineEditor #rcOverlay.open', {timeout:1500}); }
     finally { await page.evaluate(()=>{
       window.DB.visaRecords.pop();
       window.DB.recruitmentCases.shift();
@@ -61,7 +90,8 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       'R-05 edits its exact selected client case even with duplicate IDs and null inventory rows');
     await page.locator('#rc_notes').fill('Synthetic R-05 note update');
     await page.locator('#rc_save').click();
-    await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
+    await page.waitForFunction(()=>document.getElementById('rcOverlay').parentElement===document.body
+      && !document.getElementById('rcOverlay').classList.contains('open'));
     await page.waitForFunction(()=>document.querySelector('#ctProfileBody .ct-remark-copy')?.textContent==='Synthetic R-05 note update');
     const savedFromProfile=await page.evaluate(()=>window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(row=>row.id==='RC-000001'&&row.client==='Demo Client North')?.notes);
     assert.equal(savedFromProfile,'Synthetic R-05 note update','R-05 save must persist through the existing cloud coordinator');
@@ -71,6 +101,15 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     assert.match(await page.locator('#ctEditFeedback').innerText(),/form did not load/i);
     await page.evaluate(()=>{window._entEditCase=window.__realProfileEditor;delete window.__realProfileEditor;});
     await page.locator('[data-tab="pipeline"]').click();
+    // The shared editor must still behave as a fixed modal when opened from
+    // R-02; only R-05 hosts it inline.
+    await page.evaluate(()=>window._entEditCase('RC-000002'));
+    await page.waitForSelector('#rcOverlay.open');
+    assert.equal(await page.locator('#rcOverlay').evaluate(el=>({
+      position:getComputedStyle(el).position,parent:el.parentElement===document.body
+    }).position),'fixed');
+    await page.locator('#rc_cancel').click();
+    await page.waitForSelector('#rcOverlay.open',{state:'hidden'});
 
     const backend = id => page.evaluate(id => window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(c => c.id === id), id);
     const openEditor = async id => { await page.evaluate(id => window._entEditCase(id), id); await page.waitForSelector('#rcOverlay.open'); };
