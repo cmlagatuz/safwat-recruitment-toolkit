@@ -144,10 +144,10 @@
     ['uid', 'UID'], ['name', 'Name'], ['position', 'Position'], ['passport', 'Passport Number'],
     ['birthDate', 'Birth Date'], ['passportIssue', 'Passport Issue Date'],
     ['passportExpiry', 'Passport Expiry Date'], ['medicalFit', 'Medical Fit Date'],
-    ['medicalExpiry', 'Medical Expiry Date'], ['medicalDate', 'Medical Date'],
+    ['medicalDate', 'Medical Date'],
     ['medicalStatus', 'Medical Status'], ['police', 'Police Clearance'],
     ['tasheer', 'Tasheer'], ['mofa', 'MOFA Status'],
-    ['mofaApplication', 'MOFA Application Number'], ['expectedStamp', 'Expected Visa Stamping'],
+    ['mofaApplication', 'MOFA Application Number'],
     ['actualStamp', 'Visa Issued Date'],
     ['individualVisa', 'Individual Visa Number'], ['visaExpiry', 'Candidate Visa Expiry'],
     ['training', 'Biometrics'], ['manpower', 'Manpower Status'],
@@ -176,7 +176,7 @@
       ['passportIssue', 'Passport issued'], ['passportExpiry', 'Passport expires'],
       ['police', 'Police clearance'], ['medicalDate', 'Medical Date'],
       ['medicalStatus', 'Medical Status'], ['medicalFit', 'Medical fit date'],
-      ['medicalExpiry', 'Medical expiry'], ['medicalResult', 'Medical result date'],
+      ['medicalResult', 'Medical result date'],
       ['tasheer', 'Tasheer'], ['training', 'Biometrics']
     ]],
     ['Visa processing', [
@@ -184,7 +184,7 @@
       ['sponsor', 'Visa sponsor'], ['mofa', 'MOFA status'],
       ['mofaApplication', 'MOFA application number'], ['visaDocument', 'Visa document number'],
       ['visaDelegation', 'Visa delegation number'], ['agencyDelegation', 'Agency delegation number'],
-      ['expectedStamp', 'Expected stamping date'], ['actualStamp', 'Candidate visa date / stamping'],
+      ['actualStamp', 'Candidate visa date / stamping'],
       ['individualVisa', 'Individual visa number'], ['visaExpiry', 'Candidate visa expiry'],
       ['qiwaDate', 'Qiwa visa date'], ['qiwaExpiry', 'Qiwa visa expiry'],
       ['visaAttachment', 'Visa copy reference (no document download)']
@@ -192,7 +192,7 @@
     ['Mobilization', [
       ['manpower', 'Manpower status'],
       ['confirmedFlight', 'Deployment Date'], ['arrival', 'Recorded arrival'],
-      ['workStarted', 'Started work'], ['offerSent', 'Offer sent'], ['offerSigned', 'Offer signed'],
+      ['offerSent', 'Offer sent'], ['offerSigned', 'Offer signed'],
       ['caseVisaIssued', 'Visa issued (case milestone)']
     ]]
   ]);
@@ -211,7 +211,7 @@
       ['Offer sent', row.offerSent], ['Offer signed', row.offerSigned],
       ['Visa issued (case record)', row.caseVisaIssued],
       ['Candidate visa date (visa record)', row.actualStamp],
-      ['Arrival', row.arrival], ['Work started', row.workStarted]
+      ['Arrival', row.arrival]
     ].filter(event => C.isoDate(event[1])).map(([label, value]) => ({ label, date: value }))
       .sort((a, b) => a.date.localeCompare(b.date) || a.label.localeCompare(b.label));
     return { client: model.client, reference: row.reference, name: row.name,

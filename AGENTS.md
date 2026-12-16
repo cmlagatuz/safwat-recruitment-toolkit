@@ -20,6 +20,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 Keep this section short. After work that changes a lasting decision or resolves an open problem, update its entry with the date, status and relevant commit or PR. Record the remaining verification step so a later session can resume without repeating completed work.
 
+### 2026-12-16 — Remove four unused applicant fields
+- Remove Medical Expiry, Expected Stamping Date, Probable Flight Date and Work Started from R-05 table/profile/filter/report displays and bulk/Quick Edit choices, and from the shared applicant editor used by R-05/R-02. Preserve existing stored fields when saving other changes; no data migration. Expected stamping was already absent from the shared editor.
+- Validate full-script Edit Applicant save preservation, R-05 display assertions, static/unit and CI browser/rules gates; merge and verify main Hosting assets before declaring live.
+
 ### 2026-12-16 — R-05 multi-passport lookup and criteria filters
 - The detailed offline client HTML and authenticated R-05 list support exact case-insensitive single/multi-passport search (paste newline/space/comma/semicolon separated values), selectable field/value criteria, additive AND filters, count/empty state and clear. The offline script is fixed and hash-pinned in CSP; it accesses only the existing 18 approved table columns, makes no network requests and adds no data to the report. Aggregate export remains script-free. Previously downloaded HTML must be regenerated.
 - Live staff filters expose additional recorded fields from the current client, retain choices during in-client refresh and clear on client changes/sign-out; they never modify data, permissions or exports. Verify targeted offline local-file and authenticated Chromium acceptance, the full static/unit/rules/browser PR gates and exact main Firebase release before stating deployed.

@@ -163,13 +163,13 @@
     ['nationality','Nationality'],['police','Police Clearance'],['tasheer','Tasheer'],
     ['mofa','MOFA Processing Status'],['training','Biometrics'],
     ['medicalStatus','Medical Status'],['medicalFit','Medical Fit Date'],
-    ['medicalExpiry','Medical Expiry Date'],['medicalDate','Medical Date'],
+    ['medicalDate','Medical Date'],
     ['medicalResult','Medical Result'],['svp','SVP/QVP'],['svpOutset','SVP/QVP Outset'],
     ['svpResult','SVP/QVP Result'],['biometricsOutset','Biometrics Outset'],
     ['biometricsResult','Biometrics Result'],['offerSent','Offer Sent'],
-    ['offerSigned','Offer Signed'],['probableFlight','Probable Flight Date'],
+    ['offerSigned','Offer Signed'],
     ['confirmedFlight','Deployment Date'],['arrival','Arrival in KSA'],
-    ['workStarted','Work Started'],['visaStatus','Visa Inventory Status'],
+    ['visaStatus','Visa Inventory Status'],
     ['actualStamp','Visa Issued Date'],['visaExpiry','Candidate Visa Expiry'],
     ['mofaApplication','MOFA Application Number']
   ];
@@ -488,11 +488,9 @@
     ]);
     const med=[
       ['Medical Date',row.medicalDate],['Medical Status',row.medicalStatus,'medicalStatus'],
-      ['Medical Fit Date',row.medicalFit],['Medical Expiry',row.medicalExpiry],
+      ['Medical Fit Date',row.medicalFit],
       ['Biometrics',row.training,'training']
     ];
-    if(/^\d{4}-\d{2}-\d{2}$/.test(row.medicalExpiry||'')&&row.medicalExpiry<riyadhToday())
-      med.push(['Medical validity','Expired','medicalExpired']);
     card('Medical Information',med);
     card('Additional Information',[
       ['Police Clearance',row.police,'police'],['Tasheer',row.tasheer,'tasheer'],
@@ -501,15 +499,14 @@
       ['Recruitment Stage',row.stage,'stage']
     ]);
     card('Visa Information',[
-      ['Expected Stamping Date',row.expectedStamp],
       ['Stamping Date',row.actualStamp],['Individual Visa Number',row.individualVisa],
       ['Visa Expiry',row.visaExpiry],['Manpower Status',row.manpower,'manpower'],
       ['Visa Inventory Status',row.visaStatus],['Visa Category',row.visaCategory],
       ['Qiwa Visa Date',row.qiwaDate],['Qiwa Expiry',row.qiwaExpiry]
     ]);
     card('Flight Information',[
-      ['Probable Flight Date',row.probableFlight],['Deployment Date',row.confirmedFlight],
-      ['Arrived in Saudi Arabia',row.arrival],['Work Started',row.workStarted]
+      ['Deployment Date',row.confirmedFlight],
+      ['Arrived in Saudi Arabia',row.arrival]
     ]);
     const remark=node('section',undefined,'ct-detail-card ct-remark');
     remark.append(node('h3','Remark'));
