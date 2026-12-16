@@ -27,7 +27,8 @@ const fixture = {
       linkedRecruitmentCaseId:'RC-001', candidateVisaDate:'2026-11-20',
       candidateVisaExpiration:'2027-02-20', visaNumber:'VISA-SECRET-123',
       mofaApplicationNumber:'MOFA-SECRET-112',visaDocumentNumber:'VISA-DOC-EXAMPLE-001',
-      sponsorId:'SPONSOR-EXAMPLE-001',visaCategory:'MASON' },
+      sponsorId:'SPONSOR-EXAMPLE-001',visaCategory:'MASON',
+      visaCopyFileName:'visa-test.pdf',visaCopyOriginalName:'visa-test.pdf' },
     { id:'VR-002', client:'Restaurant Demo', statusVisa:'USED',
       linkedRecruitmentCaseId:'RC-003', visaNumber:'OTHER CLIENT VISA',
       sponsorId:'FOREIGN SPONSOR SECRET',visaDocumentNumber:'FOREIGN VISA DOC SECRET' }
@@ -51,6 +52,7 @@ const fixture = {
     await page.addScriptTag({path:'public/js/client-status-core.js'});
     await page.addScriptTag({path:'public/js/client-status.js'});
     await page.addScriptTag({path:'public/js/client-documentation-core.js'});
+    await page.addScriptTag({path:'public/js/visa-pdf-core.js'});
     await page.addScriptTag({path:'public/js/client-documentation.js'});
     await page.addStyleTag({path:'public/css/client-bulk.css'});
     await page.addScriptTag({path:'public/js/client-bulk-core.js'});
@@ -143,7 +145,7 @@ const fixture = {
       })), errors);
     }
     assert.equal(firstRowCount,2);
-    assert.equal(await page.locator('#ctColumns th').count(),21,'20 live reference columns plus View');
+    assert.equal(await page.locator('#ctColumns th').count(),22,'20 live reference columns, Visa PDF, plus View');
     const liveHeaders=await page.locator('#ctColumns').innerText();
     for(const title of ['Passport Number','Medical Date','Medical Status','MOFA Application Number',
       'Biometrics','Deployment Date','Team Member','Recruitment Stage'])
@@ -162,6 +164,10 @@ const fixture = {
     assert.match(initial,/Processing/);
     assert.match(initial,/Not linked/);
     assert.match(initial,/SECRET ALPHA NAME/,'authorized applicant names are visible in staff view');
+    assert.equal(await page.locator('#ctRows [data-ct-pdf-ordinal="0"]').count(),1,
+      'linked PDF exposes a View Visa PDF button');
+    assert.equal(await page.locator('#ctRows [data-ct-pdf-ordinal="1"]').count(),0,
+      'other client visa cannot supply this candidate with a PDF');
     assert.doesNotMatch(initial,/FOREIGN CLIENT SECRET|PASSPORT-OTHER/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.equal(await page.locator('#ctProfile').isVisible(),true);
@@ -201,6 +207,42 @@ const fixture = {
     assert.equal(visaValues[categoryAt-1].trim(),'SPONSOR-EXAMPLE-001');
     assert.equal(visaValues[categoryAt].trim(),'MASON');
     assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/FOREIGN SPONSOR SECRET|FOREIGN VISA DOC SECRET/);
+    assert.equal(await page.locator('#ctProfileBody').getByRole('button',{name:'Upload Visa PDF'}).isVisible(),true);
+    assert.equal(await page.locator('#ctProfileBody').getByRole('button',{name:'View Visa PDF'}).isVisible(),true);
+    await page.evaluate(()=>{
+      const files=new Map([['visa-test.pdf',new Uint8Array(new TextEncoder().encode('%PDF-1.4\n%%EOF'))]]);
+      window.__pdfFiles=files;
+      window.ATTACHMENTS_DIR_HANDLE={
+        name:'Synthetic secure folder',
+        async getFileHandle(name,options){
+          if(!files.has(name)&&!options?.create){
+            const e=new Error('File not found');e.name='NotFoundError';throw e;
+          }
+          return {name,
+            async getFile(){return new File([files.get(name)],name,{type:'application/pdf'});},
+            async createWritable(){return {
+              async write(bytes){files.set(name,new Uint8Array(bytes));},
+              async close(){}
+            };}
+          };
+        },
+        async removeEntry(name){files.delete(name);}
+      };
+    });
+    await page.locator('#ctProfileBody').getByRole('button',{name:'View Visa PDF'}).click();
+    await page.waitForFunction(()=>document.getElementById('ctPdfDialog').open);
+    assert.match(await page.locator('#ctPdfFrame').getAttribute('src'),/^blob:/);
+    await page.locator('#ctPdfClose').click();
+    assert.equal(await page.locator('#ctPdfDialog').evaluate(el=>el.open),false);
+    assert.equal(await page.locator('#ctPdfFrame').getAttribute('src'),null,
+      'preview URL released upon dialog close');
+    await page.locator('#ctVisaPdfInput').setInputFiles({
+      name:'replacement-visa.pdf',mimeType:'application/pdf',
+      buffer:Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF')
+    });
+    await page.waitForFunction(()=>window.DB.visaRecords.find(v=>v.id==='VR-001').visaCopyFileName!=='visa-test.pdf');
+    assert.equal(await page.evaluate(()=>window.DB.visaRecords.find(v=>v.id==='VR-001').visaCopyOriginalName),
+      'replacement-visa.pdf','same R-01 linked visa record updated');
     await page.goBack();
     await page.waitForFunction(()=>!document.querySelector('#ctProject').hidden);
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
@@ -238,6 +280,9 @@ const fixture = {
     assert.match(snapshot,/class="status pending">Reiterate/);
     assert.match(snapshot,/class="status ongoing stage">MEDICAL ON PROGRESS/);
     assert.match(snapshot,/Last Record Activity/);
+    assert.match(snapshot,/View Visa PDF/);
+    assert.match(snapshot,/safwat-recruitment-toolkit\.web\.app/);
+    assert.doesNotMatch(snapshot,/replacement-visa\.pdf|visa-test\.pdf|%PDF-1\.4/);
     assert.match(snapshot,/class="table-scroll"/);
     assert.match(snapshot,/class="status ongoing">Ongoing/);
     assert.doesNotMatch(snapshot,/Expected visa stamping|Visa inventory status|Manpower status/i);
@@ -293,7 +338,7 @@ const fixture = {
       assert.deepEqual(offlineErrors,[]);
       assert.deepEqual(offlineRequests.filter(url=>!url.startsWith('file:')),[]);
 
-      assert.equal(await offline.locator('thead th').count(),18);
+      assert.equal(await offline.locator('thead th').count(),19);
       const wide=await offline.evaluate(()=>{
         const box=document.querySelector('.table-scroll');
         const table=box.querySelector('table');
@@ -321,6 +366,9 @@ const fixture = {
       assert.ok(narrow.scrollWidth>narrow.clientWidth,'mobile report retains horizontal scrolling');
       assert.match(await offline.locator('thead').innerText(),/Passport Number/);
       assert.match(await offline.locator('thead').innerText(),/Medical Status/);
+    assert.match(await offline.locator('thead').innerText(),/Visa PDF/);
+    assert.equal(await offline.locator('.visa-pdf-link').count(),1,
+      'offline client report offers a staff-only link but embeds no original PDF');
       assert.doesNotMatch(await offline.locator('thead').innerText(),/Probable Flight/);
       assert.equal(await offline.locator('tbody .status.stage').count(),2);
       assert.match(await offline.locator('tbody').innerText(),/Ongoing/);

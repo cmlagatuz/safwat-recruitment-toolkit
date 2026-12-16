@@ -29,7 +29,7 @@ const db = {
       mofaApplicationNumber:'PRIVATE-MOFA-NUMBER', visaDocumentNumber:'PRIVATE-DOCUMENT-NUMBER',
       sponsorId:'PRIVATE-SPONSOR-ID-001',visaCategory:'TECHNICIAN',
       expirationDate:'2028-05-01', registeredAgencyName:'PRIVATE VISA AGENCY',
-      visaCopyFileName:'private-attachment.pdf' },
+      visaCopyFileName:'private-attachment.pdf',visaCopyOriginalName:'approved-copy.pdf' },
     { id:'VR-000002', client:'Resturant B', linkedRecruitmentCaseId:'RC-000003',
       statusVisa:'USED', visaNumber:'OTHER CLIENT VISA SECRET',
       sponsorId:'OTHER CLIENT SPONSOR SECRET',visaDocumentNumber:'OTHER CLIENT DOC SECRET' }
@@ -73,6 +73,8 @@ test('private identifiers require opt-in and never cross clients', () => {
   assert.equal(model.rows[0].medicalDate,'2026-07-15');
   assert.equal(model.rows[0].medicalStatus,'Completed');
   assert.equal(model.rows[0].visaDocument,'PRIVATE-DOCUMENT-NUMBER');
+  assert.equal(model.rows[0].visaPdfAvailable,true);
+  assert.equal(model.rows[1].visaPdfAvailable,false);
   assert.equal(model.rows[0].sponsorId,'PRIVATE-SPONSOR-ID-001');
   assert.equal(model.rows[1].sponsorId,'Not linked',
     'a visa belonging to another client must never supply Sponsor ID');
@@ -144,7 +146,7 @@ test('shareable table uses requested field order, descriptive widths and a 3-let
     'Medical Date','Medical Status','Police Clearance','Tasheer',
     'MOFA Application Number','Biometrics','Visa Issued Date',
     'Candidate Visa Expiry','Deployment Date','Team Member',
-    'Recruitment Stage','Last Record Activity'
+    'Recruitment Stage','Visa PDF','Last Record Activity'
   ]);
   const source={recruitmentCases:[
     {id:'EMP-A',client:'GULF UNION FOODS COMPANY',position:'COOK',name:'SAMPLE ALPHA'},
@@ -155,8 +157,14 @@ test('shareable table uses requested field order, descriptive widths and a 3-let
   assert.doesNotMatch(report,/EMP-A|EMP-B/);
   assert.match(report,/class="table-scroll"/);
   assert.match(report,/table-layout:fixed/);
-  assert.match(report,/width:2837px/);
+  assert.match(report,/width:2985px/);
   assert.doesNotMatch(report,/<iframe\b|fetch\(/i);
+  assert.match(report,/>Visa PDF<\/th>/);
+  assert.match(report,/Not uploaded/);
+  const linkedPdfReport=tracker.exportHtml(db,{client:'Construction A'});
+  assert.match(linkedPdfReport,/View Visa PDF/);
+  assert.match(linkedPdfReport,/href="https:\/\/safwat-recruitment-toolkit\.web\.app\/#r05\/project\/Construction%20A\/applicant\/0"/);
+  assert.doesNotMatch(linkedPdfReport,/private-attachment\.pdf|approved-copy\.pdf|firebaseStorage|token=/);
   for(const removed of ['Expected visa stamping','Visa inventory status','Manpower status',
     'Probable Flight','Passport #','MOFA App #','Agent / Office','Training / Fingerprint']){
     assert.doesNotMatch(report,new RegExp('>'+removed+'<','i'));

@@ -494,3 +494,15 @@ body #panel-client-status #rcOverlay.rc-inline #rcBody .rc-actions {
   #panel-client-status .tracker-criterion {grid-template-columns:minmax(0,1fr);}
   #panel-client-status .tracker-remove-filter {justify-self:start;}
 }
+
+/* R-05 visa PDF view; files stay in the authorized browser-selected folder. */
+.ct-visa-pdf-cell{min-width:132px;white-space:normal}
+.ct-visa-pdf-link{background:var(--paper-raised, #fff);color:var(--text, #173044);border:1px solid var(--rule, #9daebf);border-radius:7px;font:inherit;font-weight:700;padding:6px 9px;cursor:pointer}
+.ct-visa-pdf-link:hover,.ct-visa-pdf-link:focus-visible{outline:2px solid var(--focus, #367ac5);outline-offset:1px}
+.ct-pdf-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:15px}
+.ct-pdf-status{color:var(--text-soft, #68798c);font-size:12px;line-height:1.5;margin:9px 0 0}
+.ct-pdf-dialog{width:min(92vw,1100px);height:min(92vh,900px);max-width:none;max-height:none;padding:12px;background:var(--paper-raised, #fff);color:var(--text, #173044);border:1px solid var(--rule,#9daebf);border-radius:12px}
+.ct-pdf-dialog::backdrop{background:rgba(0,0,0,.75)}
+.ct-pdf-head{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:3px 5px 12px;font-size:14px}
+.ct-pdf-dialog iframe{width:100%;height:calc(100% - 55px);border:1px solid var(--rule, #9daebf);background:#fff}
+@media(max-width:600px){.ct-pdf-dialog{width:100vw;height:94vh;padding:6px}.ct-pdf-dialog iframe{height:calc(100% - 52px)}}
