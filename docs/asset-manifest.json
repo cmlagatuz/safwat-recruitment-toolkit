@@ -909,9 +909,10 @@
       "kind": "js",
       "path": "public/js/legacy/070-editcaseformv330.js",
       "sourceLine": 19615,
-      "sha256": "7b7d74c1b215791e2760918cc24dfcc698988a89a7725293ccccf321f3dea091",
-      "lines": 436,
-      "title": "editcaseformv330"
+      "sha256": "ed822dae9292a79e373fc927c832c14491efb4e4e92cb34a12722bfe296a4981",
+      "lines": 452,
+      "title": "editcaseformv330",
+      "revisionNote": "2026-12-16: Removed duplicate Medical Fit Date control; preserved legacy-only results without modifying stored historical fields."
     },
     {
       "kind": "css",
