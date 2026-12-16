@@ -45,7 +45,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       'R-05 must not use the full-screen fixed overlay');
     const inlineGeometry=await page.locator('#ctInlineEditor #rcCard').evaluate(el=>{
       const r=el.getBoundingClientRect();
-      const sample=document.elementFromPoint(r.left+24,r.top+24);
+      const sample=document.elementFromPoint(r.left+24,Math.min(innerHeight-30,Math.max(100,r.top+120)));
       return {width:r.width,top:r.top,height:r.height,hit:sample===el||el.contains(sample)};
     });
     assert.ok(inlineGeometry.width>300&&inlineGeometry.height>200&&inlineGeometry.top>=0
