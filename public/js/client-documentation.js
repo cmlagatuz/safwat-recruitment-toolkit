@@ -517,14 +517,17 @@
     if(typeof window._entEditCase!=='function'||!caseOverlay)
       return announceEdit('The candidate form did not load. Refresh the toolkit and try again.');
     try{
-      // Reuse R-02's authorized form, validation, conflict handling and save.
-      // Only its presentation moves under the selected applicant's header.
-      const result=window._entEditCase(rec);
-      if(result===false||!caseOverlay.classList.contains('open')||!$('rc_name'))
-        return announceEdit('Unable to open the applicant form. Refresh records or use R-02 Recruitment Pipeline.');
+      // Mount first, so even a slow or failed legacy initialization cannot
+      // leave a full-screen dark backdrop over the staff's R-05 profile.
       inlineEditor.hidden=false;
       inlineEditor.append(caseOverlay);
       caseOverlay.classList.add('rc-inline');
+      // Reuse R-02's authorized form, validation, conflict handling and save.
+      const result=window._entEditCase(rec);
+      if(result===false||!caseOverlay.classList.contains('open')||!$('rc_name')){
+        closeInlineEditor();
+        return announceEdit('Unable to open the applicant form. Refresh records or use R-02 Recruitment Pipeline.');
+      }
       profileBody.hidden=true;
       notice.hidden=true;
       $('ctEditApplicant').textContent='Close editor';
