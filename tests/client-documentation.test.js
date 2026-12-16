@@ -158,11 +158,13 @@ test('shareable table uses requested field order, descriptive widths and a 3-let
   assert.match(report,/class="table-scroll"/);
   assert.match(report,/table-layout:fixed/);
   assert.match(report,/width:2985px/);
-  assert.doesNotMatch(report,/<iframe\\b|fetch\\(/i);
-  assert.match(report,/>Visa PDF<\\/th>/);
-  assert.match(report,/View Visa PDF/);
-  assert.match(report,/href="https:\\/\\/safwat-recruitment-toolkit\\.web\\.app\\/#r05\\/project\\/Construction%20A\\/applicant\\/0"/);
-  assert.doesNotMatch(report,/private-attachment\\.pdf|approved-copy\\.pdf|firebaseStorage|token=/);
+  assert.doesNotMatch(report,/<iframe\b|fetch\(/i);
+  assert.match(report,/>Visa PDF<\/th>/);
+  assert.match(report,/Not uploaded/);
+  const linkedPdfReport=tracker.exportHtml(db,{client:'Construction A'});
+  assert.match(linkedPdfReport,/View Visa PDF/);
+  assert.match(linkedPdfReport,/href="https:\/\/safwat-recruitment-toolkit\.web\.app\/#r05\/project\/Construction%20A\/applicant\/0"/);
+  assert.doesNotMatch(linkedPdfReport,/private-attachment\.pdf|approved-copy\.pdf|firebaseStorage|token=/);
   for(const removed of ['Expected visa stamping','Visa inventory status','Manpower status',
     'Probable Flight','Passport #','MOFA App #','Agent / Office','Training / Fingerprint']){
     assert.doesNotMatch(report,new RegExp('>'+removed+'<','i'));
