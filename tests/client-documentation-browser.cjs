@@ -26,9 +26,11 @@ const fixture = {
     { id:'VR-001', client:'Construction Demo', statusVisa:'ALLOCATED',
       linkedRecruitmentCaseId:'RC-001', candidateVisaDate:'2026-11-20',
       candidateVisaExpiration:'2027-02-20', visaNumber:'VISA-SECRET-123',
-      mofaApplicationNumber:'MOFA-SECRET-112' },
+      mofaApplicationNumber:'MOFA-SECRET-112',visaDocumentNumber:'VISA-DOC-EXAMPLE-001',
+      sponsorId:'SPONSOR-EXAMPLE-001',visaCategory:'MASON' },
     { id:'VR-002', client:'Restaurant Demo', statusVisa:'USED',
-      linkedRecruitmentCaseId:'RC-003', visaNumber:'OTHER CLIENT VISA' }
+      linkedRecruitmentCaseId:'RC-003', visaNumber:'OTHER CLIENT VISA',
+      sponsorId:'FOREIGN SPONSOR SECRET',visaDocumentNumber:'FOREIGN VISA DOC SECRET' }
   ]
 };
 (async () => {
@@ -187,6 +189,18 @@ const fixture = {
     assert.match(await page.locator('#ctProfileBody').innerText(),/Deployment Date/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Biometrics/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
+    const visaCard=page.locator('#ctProfileBody .ct-detail-card').filter({hasText:'Visa Information'});
+    const visaLabels=await visaCard.locator('dt').allTextContents();
+    const categoryAt=visaLabels.indexOf('Visa Category');
+    assert.ok(categoryAt>=2,'Visa Category must follow the new fields');
+    assert.deepEqual(visaLabels.slice(categoryAt-2,categoryAt),
+      ['Visa Document Number','Sponsor ID'],'requested fields precede Visa Category');
+    assert.equal(visaLabels.includes('Manpower Status'),false);
+    const visaValues=await visaCard.locator('dd').allTextContents();
+    assert.equal(visaValues[categoryAt-2].trim(),'VISA-DOC-EXAMPLE-001');
+    assert.equal(visaValues[categoryAt-1].trim(),'SPONSOR-EXAMPLE-001');
+    assert.equal(visaValues[categoryAt].trim(),'MASON');
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/FOREIGN SPONSOR SECRET|FOREIGN VISA DOC SECRET/);
     await page.goBack();
     await page.waitForFunction(()=>!document.querySelector('#ctProject').hidden);
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
@@ -200,7 +214,7 @@ const fixture = {
     assert.match(await page.locator('#ctRows').innerText(),/VISA-SECRET-123/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
-    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Medical Fit Date|Medical Expiry|Expected Stamping Date|Probable Flight Date|Work Started|Medical validity/);
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Manpower Status|Medical Fit Date|Medical Expiry|Expected Stamping Date|Probable Flight Date|Work Started|Medical validity/);
     await page.locator('#ctClose').click();
 
     await page.evaluate(()=>{
@@ -230,7 +244,7 @@ const fixture = {
     assert.match(snapshot,/PASSPORT-SECRET-111/,'passport included without a checkbox');
     assert.match(snapshot,/MOFA-SECRET-112/,'linked MOFA application included without a checkbox');
     assert.match(snapshot,/SECRET ALPHA NAME/,'names included without a checkbox');
-    assert.doesNotMatch(snapshot,/Withheld|VISA-SECRET-123|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30/);
+    assert.doesNotMatch(snapshot,/Withheld|VISA-SECRET-123|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30|SPONSOR-EXAMPLE-001|VISA-DOC-EXAMPLE-001|FOREIGN SPONSOR SECRET|FOREIGN VISA DOC SECRET/);
     assert.equal(await page.locator('#ctExportDocs').count(),0,'obsolete document opt-in must be removed');
     assert.doesNotMatch(await page.locator('#ctTracker').innerText(),/Include passport numbers and MOFA application numbers|Leave unchecked for snapshot reports/);
     assert.doesNotMatch(snapshot,/<iframe|<img/i);
@@ -385,7 +399,7 @@ const fixture = {
       'deployed recruitment stage uses green capsule');
     assert.doesNotMatch(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME|PASSPORT-SECRET-111/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
-    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/SECRET ALPHA NAME/);
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/SECRET ALPHA NAME|SPONSOR-EXAMPLE-001|VISA-DOC-EXAMPLE-001/);
     await page.evaluate(()=>document.body.classList.remove('ent-authenticated'));
     await page.waitForFunction(()=>document.querySelectorAll('#ctRows tr').length===0);
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
