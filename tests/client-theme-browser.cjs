@@ -166,7 +166,8 @@ async function checkActionAlignment(page,mode) {
     for (const file of [
       'public/js/toolkit-core.js','public/js/legacy/004-navigation.js',
       'public/js/client-status-core.js','public/js/client-status.js',
-      'public/js/client-documentation-core.js','public/js/client-documentation.js'
+      'public/js/client-documentation-core.js','public/js/visa-pdf-core.js',
+      'public/js/client-documentation.js'
     ])await page.addScriptTag({path:file});
     await page.evaluate(data=>{
       window.DB=data;document.body.dataset.appearance='dark';
