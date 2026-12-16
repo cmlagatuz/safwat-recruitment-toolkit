@@ -4,12 +4,13 @@
 (function () {
   'use strict';
   const core = window.SafwatDocumentationCore;
+  const pdfCore = window.SafwatVisaPdfCore;
   const panel = document.getElementById('panel-client-status');
   const picker = panel && panel.querySelector('.cs-picker');
   const report = panel && panel.querySelector('.cs-report');
   const summary = document.getElementById('csSummary');
   const $ = id => document.getElementById(id);
-  if (!core || !panel || !picker || !report || !summary) return;
+  if (!core || !pdfCore || !panel || !picker || !report || !summary) return;
 
   const PER_PAGE = 25;
   const displayColumns = core.columns.filter(([key]) =>
@@ -114,7 +115,15 @@
   const profile=node('section',undefined,'ct-view');
   profile.id='ctProfile';
   profile.hidden=true;
-  portal.append(crumb,directory,project,profile);
+  const pdfDialog=node('dialog',undefined,'ct-pdf-dialog');
+  pdfDialog.id='ctPdfDialog';
+  pdfDialog.innerHTML='<div class="ct-pdf-head"><strong>Visa PDF preview — internal staff only</strong>'+
+    '<button type="button" id="ctPdfClose" class="secondary">Close</button></div>'+
+    '<iframe id="ctPdfFrame" title="Selected visa PDF" referrerpolicy="no-referrer"></iframe>';
+  const pdfFileInput=node('input');
+  pdfFileInput.id='ctVisaPdfInput';
+  pdfFileInput.type='file';pdfFileInput.accept='.pdf,application/pdf';pdfFileInput.hidden=true;
+  portal.append(crumb,directory,project,profile,pdfDialog,pdfFileInput);
   panel.append(portal);
   directory.append(picker);
   project.append(report);
@@ -177,7 +186,7 @@
     state.page=0;renderRows();
   });
 
-  const headers=displayColumns.concat([['action','Actions']]);
+  const headers=displayColumns.concat([['visaPdf','Visa PDF'],['action','Actions']]);
   for(const [key,label] of headers){
     const th=node('th',label);th.scope='col';
     if(key==='agency')th.classList.add('ct-team-header');
@@ -280,12 +289,93 @@
     }
   }
   function linkedVisaForCurrent(){
-    const rec=sourceRecord();if(!rec)return null;
-    const visas=(window.DB?.visaRecords||[]).filter(v=>v&&String(v.client||'').trim()===state.client);
-    const direct=visas.filter(v=>v.id===rec.linkedVisaId&&(!v.linkedRecruitmentCaseId||v.linkedRecruitmentCaseId===rec.id));
-    if(direct.length===1)return direct[0];
-    const reverse=visas.filter(v=>v.linkedRecruitmentCaseId===rec.id&&(!rec.linkedVisaId||v.id===rec.linkedVisaId));
-    return reverse.length===1?reverse[0]:null;
+    return pdfCore.linkedVisa(window.DB,state.client,sourceRecord());
+  }
+  function pdfVisaForOrdinal(ordinal){
+    const source=safeRecords()[ordinal];
+    return source?pdfCore.linkedVisa(window.DB,state.client,source):null;
+  }
+  let currentPdfUrl=null;
+  function closePdf(){
+    if(pdfDialog.open)pdfDialog.close();
+    $('ctPdfFrame').removeAttribute('src');
+    if(currentPdfUrl){URL.revokeObjectURL(currentPdfUrl);currentPdfUrl=null;}
+  }
+  function pdfMessage(message){
+    const field=$('ctPdfStatus');
+    if(field)field.textContent=message;
+    else if(authenticated())$('csStatus').textContent=message;
+  }
+  async function viewVisaPdf(ordinal){
+    if(!authenticated())return scrub();
+    const startingClient=state.client, visa=pdfVisaForOrdinal(ordinal);
+    if(!pdfCore.available(visa)){pdfMessage('No PDF is recorded for this applicant.');return;}
+    try{
+      // The existing R-01 file attachment backend is a browser-selected folder,
+      // not Firebase Storage. File names never become public URLs.
+      const folder=window.ATTACHMENTS_DIR_HANDLE ||
+        (typeof window.ensureAttachmentsDir==='function' &&
+          await window.ensureAttachmentsDir());
+      if(!folder){pdfMessage('Select the original attachments folder to view this PDF.');return;}
+      const handle=await folder.getFileHandle(visa.visaCopyFileName);
+      const file=await handle.getFile();
+      const bytes=await file.arrayBuffer();
+      pdfCore.validate({name:visa.visaCopyOriginalName||visa.visaCopyFileName,
+        type:file.type,size:file.size},bytes);
+      if(!authenticated()||state.client!==startingClient||
+        pdfVisaForOrdinal(ordinal)!==visa){pdfMessage('Applicant context changed; reopen the PDF.');return;}
+      closePdf();
+      currentPdfUrl=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+      $('ctPdfFrame').src=currentPdfUrl;
+      pdfDialog.showModal();
+    }catch(error){
+      pdfMessage('Visa PDF unavailable from this computer. Choose the same attachments folder used at upload. ('+
+        (error && error.name==='NotFoundError'?'File not found':(error?.message||'Cannot open file'))+')');
+    }
+  }
+  async function uploadVisaPdf(file){
+    const originalDb=window.DB, originalClient=state.client, ordinal=state.ordinal;
+    const source=sourceRecord(),visa=linkedVisaForCurrent();
+    if(!file||!editable()||state.screen!=='applicant'||!visa)return;
+    const sessionUser=window.firebase?.auth?.().currentUser;
+    const stillCurrent=()=>editable()&&window.DB===originalDb&&
+      window.firebase?.auth?.().currentUser===sessionUser&&
+      state.screen==='applicant'&&state.ordinal===ordinal&&state.client===originalClient&&
+      sourceRecord()===source&&linkedVisaForCurrent()===visa;
+    let folder=null,created=null,prior=null,assigned=false;
+    try{
+      const bytes=await file.arrayBuffer();
+      pdfCore.validate(file,bytes);
+      if(!stillCurrent())throw Error('The applicant or account changed during upload.');
+      folder=window.ATTACHMENTS_DIR_HANDLE;
+      if(!folder)throw Error('Choose the attachments folder first, then select the PDF again.');
+      const uuid=window.crypto?.randomUUID?.()||
+        Array.from(window.crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+      const name=pdfCore.fileName(Date.now(),uuid);
+      created=await folder.getFileHandle(name,{create:true});
+      const writable=await created.createWritable();
+      try{await writable.write(bytes);}finally{await writable.close();}
+      if(!stillCurrent())throw Error('The applicant or account changed during upload.');
+      prior={visaCopyFileName:visa.visaCopyFileName,
+        visaCopyOriginalName:visa.visaCopyOriginalName,
+        visaCopyUploadedAt:visa.visaCopyUploadedAt};
+      visa.visaCopyFileName=name;visa.visaCopyOriginalName=file.name;
+      visa.visaCopyUploadedAt=new Date().toISOString();assigned=true;
+      if(typeof window.dbSave!=='function'||await window.dbSave()!==true)
+        throw Error('The database did not confirm the saved attachment reference.');
+      if(!stillCurrent())return;
+      pdfMessage('Visa PDF attached. The original PDF remains in your selected folder, not in Firebase cloud storage.');
+      refreshFromLoaded(true);
+    }catch(error){
+      if(assigned&&visa&&prior&&window.DB===originalDb){
+        for(const [key,value] of Object.entries(prior)){
+          if(value===undefined)delete visa[key]; else visa[key]=value;
+        }
+      }
+      if(created&&folder&&typeof folder.removeEntry==='function')
+        try{await folder.removeEntry(created.name);}catch(_){}
+      if(authenticated())pdfMessage('Visa PDF not saved: '+(error?.message||'unknown error'));
+    }finally{pdfFileInput.value='';}
   }
   function updateManageActions(){
     const yes=editable();
@@ -306,6 +396,9 @@
     if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
   }
   function scrub(){
+    closePdf();
+    // Revoke folder authority at session loss; R-01 also uses this handle.
+    if(!authenticated())window.ATTACHMENTS_DIR_HANDLE=null;
     closeInlineEditor();
     revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctSearch').value='';criteriaFilters.setRows([],true);
@@ -395,6 +488,14 @@
     for(const row of filtered.slice(state.page*PER_PAGE,(state.page+1)*PER_PAGE)){
       const tr=document.createElement('tr');
       for(const [key] of displayColumns)tr.append(tableCell(row,key));
+      const pdfCell=node('td',undefined,'ct-visa-pdf-cell');
+      if(row.visaPdfAvailable){
+        const pdfBtn=node('button','View Visa PDF','ct-visa-pdf-link');
+        pdfBtn.type='button';pdfBtn.dataset.ctPdfOrdinal=String(row.ordinal);
+        pdfBtn.setAttribute('aria-label','View visa PDF for '+row.reference);
+        pdfCell.append(pdfBtn);
+      }else pdfCell.append(node('span','Not uploaded','ct-missing'));
+      tr.append(pdfCell);
       const action=node('td',undefined,'ct-action-cell');
       const btn=node('button','View','ct-view');
       btn.type='button';btn.dataset.ctOrdinal=String(row.ordinal);
@@ -465,6 +566,7 @@
     const dl=node('dl',undefined,'ct-fields');
     for(const [label,value,key] of fields) profileLine(dl,label,value,key);
     section.append(dl);profileBody.append(section);
+    return section;
   }
   function goApplicant(index,push){
     if(!authenticated()||!state.client)return scrub();
@@ -497,13 +599,43 @@
       ['Team Member',row.agency],
       ['Recruitment Stage',row.stage,'stage']
     ]);
-    card('Visa Information',[
+    const visaCard=card('Visa Information',[
       ['Stamping Date',row.actualStamp],['Individual Visa Number',row.individualVisa],
       ['Visa Expiry',row.visaExpiry],['Visa Inventory Status',row.visaStatus],
       ['Visa Document Number',row.visaDocument],['Sponsor ID',row.sponsorId],
       ['Visa Category',row.visaCategory],
       ['Qiwa Visa Date',row.qiwaDate],['Qiwa Expiry',row.qiwaExpiry]
     ]);
+    const pdfTools=node('div',undefined,'ct-pdf-tools');
+    const pdfStatus=node('p',undefined,'ct-pdf-status');
+    pdfStatus.id='ctPdfStatus';
+    if(!linkedVisaForCurrent()){
+      pdfStatus.textContent='Link an R-01 visa record to this applicant before attaching its PDF.';
+    }else{
+      pdfStatus.textContent=row.visaPdfAvailable
+        ? 'A PDF is referenced. Select its original attachments folder to view it.'
+        : 'No visa PDF attached. Files remain in your selected local folder, not shared cloud storage.';
+      if(row.visaPdfAvailable){
+        const viewBtn=node('button','View Visa PDF','ct-manage-action');
+        viewBtn.type='button';viewBtn.addEventListener('click',()=>viewVisaPdf(index));
+        pdfTools.append(viewBtn);
+      }
+      if(editable()){
+        const uploadBtn=node('button','Upload Visa PDF','ct-manage-action');
+        uploadBtn.type='button';
+        uploadBtn.addEventListener('click',async()=>{
+          if(!editable()||!linkedVisaForCurrent())return;
+          if(!window.ATTACHMENTS_DIR_HANDLE){
+            const folder=typeof window.ensureAttachmentsDir==='function'&&
+              await window.ensureAttachmentsDir();
+            if(!folder){pdfMessage('Select an attachments folder before uploading.');return;}
+          }
+          pdfFileInput.click();
+        });
+        pdfTools.append(uploadBtn);
+      }
+    }
+    visaCard.append(pdfTools,pdfStatus);
     card('Flight Information',[
       ['Deployment Date',row.confirmedFlight],
       ['Arrived in Saudi Arabia',row.arrival]
@@ -590,9 +722,18 @@
   $('ctBackToDirectory').addEventListener('click',()=>goDirectory(true));
   $('ctClose').addEventListener('click',()=>goProject(state.client,true,false));
   $('ctRows').addEventListener('click',event=>{
+    const pdfButton=event.target.closest('button[data-ct-pdf-ordinal]');
+    if(pdfButton){viewVisaPdf(Number(pdfButton.dataset.ctPdfOrdinal));return;}
     const button=event.target.closest('button[data-ct-ordinal]');
     if(button)goApplicant(Number(button.dataset.ctOrdinal),true);
   });
+  pdfFileInput.addEventListener('change',()=>{
+    const file=pdfFileInput.files?.[0];
+    if(file)uploadVisaPdf(file);
+  });
+  $('ctPdfClose').addEventListener('click',closePdf);
+  pdfDialog.addEventListener('close',closePdf);
+  pdfDialog.addEventListener('cancel',event=>{event.preventDefault();closePdf();});
   $('ctSearch').addEventListener('input',()=>{state.page=0;renderRows();});
   $('ctFilter').addEventListener('change',()=>{state.page=0;renderRows();});
   $('ctPrev').addEventListener('click',()=>{state.page--;renderRows();});
