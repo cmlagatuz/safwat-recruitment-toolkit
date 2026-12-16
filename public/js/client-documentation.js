@@ -13,10 +13,11 @@
 
   const PER_PAGE = 25;
   const displayColumns = core.columns.filter(([key]) =>
-    !['position', 'stage', 'visaStatus'].includes(key));
-  const statusKeys = new Set(['police','tasheer','mofa','training','manpower','medicalExpired']);
+    !['position','visaStatus'].includes(key));
+  const statusKeys = new Set(['police','tasheer','mofa','training','manpower','medicalExpired',
+    'medicalStatus','stage']);
   const privateKeys = new Set(['passport','birthDate','passportIssue','passportExpiry',
-    'medicalFit','medicalExpiry','individualVisa']);
+    'medicalFit','medicalExpiry','medicalDate','individualVisa']);
   const state = { client:'', screen:'directory', ordinal:null, model:null,
     page:0, download:null, active:false, restoring:false, sourceSignature:'' };
   const authenticated = () => document.body.classList.contains('ent-authenticated') &&
@@ -55,6 +56,15 @@
     if(/progress|processing|under review|scheduled/.test(text)) return 'ct-status-info';
     if(/pending|awaiting|hold/.test(text)) return 'ct-status-wait';
     return 'ct-status-neutral';
+  }
+  function statusBadge(key,value){
+    if(key==='medicalStatus'||key==='stage'){
+      const result=core.progressStatus(value,key);
+      const tone={done:'ct-status-good',ongoing:'ct-status-info',pending:'ct-status-wait',
+        bad:'ct-status-bad',neutral:'ct-status-neutral'}[result.tone]||'ct-status-neutral';
+      return {text:result.text,cls:'ct-pill '+tone+(key==='stage'?' ct-stage-pill':'')};
+    }
+    return {text:value,cls:'ct-pill '+statusClass(value)};
   }
   function revoke(){
     if(state.download) URL.revokeObjectURL(state.download);
@@ -132,7 +142,7 @@
     '<label for="ctFilter">Recruitment stage<select id="ctFilter"><option value="">All stages</option></select></label>' +
     '</div>' +
     '<p class="ct-privacy">Recorded names, passport numbers, medical dates and visa details are visible to authenticated staff. ' +
-    'Downloaded client trackers include names, passport numbers and linked MOFA applications; share only with an approved recipient.</p>' +
+    'Downloaded client trackers also include the recorded Medical Date and Medical Status with names, passports and linked MOFA applications; share only with an approved recipient.</p>' +
     '<div class="ct-table-scroll" tabindex="0" aria-label="Scrollable recruitment applicant table">' +
     '<table class="ct-table"><thead><tr id="ctColumns"></tr></thead>' +
     '<tbody id="ctRows"></tbody></table></div>' +
@@ -146,8 +156,11 @@
     '<p class="ct-footnote">The HTML download is an offline snapshot. The link requires approved staff sign-in and never grants client access.</p></div>';
   summary.insertBefore(tracker,info.nextSibling);
   const headers=displayColumns.concat([['action','Actions']]);
-  for(const [,label] of headers){
-    const th=node('th',label);th.scope='col';$('ctColumns').append(th);
+  for(const [key,label] of headers){
+    const th=node('th',label);th.scope='col';
+    if(key==='agency')th.classList.add('ct-team-header');
+    if(key==='mofaApplication')th.classList.add('ct-mofa-header');
+    $('ctColumns').append(th);
   }
   // Keep the existing detailed aggregate report, but make the reference table primary.
   const overview=document.createElement('details');
@@ -332,8 +345,9 @@
   function tableCell(row,key){
     const value=row[key] || '—';
     const td=node('td',undefined,privateKeys.has(key)?'ct-private-cell':'');
-    if(statusKeys.has(key) && !missing(value)){
-      td.append(node('span',value,'ct-pill '+statusClass(value)));
+    if(statusKeys.has(key) && (key==='stage'||key==='medicalStatus'||!missing(value))){
+      const pill=statusBadge(key,value);
+      td.append(node('span',pill.text,pill.cls));
     }else if(missing(value)){
       td.append(node('span',value==='Restricted'?'••••':value==='Not recorded'?'—':value,'ct-missing'));
     }else if(/^\d{4}-\d{2}-\d{2}$/.test(value)){
@@ -414,8 +428,10 @@
   function profileLine(list,label,value,key){
     list.append(node('dt',label));
     const dd=node('dd');
-    if(statusKeys.has(key)&&!missing(value)) dd.append(node('span',value,'ct-pill '+statusClass(value)));
-    else if(missing(value)) dd.append(node('span',value==='Restricted'?'••••':value==='Not recorded'?'—':value,'ct-missing'));
+    if(statusKeys.has(key)&&(key==='stage'||key==='medicalStatus'||!missing(value))){
+      const pill=statusBadge(key,value);
+      dd.append(node('span',pill.text,pill.cls));
+    }else if(missing(value)) dd.append(node('span',value==='Restricted'?'••••':value==='Not recorded'?'—':value,'ct-missing'));
     else if(/^\d{4}-\d{2}-\d{2}$/.test(value||'')) dd.textContent=formatDate(value);
     else dd.textContent=String(value);
     list.append(dd);
@@ -447,16 +463,18 @@
       ['Issue Date',row.passportIssue],['Expiry Date',row.passportExpiry]
     ]);
     const med=[
+      ['Medical Date',row.medicalDate],['Medical Status',row.medicalStatus,'medicalStatus'],
       ['Medical Fit Date',row.medicalFit],['Medical Expiry',row.medicalExpiry],
-      ['Training Finger',row.training,'training']
+      ['Biometrics',row.training,'training']
     ];
     if(/^\d{4}-\d{2}-\d{2}$/.test(row.medicalExpiry||'')&&row.medicalExpiry<riyadhToday())
       med.push(['Medical validity','Expired','medicalExpired']);
     card('Medical Information',med);
     card('Additional Information',[
       ['Police Clearance',row.police,'police'],['Tasheer',row.tasheer,'tasheer'],
-      ['MOFA',row.mofa,'mofa'],['Agent / Office',row.agency],
-      ['Recruitment Stage',row.stage]
+      ['MOFA Status',row.mofa,'mofa'],['MOFA Application Number',row.mofaApplication],
+      ['Team Member',row.agency],
+      ['Recruitment Stage',row.stage,'stage']
     ]);
     card('Visa Information',[
       ['Expected Stamping Date',row.expectedStamp],
@@ -466,7 +484,7 @@
       ['Qiwa Visa Date',row.qiwaDate],['Qiwa Expiry',row.qiwaExpiry]
     ]);
     card('Flight Information',[
-      ['Probable Flight Date',row.probableFlight],['Confirmed Flight Date',row.confirmedFlight],
+      ['Probable Flight Date',row.probableFlight],['Deployment Date',row.confirmedFlight],
       ['Arrived in Saudi Arabia',row.arrival],['Work Started',row.workStarted]
     ]);
     const remark=node('section',undefined,'ct-detail-card ct-remark');
