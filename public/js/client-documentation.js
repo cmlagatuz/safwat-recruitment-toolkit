@@ -206,8 +206,16 @@
     profileBody.hidden=false;
     notice.hidden=false;
     $('ctEditApplicant').textContent='Edit Applicant';
-    if(authenticated()&&state.screen==='applicant'&&!profile.hidden)
+    if(authenticated()&&state.screen==='applicant'&&!profile.hidden){
       $('ctEditApplicant').focus({preventScroll:true});
+      // Wait until the legacy editor has fully settled before re-rendering.
+      // The save event fires *before* it closes. Never discard an unsaved
+      // in-flight draft just because the R-05 live tracker refreshed.
+      queueMicrotask(()=>{
+        if(authenticated()&&state.screen==='applicant'&&!inlineActive()&&panel.classList.contains('active'))
+          try{refreshFromLoaded(true);}catch(_){}
+      });
+    }
   }
   function closeInlineEditor(){
     if(!inlineActive())return;
@@ -301,7 +309,7 @@
     ]);
   }
   function refreshFromLoaded(force) {
-    if(!authenticated()||!state.client)return;
+    if(!authenticated()||!state.client||inlineActive())return;
     const stamp=sourceSignature();
     if(!force && stamp===state.sourceSignature)return;
     const screen=state.screen,ordinal=state.ordinal,client=state.client;
