@@ -164,12 +164,16 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
 #panel-client-status .ct-table :is(th,td):last-child { position:static;right:auto;min-width:76px; }
 #panel-client-status .ct-table thead th:last-child {position:sticky;top:0;z-index:2;background:var(--ct-muted-surface);}
 
-/* Agent / Office may contain full agency names and license references.
-   Reserve a bounded, wrapping column so the value cannot spill into Actions. */
-#panel-client-status .ct-table :is(th,td):nth-last-child(2) {
+/* Team Member displays the recorded agency/office reference. It may
+   contain long legacy names and license identifiers. Target the actual
+   column, not nth-last-child, because Recruitment Stage follows it. */
+#panel-client-status .ct-table :is(.ct-team-header,td.ct-agency-cell) {
   width:320px;
   min-width:320px;
   max-width:320px;
+}
+#panel-client-status .ct-table th.ct-mofa-header {
+  min-width:206px;max-width:206px;white-space:normal;
 }
 #panel-client-status .ct-table td.ct-agency-cell {
   white-space:normal;
@@ -443,4 +447,13 @@ body #panel-client-status #rcOverlay.rc-inline #rcBody .rc-actions {
     width:100%!important;height:auto!important;max-height:none!important;
     border:1px solid var(--rule)!important;border-radius:8px!important;
   }
+}
+
+/* Recruitment stages can be long; capsules wrap within their own cell. */
+#panel-client-status .ct-pill.ct-stage-pill {
+  white-space:normal;max-width:205px;overflow-wrap:anywhere;
+  line-height:1.35;text-align:center;
+}
+#panel-client-status .ct-table td:has(.ct-stage-pill) {
+  min-width:205px;max-width:225px;white-space:normal;
 }
