@@ -141,12 +141,12 @@ const fixture = {
       })), errors);
     }
     assert.equal(firstRowCount,2);
-    assert.equal(await page.locator('#ctColumns th').count(),22,'21 live reference columns plus View');
+    assert.equal(await page.locator('#ctColumns th').count(),21,'20 live reference columns plus View');
     const liveHeaders=await page.locator('#ctColumns').innerText();
     for(const title of ['Passport Number','Medical Date','Medical Status','MOFA Application Number',
       'Biometrics','Deployment Date','Team Member','Recruitment Stage'])
       assert.match(liveHeaders,new RegExp(title),'missing live header '+title);
-    assert.doesNotMatch(liveHeaders,/Medical Expiry|Expected Visa Stamping|Work Started|Probable Flight|Passport No\.|Training \/ Finger|Agent \/ Office/);
+    assert.doesNotMatch(liveHeaders,/Medical Fit Date|Medical Expiry|Expected Visa Stamping|Work Started|Probable Flight|Passport No\.|Training \/ Finger|Agent \/ Office/);
     assert.equal(await page.locator('#ctRows .ct-stage-pill').count(),2,
       'each live applicant recruitment stage has a colored capsule');
     assert.match(await page.locator('#ctRows .ct-status-good').first().innerText(),/Completed/);
@@ -180,6 +180,10 @@ const fixture = {
     assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Medical Expiry|Expected Stamping Date|Probable Flight Date|Work Started|Medical validity/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Status/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Date/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Result/);
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Medical Fit Date/);
+    assert.match(await page.locator('#ctProfileBody').innerText(),/01-Aug-2026/,
+      'legacy Medical Fit Date is displayed under the single Medical Result label');
     assert.match(await page.locator('#ctProfileBody').innerText(),/Deployment Date/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/Biometrics/);
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
@@ -196,7 +200,7 @@ const fixture = {
     assert.match(await page.locator('#ctRows').innerText(),/VISA-SECRET-123/);
     await page.locator('#ctRows [data-ct-ordinal="0"]').click();
     assert.match(await page.locator('#ctProfileBody').innerText(),/PASSPORT-SECRET-111/);
-    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Medical Expiry|Expected Stamping Date|Probable Flight Date|Work Started|Medical validity/);
+    assert.doesNotMatch(await page.locator('#ctProfileBody').innerText(),/Medical Fit Date|Medical Expiry|Expected Stamping Date|Probable Flight Date|Work Started|Medical validity/);
     await page.locator('#ctClose').click();
 
     await page.evaluate(()=>{
