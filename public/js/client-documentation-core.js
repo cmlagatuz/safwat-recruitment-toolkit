@@ -305,7 +305,7 @@
       ' applicant'+(report.count===1?'':'s')+' · This copy does not update automatically.</p></header>'+
       '<section class="guide" aria-label="Report information"><strong>Reading this report</strong>'+
       '<p>Information comes from recorded Safwat recruitment cases and explicitly linked visa records. '+
-      'Missing status or dates do not mean completion. This report includes names, passport and linked MOFA application numbers; verify recipient authorization before sharing.</p></section>'+
+      'Missing status or dates do not mean completion. This report includes names, passport, Medical Date, Medical Status and linked MOFA application numbers; verify recipient authorization before sharing.</p></section>'+
       '<div class="table-scroll" role="region" tabindex="0" aria-label="Applicant tracker; scroll horizontally to see every column">'+
       '<table><caption>Applicant tracker for '+h(report.client)+'</caption><colgroup>'+
       safeColumns.map(([key,,width])=>'<col class="col-'+h(key)+'" style="width:'+width+'px">').join('')+
