@@ -144,7 +144,7 @@
       visaDelegation: v ? privateText(v, ['visaDelegationNumber']) : 'Not linked',
       agencyDelegation: v ? privateText(v, ['agencyDelegationNumber']) : 'Not linked',
       visaPdfAvailable: !!(v && trim(v.visaCopyFileName) &&
-        /\\.pdf$/i.test(trim(v.visaCopyOriginalName || v.visaCopyFileName))),
+        /\.pdf$/i.test(trim(v.visaCopyOriginalName || v.visaCopyFileName))),
       visaAttachment: v && trim(v.visaCopyFileName) ? 'Referenced in local attachment folder (not included)' : 'None referenced'
     };
   }
