@@ -8,17 +8,19 @@
   'use strict';
   const MAX_SELECTION=200;
   const CHOICES=['Pending','Ongoing','Processing','Completed','Approved','Rejected','On Hold'];
+  const MEDICAL_CHOICES=['Completed','Reiterate','Unfit'];
   const FIELDS=Object.freeze([
     {key:'stage',label:'Recruitment Stage',type:'stage',owner:'case'},
     {key:'position',label:'Position',type:'text',owner:'case'},
-    {key:'agency',label:'Agency / Office',type:'text',owner:'case'},
+    {key:'agency',label:'Team Member',type:'text',owner:'case'},
     {key:'policeClearanceStatus',label:'Police Clearance',type:'choice',owner:'case'},
     {key:'tasheerStatus',label:'Tasheer',type:'choice',owner:'case'},
     {key:'mofaStatus',label:'MOFA Processing Status',type:'choice',owner:'case'},
-    {key:'trainingFingerStatus',label:'Training / Fingerprint',type:'choice',owner:'case'},
+    {key:'trainingFingerStatus',label:'Biometrics',type:'choice',owner:'case'},
+    {key:'medicalStatus',label:'Medical Status',type:'medicalStatus',owner:'case'},
     {key:'medicalFitDate',label:'Medical Fit Date',type:'date',owner:'case'},
     {key:'medicalExpiryDate',label:'Medical Expiry Date',type:'date',owner:'case'},
-    {key:'dateMedicalOutset',label:'Medical Outset',type:'date',owner:'case'},
+    {key:'dateMedicalOutset',label:'Medical Date',type:'date',owner:'case'},
     {key:'dateMedicalResult',label:'Medical Result',type:'date',owner:'case'},
     {key:'dateSvpOutset',label:'SVP/QVP Outset',type:'date',owner:'case'},
     {key:'dateSvpResult',label:'SVP/QVP Result',type:'date',owner:'case'},
@@ -27,7 +29,7 @@
     {key:'dateOfferSent',label:'Offer Sent',type:'date',owner:'case'},
     {key:'dateOfferSigned',label:'Offer Signed',type:'date',owner:'case'},
     {key:'probableFlightDate',label:'Probable Flight Date',type:'date',owner:'case'},
-    {key:'confirmedFlightDate',label:'Confirmed Flight Date',type:'date',owner:'case'},
+    {key:'confirmedFlightDate',label:'Deployment Date',type:'date',owner:'case'},
     {key:'dateArrivalKsa',label:'Arrival in KSA',type:'date',owner:'case'},
     {key:'dateArrivedAccommodation',label:'Arrival at Accommodation',type:'date',owner:'case'},
     {key:'dateWorkStarted',label:'Work Started',type:'date',owner:'case'},
@@ -93,9 +95,13 @@
       if(val.length>240)throw Error(field.label+' exceeds the permitted length.');
       if(field.type==='date'&&!validDate(val))throw Error('Enter a valid YYYY-MM-DD date for '+field.label+'.');
       if(field.type==='choice'&&!CHOICES.includes(val))throw Error('Choose a supported status for '+field.label+'.');
+      const medical=field.type==='medicalStatus'
+        ?MEDICAL_CHOICES.find(choice=>choice.toLowerCase()===val.toLowerCase()):null;
+      if(field.type==='medicalStatus'&&!medical)
+        throw Error('Medical Status must be Completed, Reiterate or Unfit.');
       if(field.type==='visaStatus'&&!['UNUSED','ALLOCATED','USED','EXPIRED','CANCELLED'].includes(val))throw Error('Choose a supported visa status.');
       if(field.type==='stage'&&!stageValues(db).includes(val))throw Error('Choose an existing recruitment stage.');
-      out.push({field,mode:'set',value:val});
+      out.push({field,mode:'set',value:medical||val});
     }
     return out;
   }
@@ -153,5 +159,5 @@
       for(const [obj,s] of snapshots){if(s.existed)obj.updatedAt=s.value;else delete obj.updatedAt;}
     };
   }
-  return Object.freeze({MAX_SELECTION,FIELDS,CHOICES,normalize,parsePassports,findCandidates,stageValues,preview,apply});
+  return Object.freeze({MAX_SELECTION,FIELDS,CHOICES,MEDICAL_CHOICES,normalize,parsePassports,findCandidates,stageValues,preview,apply});
 });

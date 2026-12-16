@@ -18,19 +18,27 @@
   const PIPELINE_DATES=[
     ['requestDate','Request Date'],['selectionDate','Selection Date'],
     ['dateOfferSent','Offer Sent'],['dateOfferSigned','Offer Signed'],
-    ['dateMedicalOutset','Medical Outset'],['dateMedicalResult','Medical Result'],
+    ['dateMedicalOutset','Medical Date'],['dateMedicalResult','Medical Result'],
     ['dateSvpOutset','SVP/QVP Outset'],['dateSvpResult','SVP/QVP Result'],
     ['dateBioOutset','Biometrics Outset'],['dateBioResult','Biometrics Result'],
     ['dateArrivalKsa','Arrival in KSA'],['dateArrivedAccommodation','Arrived in Accommodation'],
     ['dateWorkStarted','Work Started to Client']
   ];
   const SAL_FIELDS=[['basicSalary','Basic'],['foodAllowance','Food'],['housingAllowance','Housing'],['transportationAllowance','Transport'],['specialAllowance','Special']];
-  const EXTRA_DATES=[['medicalFitDate','Medical Fit Date'],['medicalExpiryDate','Medical Expiry'],['probableFlightDate','Probable Flight'],['confirmedFlightDate','Confirmed Flight'],['dateVisaIssued','Visa Issued (Recruitment Milestone)']];
-  const STATUS_FIELDS=[['policeClearanceStatus','Police Clearance'],['tasheerStatus','Tasheer'],['mofaStatus','MOFA Status (Recruitment)'],['trainingFingerStatus','Training / Fingerprint']];
+  const EXTRA_DATES=[['medicalFitDate','Medical Fit Date'],['medicalExpiryDate','Medical Expiry'],['probableFlightDate','Probable Flight'],['confirmedFlightDate','Deployment Date'],['dateVisaIssued','Visa Issued (Recruitment Milestone)']];
+  const STATUS_FIELDS=[['policeClearanceStatus','Police Clearance'],['tasheerStatus','Tasheer'],['mofaStatus','MOFA Status (Recruitment)'],['trainingFingerStatus','Biometrics'],['medicalStatus','Medical Status']];
   function statusChoices(current){
     const values=['Pending','Ongoing','Processing','Completed'];
     if(current&&!values.includes(current))values.push(current);
     return [{value:'',label:'Not recorded'}].concat(values);
+  }
+
+  function medicalChoices(current){
+    // A medical assessment may only be explicitly recorded. Do not infer it
+    // from completion dates or a later recruitment stage.
+    const choices=['Completed','Reiterate','Unfit'];
+    if(current&&!choices.includes(current))choices.push(current);
+    return [{value:'',label:'Not recorded'}].concat(choices);
   }
 
   /* Stage choices: the v3.3.0 list, then the application's seed and custom
@@ -182,7 +190,8 @@
         PIPELINE_DATES.map(([id,label])=>dateField('rc_'+id, label)).join('')+
       '</div></div>'+
       '<div class="rc-sec"><h3>Medical, Documentation and Mobilization</h3><div class="rc-grid">'+
-        STATUS_FIELDS.map(([id,label])=>selectField(label,'rc_'+id,statusChoices(rec[id]),rec[id])).join('')+
+        STATUS_FIELDS.map(([id,label])=>selectField(label,'rc_'+id,
+          id==='medicalStatus'?medicalChoices(rec[id]):statusChoices(rec[id]),rec[id])).join('')+
         EXTRA_DATES.map(([id,label])=>dateField('rc_'+id,label)).join('')+
       '</div></div>'+
       '<div class="rc-sec"><h3>Internal Remarks</h3><div class="rc-grid">'+

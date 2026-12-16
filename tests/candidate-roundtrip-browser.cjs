@@ -74,27 +74,37 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
     await page.setViewportSize({width:1440,height:900});
     // Real RTDB lists can contain empty visa slots. The R-05 tracker safely
     // filters them; the shared editor must do the same when gathering datalists.
+    // Inject malformed unrelated source rows only during the synchronous
+    // R-05 Edit event. Do not leave a null visa record in the live fixture
+    // across async waits: independent legacy timers also inspect this DB.
     await page.evaluate(()=>{
       const foreign={...window.DB.recruitmentCases[0],client:'Demo Client South',
         id:'RC-000001',name:'WRONG CLIENT SYNTHETIC RECORD'};
       window.DB.recruitmentCases.unshift(foreign);
       window.DB.visaRecords.push(null);
+      try { document.getElementById('ctEditApplicant').click(); }
+      finally {
+        window.DB.visaRecords.pop();
+        window.DB.recruitmentCases.shift();
+      }
     });
-    await page.locator('#ctEditApplicant').click();
-    try { await page.waitForSelector('#ctInlineEditor #rcOverlay.open', {timeout:1500}); }
-    finally { await page.evaluate(()=>{
-      window.DB.visaRecords.pop();
-      window.DB.recruitmentCases.shift();
-    }); }
+    await page.waitForSelector('#ctInlineEditor #rcOverlay.open', {timeout:1500});
     assert.equal(await page.locator('#rc_name').inputValue(),'Demo Candidate 1',
       'R-05 edits its exact selected client case even with duplicate IDs and null inventory rows');
     await page.locator('#rc_notes').fill('Synthetic R-05 note update');
+    await page.locator('#rc_medicalStatus').selectOption('Completed');
+    await page.locator('#rc_dateMedicalOutset').fill('2026-12-16');
     await page.locator('#rc_save').click();
     await page.waitForFunction(()=>document.getElementById('rcOverlay').parentElement===document.body
       && !document.getElementById('rcOverlay').classList.contains('open'));
     await page.waitForFunction(()=>document.querySelector('#ctProfileBody .ct-remark-copy')?.textContent==='Synthetic R-05 note update');
     const savedFromProfile=await page.evaluate(()=>window.__safwatMock.read('safwat/databases/main/data').recruitmentCases.find(row=>row.id==='RC-000001'&&row.client==='Demo Client North')?.notes);
     assert.equal(savedFromProfile,'Synthetic R-05 note update','R-05 save must persist through the existing cloud coordinator');
+    const savedMedical=await page.evaluate(()=>window.__safwatMock.read('safwat/databases/main/data')
+      .recruitmentCases.find(row=>row.id==='RC-000001'&&row.client==='Demo Client North'));
+    assert.equal(savedMedical.medicalStatus,'Completed');
+    assert.equal(savedMedical.dateMedicalOutset,'2026-12-16');
+    assert.match(await page.locator('#ctProfileBody').innerText(),/Medical Status/);
     // A missing editor must give the staff a visible explanation, not a no-op.
     await page.evaluate(()=>{window.__realProfileEditor=window._entEditCase;window._entEditCase=undefined;});
     await page.locator('#ctEditApplicant').click();

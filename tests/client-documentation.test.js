@@ -7,6 +7,7 @@ const db = {
       nationality:'FILIPINO', passport:'SECRET-PASSPORT-1234', linkedVisaId:'VR-000001',
       stage:'VISA ON PROGRESS', dateOfBirth:'1991-01-02', passportIssueDate:'2025-01-03',
       medicalFitDate:'2026-08-01', medicalExpiryDate:'2027-02-01',
+      dateMedicalOutset:'2026-07-15', medicalStatus:'Completed',
       policeClearanceStatus:'Completed', tasheerStatus:'Processing',dateSvpResult:'2026-11-25',
       mofaStatus:'Pending', trainingFingerStatus:'Scheduled',
       expectedVisaStampDate:'2026-12-20', probableFlightDate:'2027-01-05',
@@ -14,9 +15,11 @@ const db = {
       notes:'PRIVATE CASE NOTES', salary:3000000 },
     { id:'RC-000002', client:'Construction A', name:'SECOND SECRET NAME', position:'FITTER',
       nationality:'INDIAN', stage:'MEDICAL ON PROGRESS',dateSvpOutset:'2026-12-03',
+      dateMedicalOutset:'2026-10-22', medicalStatus:'Reiterate',
       linkedVisaId:'VR-000002', passport:'ANOTHER SECRET 9999', tasheerStatus:'Pending' },
     { id:'RC-000003', client:'Resturant B', name:'OTHER CLIENT SECRET',
-      linkedVisaId:'VR-000002', stage:'DEPLOYED', passport:'OTHER PASSPORT' }
+      linkedVisaId:'VR-000002', stage:'DEPLOYED', passport:'OTHER PASSPORT',
+      medicalStatus:'Unfit' }
   ],
   visaRecords: [
     { id:'VR-000001', client:'Construction A', linkedRecruitmentCaseId:'RC-000001',
@@ -43,6 +46,9 @@ test('document tracker scopes to one client and explicit visa links', () => {
   assert.equal(report.rows[1].visaStatus,'Not linked');
   assert.equal(report.rows[0].mofa,'Pending');
   assert.equal(report.rows[0].medicalFit,'Restricted');
+  assert.equal(report.rows[0].medicalDate,'Restricted');
+  assert.equal(report.rows[0].medicalStatus,'Completed');
+  assert.equal(report.rows[1].medicalStatus,'Reiterate');
   assert.equal(report.rows[0].police,'Completed');
   assert.equal(report.rows[1].police,'Not recorded');
   assert.equal(report.rows[0].name,'Hidden');
@@ -59,6 +65,8 @@ test('private identifiers require opt-in and never cross clients', () => {
   assert.equal(model.rows[0].birthDate,'1991-01-02');
   assert.equal(model.rows[0].individualVisa,'PRIVATE-VISA-NUMBER');
   assert.equal(model.rows[0].medicalFit,'2026-08-01');
+  assert.equal(model.rows[0].medicalDate,'2026-07-15');
+  assert.equal(model.rows[0].medicalStatus,'Completed');
   assert.equal(model.rows[0].visaDocument,'PRIVATE-DOCUMENT-NUMBER');
   assert.equal(model.rows[1].visaStatus,'Not linked');
   assert.doesNotMatch(JSON.stringify(model),/OTHER CLIENT SECRET|OTHER CLIENT VISA SECRET|PRIVATE CASE NOTES/);
@@ -81,6 +89,11 @@ test('detailed HTML shows client names, passport and MOFA by default but exclude
   assert.match(html,/Construction A/);
   assert.match(html,/Police Clearance/);
   assert.match(html,/Visa Issued Date/);
+  assert.match(html,/Medical Date/);
+  assert.match(html,/Medical Status/);
+  assert.match(html,/2026-07-15/);
+  assert.match(html,/class="status done">Completed/);
+  assert.match(html,/class="status pending">Reiterate/);
   assert.match(html,/Not recorded/);
   assert.match(html,/SECRET-PASSPORT-1234/);
   assert.match(html,/ANOTHER SECRET 9999/);
@@ -111,9 +124,10 @@ test('active content from data is escaped in downloaded reports', () => {
 
 test('shareable table uses requested field order, descriptive widths and a 3-letter client code', () => {
   assert.deepEqual(tracker.safeColumns.map(([,label])=>label),[
-    'Applicant Reference','Name','Passport #','Position','SVP/QVP','Nationality',
-    'Police Clearance','Tasheer','MOFA App #','Training / Fingerprint','Visa Issued Date',
-    'Candidate Visa Expiry','Probable Flight','Confirmed Flight','Agent / Office',
+    'Applicant Reference','Name','Passport Number','Position','SVP/QVP','Nationality',
+    'Medical Date','Medical Status','Police Clearance','Tasheer',
+    'MOFA Application Number','Biometrics','Visa Issued Date',
+    'Candidate Visa Expiry','Deployment Date','Team Member',
     'Recruitment Stage','Last Record Activity'
   ]);
   const source={recruitmentCases:[
@@ -125,9 +139,10 @@ test('shareable table uses requested field order, descriptive widths and a 3-let
   assert.doesNotMatch(report,/EMP-A|EMP-B/);
   assert.match(report,/class="table-scroll"/);
   assert.match(report,/table-layout:fixed/);
-  assert.match(report,/width:2600px/);
+  assert.match(report,/width:2837px/);
   assert.doesNotMatch(report,/<script\b|<iframe\b|fetch\(/i);
-  for(const removed of ['Expected visa stamping','Visa inventory status','Manpower status']){
+  for(const removed of ['Expected visa stamping','Visa inventory status','Manpower status',
+    'Probable Flight','Passport #','MOFA App #','Agent / Office','Training / Fingerprint']){
     assert.doesNotMatch(report,new RegExp('>'+removed+'<','i'));
   }
 });
@@ -137,6 +152,32 @@ test('status capsules show evidence-based progress and keep unknown unknown', ()
   assert.match(report,/class="status ongoing">Ongoing/);
   assert.match(report,/class="status neutral">Not recorded/);
   assert.match(report,/class="status pending">Pending/);
+  assert.match(report,/class="status pending">Reiterate/);
+  assert.match(report,/class="status ongoing stage">MEDICAL ON PROGRESS/);
+  const failed=tracker.exportHtml(db,{client:'Resturant B'});
+  assert.match(failed,/class="status bad">Unfit/);
+  assert.match(failed,/class="status done stage">DEPLOYED/);
+});
+test('Medical Status is explicit and not inferred from dates or recruitment stage',()=>{
+  const source={recruitmentCases:[{id:'TEST-1',client:'Sample Client',name:'Sample A',
+    medicalFitDate:'2026-09-01',dateMedicalOutset:'2026-08-01',
+    dateMedicalResult:'2026-09-02',stage:'DEPLOYED'}],visaRecords:[]};
+  const report=tracker.tracking(source,{client:'Sample Client',includeNames:true,
+    revealIdentifiers:true});
+  assert.equal(report.rows[0].medicalDate,'2026-08-01');
+  assert.equal(report.rows[0].medicalStatus,'Not recorded');
+  const html=tracker.exportHtml(source,{client:'Sample Client'});
+  assert.match(html,/class="status neutral">Not recorded/);
+  assert.doesNotMatch(html,/2026-09-01|2026-09-02/);
+});
+test('live and downloadable R-05 table share all requested column labels',()=>{
+  const live=new Map(tracker.columns);
+  for(const [key,label] of tracker.safeColumns){
+    if(!live.has(key))continue; // offline applicant reference is not an internal source UID
+    assert.equal(live.get(key),label,'out-of-sync column '+key);
+  }
+  assert.equal(live.has('probableFlight'),false);
+  assert.ok(live.has('medicalDate')&&live.has('medicalStatus')&&live.has('stage'));
 });
 test('passport and linked MOFA numbers always appear without checkbox or toggle', () => {
   const normal=tracker.exportHtml(db,{client:'Construction A',includeNames:true});

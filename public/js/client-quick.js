@@ -115,7 +115,7 @@
    }finally{state.saving=false;$('cqClose').disabled=false;visible();}
  }
  function template(){
-   const txt='Passport Number,Police Clearance,Tasheer,Medical Fit Date,Recruitment Stage\r\n';
+   const txt='Passport Number,Medical Date,Medical Status,Recruitment Stage,Biometrics,Deployment Date,Team Member,Police Clearance,Tasheer\r\n';
    const url=URL.createObjectURL(new Blob(['\uFEFF'+txt],{type:'text/csv;charset=utf-8'}));
    const a=document.createElement('a');a.href=url;a.download='Safwat-R05-Applicant-Update-Template.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
  }
