@@ -58,6 +58,20 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
       && !document.getElementById('rcOverlay').classList.contains('open'));
     assert.equal(await page.locator('#ctProfileBody').isVisible(),true,
       'closing inline editor restores the read-only applicant details');
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('#ctEditApplicant').click();
+    await page.waitForSelector('#ctInlineEditor #rcOverlay.open');
+    const phone=await page.locator('#ctInlineEditor #rcCard').evaluate(el=>{
+      const card=el.getBoundingClientRect(),overlay=getComputedStyle(document.getElementById('rcOverlay'));
+      return {width:card.width,pageWidth:innerWidth,height:card.height,position:overlay.position,
+        modalBackdrop:overlay.backgroundColor};
+    });
+    assert.ok(phone.width>300&&phone.width<=phone.pageWidth+1&&phone.height>300
+      &&phone.position==='static', 'mobile R-05 inline form remains visible '+JSON.stringify(phone));
+    await page.locator('#rc_cancel').click();
+    await page.waitForFunction(()=>document.getElementById('rcOverlay').parentElement===document.body
+      && !document.getElementById('rcOverlay').classList.contains('open'));
+    await page.setViewportSize({width:1440,height:900});
     // Real RTDB lists can contain empty visa slots. The R-05 tracker safely
     // filters them; the shared editor must do the same when gathering datalists.
     await page.evaluate(()=>{
