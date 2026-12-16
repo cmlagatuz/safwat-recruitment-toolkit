@@ -18,6 +18,12 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-16 — R-05 visa PDF candidate upload and view (local-only integration)
+- R-01 visa copies are stored in a browser-selected local File System Access folder. The Firebase RTDB record stores only `visaCopyFileName`, `visaCopyOriginalName` and `visaCopyUploadedAt`; there is no configured cloud upload/backend or Storage rules. R-05 now reuses those existing fields to upload one <=15 MB verified PDF from a linked same-client visa, to preview it in-browser, and to display its staff-only link in the live list and the offline HTML report immediately before Last Record Activity.
+- The offline HTML **does not include PDF bytes or download tokens**. Its link opens the authenticated R-05 candidate profile; staff must select the same original attachments folder. This is not a working link for outside clients or different computers without shared folder access; describe this honestly and do not invent public access.
+- Firebase Storage requires a Blaze plan; robust role/client enforcement cannot reuse RTDB `safwat/users` directly in Storage rules. A truly cross-device/client-facing cloud document service requires a separately approved paid backend and staging-auth rules rollout, not public token URLs. Preserve the existing production Auth/RTDB rules and don't silently enable billing or change credentials.
+- Verify synthetic client isolation, correct candidate resolution, saved metadata and rollback on failed save, empty states, sensitive offline export minimization, Chromium and security checks. Deploy only the safe local-only integration through GitHub-to-Firebase Hosting CI.
+
 ### 2026-12-16 — R-05 Visa Information card fields (PR pending)
 - Remove Manpower Status from the R-05 individual applicant profile Visa Information card and core profile sections (keep historical `manpowerStatus` records and other screens unchanged). Show existing linked R-01 `visaDocumentNumber` and `sponsorId` immediately before Visa Category. Sponsor ID is the recorded number, **not** the derived `sponsor` classification.
 - Only resolve through R-05's strict same-client explicit case↔visa link; missing values remain Not recorded/Not linked. Do not add these sensitive fields to downloaded client reports or change editing, database rules, or real records. Verify synthetic R-05 profile, cross-client isolation, CI gates and exact main Firebase release.
