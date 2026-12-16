@@ -337,9 +337,9 @@
     const originalDb=window.DB, originalClient=state.client, ordinal=state.ordinal;
     const source=sourceRecord(),visa=linkedVisaForCurrent();
     if(!file||!editable()||state.screen!=='applicant'||!visa)return;
-    const sessionUser=window.firebase?.auth?.().currentUser;
+    const sessionUid=window.firebase?.auth?.().currentUser?.uid;
     const stillCurrent=()=>editable()&&window.DB===originalDb&&
-      window.firebase?.auth?.().currentUser===sessionUser&&
+      window.firebase?.auth?.().currentUser?.uid===sessionUid&&
       state.screen==='applicant'&&state.ordinal===ordinal&&state.client===originalClient&&
       sourceRecord()===source&&linkedVisaForCurrent()===visa;
     let folder=null,created=null,prior=null,assigned=false;
