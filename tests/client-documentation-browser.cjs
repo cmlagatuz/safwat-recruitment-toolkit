@@ -141,12 +141,12 @@ const fixture = {
       })), errors);
     }
     assert.equal(firstRowCount,2);
-    assert.equal(await page.locator('#ctColumns th').count(),24,'23 live reference columns plus View');
+    assert.equal(await page.locator('#ctColumns th').count(),22,'21 live reference columns plus View');
     const liveHeaders=await page.locator('#ctColumns').innerText();
     for(const title of ['Passport Number','Medical Date','Medical Status','MOFA Application Number',
       'Biometrics','Deployment Date','Team Member','Recruitment Stage'])
       assert.match(liveHeaders,new RegExp(title),'missing live header '+title);
-    assert.doesNotMatch(liveHeaders,/Probable Flight|Passport No\.|Training \/ Finger|Agent \/ Office/);
+    assert.doesNotMatch(liveHeaders,/Medical Expiry|Expected Visa Stamping|Work Started|Probable Flight|Passport No\.|Training \/ Finger|Agent \/ Office/);
     assert.equal(await page.locator('#ctRows .ct-stage-pill').count(),2,
       'each live applicant recruitment stage has a colored capsule');
     assert.match(await page.locator('#ctRows .ct-status-good').first().innerText(),/Completed/);
