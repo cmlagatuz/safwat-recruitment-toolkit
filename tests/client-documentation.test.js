@@ -46,7 +46,7 @@ test('document tracker scopes to one client and explicit visa links', () => {
   assert.equal(report.rows[0].visaExpiry,'2027-03-01');
   assert.equal(report.rows[1].visaStatus,'Not linked');
   assert.equal(report.rows[0].mofa,'Pending');
-  assert.equal(report.rows[0].medicalFit,'Restricted');
+  assert.equal(report.rows[0].medicalResult,'Restricted');
   assert.equal(report.rows[0].medicalDate,'Restricted');
   assert.equal(report.rows[0].medicalStatus,'Completed');
   assert.equal(report.rows[1].medicalStatus,'Reiterate');
@@ -65,7 +65,7 @@ test('private identifiers require opt-in and never cross clients', () => {
   assert.equal(model.rows[0].passport,'SECRET-PASSPORT-1234');
   assert.equal(model.rows[0].birthDate,'1991-01-02');
   assert.equal(model.rows[0].individualVisa,'PRIVATE-VISA-NUMBER');
-  assert.equal(model.rows[0].medicalFit,'2026-08-01');
+  assert.equal(model.rows[0].medicalResult,'2026-08-01');
   assert.equal(model.rows[0].medicalDate,'2026-07-15');
   assert.equal(model.rows[0].medicalStatus,'Completed');
   assert.equal(model.rows[0].visaDocument,'PRIVATE-DOCUMENT-NUMBER');
@@ -168,6 +168,8 @@ test('Medical Status is explicit and not inferred from dates or recruitment stag
     revealIdentifiers:true});
   assert.equal(report.rows[0].medicalDate,'2026-08-01');
   assert.equal(report.rows[0].medicalStatus,'Not recorded');
+  assert.equal(report.rows[0].medicalResult,'2026-09-02',
+    'explicit Medical Result takes precedence over the distinct legacy value');
   const html=tracker.exportHtml(source,{client:'Sample Client'});
   assert.match(html,/class="status neutral">Not recorded/);
   assert.doesNotMatch(html,/2026-09-01|2026-09-02/);
@@ -179,6 +181,12 @@ test('live and downloadable R-05 table share all requested column labels',()=>{
     assert.equal(live.get(key),label,'out-of-sync column '+key);
   }
   assert.equal(live.has('probableFlight'),false);
+  assert.equal(live.has('medicalFit'),false,'only one medical result date is displayed');
+  const full=tracker.profile(db,{client:'Construction A',ordinal:0,
+    includeNames:true,revealIdentifiers:true});
+  const labels=full.groups.flatMap(group=>group.fields.map(field=>field.label));
+  assert.equal(labels.some(label=>/medical fit date/i.test(label)),false);
+  assert.equal(labels.filter(label=>/medical result date/i.test(label)).length,1);
   assert.ok(live.has('medicalDate')&&live.has('medicalStatus')&&live.has('stage'));
 });
 test('passport and linked MOFA numbers always appear without checkbox or toggle', () => {
