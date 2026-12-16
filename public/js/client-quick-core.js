@@ -20,6 +20,7 @@
   // Existing saved Excel templates remain accepted after the visible header
   // rename, but new templates use the current R-05 column names.
   fieldMap.set('AGENTOFFICE','agency');
+  fieldMap.set('AGENCYOFFICE','agency');
   fieldMap.set('CONFIRMEDFLIGHT','confirmedFlightDate');
   fieldMap.set('CONFIRMEDFLIGHTDATE','confirmedFlightDate');
   fieldMap.set('TRAININGFINGERPRINT','trainingFingerStatus');
