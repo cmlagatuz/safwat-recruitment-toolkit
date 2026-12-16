@@ -51,6 +51,7 @@ const fixture = {
     await page.addScriptTag({path:'public/js/client-status-core.js'});
     await page.addScriptTag({path:'public/js/client-status.js'});
     await page.addScriptTag({path:'public/js/client-documentation-core.js'});
+    await page.addScriptTag({path:'public/js/visa-pdf-core.js'});
     await page.addScriptTag({path:'public/js/client-documentation.js'});
     await page.addStyleTag({path:'public/css/client-bulk.css'});
     await page.addScriptTag({path:'public/js/client-bulk-core.js'});
