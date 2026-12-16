@@ -457,3 +457,40 @@ body #panel-client-status #rcOverlay.rc-inline #rcBody .rc-actions {
 #panel-client-status .ct-table td:has(.ct-stage-pill) {
   min-width:205px;max-width:225px;white-space:normal;
 }
+
+/* R-05 multi-passport search and dynamic criteria (theme-aware). */
+#panel-client-status .tracker-filters {
+  margin:0 0 12px;padding:13px;
+  background:var(--ct-muted-surface);border:1px solid var(--ct-line);
+  border-radius:8px;display:grid;gap:9px;min-width:0;color:var(--ct-ink);
+}
+#panel-client-status .tracker-passport-label {
+  display:grid;gap:4px;font-size:12px;font-weight:650;margin:0;min-width:0;
+}
+#panel-client-status .tracker-filter-help {
+  font-size:11px;font-weight:400;color:var(--ct-soft);line-height:1.5;
+}
+#panel-client-status .tracker-filters textarea,
+#panel-client-status .tracker-filters select {
+  font:inherit;color:var(--ct-ink);background:var(--ct-surface);
+  border:1px solid var(--ct-line);border-radius:6px;padding:8px 10px;
+  min-width:0;width:100%;max-width:100%;box-sizing:border-box;
+}
+#panel-client-status .tracker-filters textarea {resize:vertical;}
+#panel-client-status .tracker-criteria-title {font-size:12px;font-weight:650;}
+#panel-client-status .tracker-criteria-list {display:grid;gap:8px;min-width:0;}
+#panel-client-status .tracker-criterion {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;
+}
+#panel-client-status .tracker-filter-actions {display:flex;flex-wrap:wrap;gap:8px;}
+#panel-client-status .tracker-filters button {
+  font-size:12px;color:var(--ct-ink);background:var(--ct-surface);
+  border:1px solid var(--ct-line);border-radius:6px;padding:7px 10px;
+  box-shadow:none;white-space:normal;
+}
+#panel-client-status .tracker-filters button:hover {background:var(--ct-hover);}
+#panel-client-status .tracker-filters :focus-visible {outline:2px solid var(--ct-accent);outline-offset:2px;}
+@media(max-width:550px) {
+  #panel-client-status .tracker-criterion {grid-template-columns:minmax(0,1fr);}
+  #panel-client-status .tracker-remove-filter {justify-self:start;}
+}

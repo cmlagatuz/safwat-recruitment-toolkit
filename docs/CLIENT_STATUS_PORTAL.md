@@ -123,7 +123,7 @@ The existing client-status Print / Save as PDF deliberately hides the internal d
 
 **Last update:** updatedAt with createdAt/requestDate fallback, which describes record activity, not time spent in the displayed stage. Do not invent history from one current-stage value.
 
-**Sharing:** A downloaded HTML file can be attached to an email and opened offline; it uses no scripts, network resources or authentication grant. PDF can be produced through the browser print function. The sender remains responsible for checking the recipient and approved disclosure scope.
+**Sharing:** A downloaded HTML file can be attached to an email and opened offline; its detailed tracker includes a fixed, hash-pinned local table-filter script but uses no network resources or authentication grant. Aggregate reports remain script-free. PDF can be produced through the browser print function. The sender remains responsible for checking the recipient and approved disclosure scope.
 
 ## Workflow
 

@@ -229,14 +229,52 @@ const fixture = {
     assert.doesNotMatch(snapshot,/Withheld|VISA-SECRET-123|FOREIGN CLIENT SECRET|2026-08-01|2026-04-30/);
     assert.equal(await page.locator('#ctExportDocs').count(),0,'obsolete document opt-in must be removed');
     assert.doesNotMatch(await page.locator('#ctTracker').innerText(),/Include passport numbers and MOFA application numbers|Leave unchecked for snapshot reports/);
-    assert.doesNotMatch(snapshot,/<script|<iframe|<img/i);
+    assert.doesNotMatch(snapshot,/<iframe|<img/i);
+    assert.equal([...snapshot.matchAll(/<script>/g)].length,1);
 
     // Exercise the downloaded HTML as a document, not only a string:
     // header cells must be wide enough to read and fit within a local
     // horizontal scroll region on desktop and mobile without clipped text.
     const offline=await browser.newPage({viewport:{width:1280,height:860}});
+    const offlineRequests=[],offlineErrors=[];
+    offline.on('pageerror',error=>offlineErrors.push(error.message));
+    offline.on('request',request=>offlineRequests.push(request.url()));
+    await offline.route(/^https?:\/\//,route=>route.abort());
     try {
-      await offline.setContent(snapshot,{waitUntil:'domcontentloaded'});
+      // Open an actual local HTML file just as a report recipient does.
+      const os=require('node:os'),path=require('node:path'),{pathToFileURL}=require('node:url');
+      const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'safwat-report-'));
+      try{
+        const file=path.join(tmp,'report.html');fs.writeFileSync(file,snapshot);
+        await offline.goto(pathToFileURL(file).href,{waitUntil:'domcontentloaded'});
+      }finally{fs.rmSync(tmp,{recursive:true,force:true});}
+      assert.equal(await offline.locator('#reportFilters').isVisible(),true,'hash-pinned script must run in the offline file');
+      assert.equal(await offline.locator('tbody tr:visible').count(),2);
+      const passport=offline.locator('.tracker-passports');
+      await passport.fill('passport-secret-111');
+      assert.equal(await offline.locator('tbody tr:visible').count(),1);
+      assert.match(await offline.locator('tbody tr:visible').innerText(),/SECRET ALPHA NAME/);
+      await passport.fill('passport-secret-111, PASSPORT-SECRET-222\nPASSPORT-OTHER');
+      assert.equal(await offline.locator('tbody tr:visible').count(),2);
+      assert.match(await offline.locator('#reportFilterCount').innerText(),/Showing 2 of 2/);
+      const field=offline.locator('.tracker-field').first();
+      const value=offline.locator('.tracker-value').first();
+      await field.selectOption('medicalStatus');await value.selectOption('Completed');
+      assert.equal(await offline.locator('tbody tr:visible').count(),1);
+      await offline.locator('.tracker-add-filter').click();
+      await offline.locator('.tracker-field').nth(1).selectOption('position');
+      await offline.locator('.tracker-value').nth(1).selectOption('DRIVER');
+      assert.equal(await offline.locator('tbody tr:visible').count(),0);
+      assert.equal(await offline.locator('#reportFilterEmpty').isVisible(),true);
+      await offline.locator('.tracker-remove-filter').nth(1).click();
+      assert.equal(await offline.locator('tbody tr:visible').count(),1);
+      await offline.locator('.tracker-clear-filter').click();
+      assert.equal(await offline.locator('tbody tr:visible').count(),2);
+      assert.equal(await passport.inputValue(),'');
+      assert.doesNotMatch(await field.innerText(),/Medical Fit Date|Medical Expiry Date|MOFA Processing Status/);
+      assert.deepEqual(offlineErrors,[]);
+      assert.deepEqual(offlineRequests.filter(url=>!url.startsWith('file:')),[]);
+
       assert.equal(await offline.locator('thead th').count(),18);
       const wide=await offline.evaluate(()=>{
         const box=document.querySelector('.table-scroll');
@@ -301,6 +339,27 @@ const fixture = {
     assert.match(await page.locator('#csStatus').innerText(),/latest records loaded/);
 
 
+    const passports=page.locator('#ctCriteria .tracker-passports');
+    await passports.fill('passport-secret-111');
+    assert.equal(await page.locator('#ctRows tr').count(),1);
+    assert.match(await page.locator('#ctRows').innerText(),/SECRET ALPHA NAME/);
+    await passports.fill('PASSPORT-SECRET-111\nPASSPORT-SECRET-222; PASSPORT-OTHER');
+    assert.equal(await page.locator('#ctRows tr').count(),2);
+    await page.locator('#ctCriteria .tracker-field').first().selectOption('medicalStatus');
+    await page.locator('#ctCriteria .tracker-value').first().selectOption('Reiterate');
+    assert.equal(await page.locator('#ctRows tr').count(),1);
+    assert.match(await page.locator('#ctRows').innerText(),/SECRET SECOND NAME/);
+    await page.locator('#ctCriteria .tracker-add-filter').click();
+    await page.locator('#ctCriteria .tracker-field').nth(1).selectOption('position');
+    await page.locator('#ctCriteria .tracker-value').nth(1).selectOption('MASON');
+    assert.equal(await page.locator('#ctRows tr').count(),0);
+    assert.equal(await page.locator('#ctEmpty').isVisible(),true);
+    await page.locator('#ctCriteria .tracker-remove-filter').nth(1).click();
+    await page.locator('#ctRefresh').click();
+    assert.equal(await page.locator('#ctRows tr').count(),1,'refresh preserves chosen criteria');
+    await page.locator('#ctCriteria .tracker-clear-filter').click();
+    assert.equal(await page.locator('#ctRows tr').count(),2);
+    assert.equal(await passports.inputValue(),'');
     await page.locator('#ctFilter').selectOption('MEDICAL ON PROGRESS');
     assert.equal(await page.locator('#ctRows tr').count(),1);
     await page.locator('#ctFilter').selectOption('');
@@ -308,9 +367,11 @@ const fixture = {
     assert.equal(await page.locator('#ctRows tr').count(),1);
     await page.locator('#ctSearch').fill('');
 
+    await passports.fill('PASSPORT-SECRET-111');
     await page.locator('#ctBackToDirectory').click();
     assert.equal(await page.locator('#ctDirectory').isVisible(),true);
     await page.locator('.cs-project').filter({hasText:'Restaurant Demo'}).click();
+    assert.equal(await passports.inputValue(),'','search clears on client change');
     assert.equal(await page.locator('#ctProject').isVisible(),true);
     assert.match(await page.locator('#ctRows').innerText(),/FOREIGN CLIENT SECRET|PASSPORT-OTHER/,'selected client details visible immediately');
     assert.equal(await page.locator('#ctRows tr').count(),1);
@@ -326,6 +387,8 @@ const fixture = {
     assert.equal(await page.locator('#ctProfile').isVisible(),false);
     assert.equal(await page.locator('#ctReveal').count(),0);
     assert.equal(await page.locator('#ctProfileBody').innerText(),'');
+    assert.equal(await passports.inputValue(),'');
+    assert.equal(await page.locator('#ctCriteria .tracker-value option').count(),1);
     assert.deepEqual(errors,[],'no page exceptions');
     assert.deepEqual(external,[],'no applicant data sent to a server');
     console.log('R-05 documentation Chromium PASS: names and identifiers immediate, no privacy controls, client isolation, staff-only view and sign-out cleanup.');

@@ -119,6 +119,10 @@
       stage: caseStage,
       visaStatus,
       medicalResult: privateDate(c, ['dateMedicalResult']),
+      svpOutset: recordedDate(c, ['dateSvpOutset']),
+      svpResult: recordedDate(c, ['dateSvpResult']),
+      biometricsOutset: recordedDate(c, ['dateBioOutset']),
+      biometricsResult: recordedDate(c, ['dateBioResult']),
       offerSent: recordedDate(c, ['dateOfferSent']),
       offerSigned: recordedDate(c, ['dateOfferSigned']),
       caseVisaIssued: recordedDate(c, ['dateVisaIssued']),
@@ -268,11 +272,135 @@
       return { text:text.toLowerCase()==='scheduled'?'Scheduled':'Pending',tone:'pending' };
     return { text:text,tone:'neutral' };
   }
+  // Keep this function self-contained: the identical, fixed source runs in
+  // the offline report under a hash-pinned CSP. Never interpolate record data
+  // into this script; options and labels are created via DOM text APIs only.
+  function mountFilters(container, fields, onChange) {
+    const doc=container.ownerDocument;
+    const el=(tag,text,cls)=>{
+      const n=doc.createElement(tag);
+      if(text!==undefined)n.textContent=text;
+      if(cls)n.className=cls;
+      return n;
+    };
+    const button=(text,cls)=>{
+      const n=el('button',text,cls);n.type='button';return n;
+    };
+    const option=(text,value)=>{
+      const n=el('option',text);n.value=value;return n;
+    };
+    const normalPassport=value=>String(value||'').trim().replace(/\s+/g,'').toUpperCase();
+    const valueOf=(row,key)=>String(row[key]||'Not recorded').trim()||'Not recorded';
+    let rows=[],passports=new Set(),criteria=[];
+    const passportLabel=el('label','Search passport numbers','tracker-passport-label');
+    const passportInput=el('textarea',undefined,'tracker-passports');
+    passportInput.rows=2;
+    passportInput.placeholder='Enter or paste passport numbers';
+    passportInput.autocomplete='off';passportInput.spellcheck=false;
+    passportLabel.append(passportInput);
+    const help=el('small','Exact match. Separate multiple numbers with spaces, commas or new lines.','tracker-filter-help');
+    passportLabel.append(help);
+    const criteriaHead=el('div','Filter criteria','tracker-criteria-title');
+    const criteriaList=el('div',undefined,'tracker-criteria-list');
+    const actions=el('div',undefined,'tracker-filter-actions');
+    const add=button('+ Add another field','tracker-add-filter');
+    const clearButton=button('Clear filters','tracker-clear-filter');
+    actions.append(add,clearButton);
+    container.append(passportLabel,criteriaHead,criteriaList,actions);
+    container.hidden=false;
+    function updatePassports(){
+      passports=new Set(passportInput.value.split(/[\s,;|]+/).map(normalPassport).filter(Boolean));
+    }
+    function updateValues(criterion,retain){
+      const key=criterion.field.value;
+      const previous=retain?criterion.value.value:'';
+      const values=key?[...new Set(rows.map(row=>valueOf(row,key)))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})):[];
+      // If a refresh removed the selected value, preserve the filter rather
+      // than silently widening the results.
+      if(previous&&!values.includes(previous))values.unshift(previous);
+      criterion.value.replaceChildren(option('Set value',''),...values.map(v=>option(v,v)));
+      criterion.value.disabled=!key;
+      criterion.value.value=previous;
+    }
+    function addCriterion(){
+      const line=el('div',undefined,'tracker-criterion');
+      const field=el('select',undefined,'tracker-field');
+      field.setAttribute('aria-label','Choose a field');
+      field.append(option('Choose a field',''),...fields.map(([key,label])=>option(label,key)));
+      const value=el('select',undefined,'tracker-value');
+      value.setAttribute('aria-label','Set value');
+      const remove=button('Remove','tracker-remove-filter');
+      remove.setAttribute('aria-label','Remove criterion');
+      const criterion={line,field,value};
+      criteria.push(criterion);criteriaList.append(line);line.append(field,value,remove);
+      updateValues(criterion,false);
+      field.addEventListener('change',()=>{updateValues(criterion,false);onChange(false);});
+      value.addEventListener('change',()=>onChange(false));
+      remove.addEventListener('click',()=>{
+        criteria=criteria.filter(item=>item!==criterion);line.remove();
+        if(!criteria.length)addCriterion();
+        onChange(false);
+      });
+      return field;
+    }
+    function clear(){
+      passportInput.value='';passports=new Set();criteria=[];
+      criteriaList.replaceChildren();addCriterion();
+    }
+    passportInput.addEventListener('input',()=>{updatePassports();onChange(false);});
+    add.addEventListener('click',()=>addCriterion().focus());
+    clearButton.addEventListener('click',()=>{clear();onChange(true);});
+    clear();
+    return {
+      setRows(next,reset){
+        rows=next;
+        if(reset)clear();
+        else criteria.forEach(criterion=>updateValues(criterion,true));
+      },
+      matches(row){
+        const passport=valueOf(row,'passport');
+        if(passports.size&&(['Not recorded','Not linked','Restricted','Hidden'].includes(passport)||
+            !passports.has(normalPassport(passport))))return false;
+        return criteria.every(({field,value})=>!field.value||!value.value||valueOf(row,field.value)===value.value);
+      }
+    };
+  }
+  function initOfflineFilters() {
+    const container=document.getElementById('reportFilters');
+    const headers=[...document.querySelectorAll('thead th[data-tracker-key]')];
+    const fields=headers.map(th=>[th.dataset.trackerKey,th.textContent.trim()]);
+    const excluded=['passport'];
+    const available=fields.filter(([key])=>!excluded.includes(key));
+    const priority=['stage','position','agency','nationality','police','tasheer','training','medicalStatus','medicalDate','svp'];
+    available.sort((a,b)=>(priority.includes(a[0])?priority.indexOf(a[0]):priority.length)-
+      (priority.includes(b[0])?priority.indexOf(b[0]):priority.length));
+    const records=[...document.querySelectorAll('tbody tr')].map(tr=>({
+      tr,values:Object.fromEntries(fields.map(([key],i)=>[key,tr.cells[i].textContent.trim()]))
+    }));
+    const count=document.getElementById('reportFilterCount');
+    const empty=document.getElementById('reportFilterEmpty');
+    const filters=mountFilters(container,available,apply);
+    function apply(){
+      let visible=0;
+      for(const {tr,values} of records){
+        const match=filters.matches(values);
+        tr.hidden=!match;
+        if(match)visible++;
+      }
+      count.textContent='Showing '+visible+' of '+records.length+' applicants';
+      empty.hidden=visible!==0;
+    }
+    filters.setRows(records.map(record=>record.values),true);
+    apply();
+  }
+  // The executable bytes are invariant across all clients and reports.
+  const offlineFilterScript=mountFilters.toString()+'\n('+initOfflineFilters.toString()+')();';
+  const offlineFilterHash='MIvkdN6LRo4mUn2d+eNVZH/nN9hhaCONkXY/dcJrmb8=';
   function exportHtml(db, options) {
     const safeOptions=options||{};
     // The approved detailed report always includes the selected client's
     // passport and explicitly linked MOFA application number. Render ONLY
-    // safeColumns: source IDs, medical details, visa numbers, notes, and
+    // safeColumns: source IDs, nonapproved medical details, visa numbers, notes, and
     // unrelated clients remain excluded. Names and approved identifiers are included unconditionally.
     const report=tracking(db,{client:safeOptions.client,
       includeNames:true,revealIdentifiers:true});
@@ -293,11 +421,12 @@
       timeZone:'Asia/Riyadh',dateStyle:'medium',timeStyle:'short'
     }).format(new Date());
     const styles="\n:root{color-scheme:light;--ink:#173044;--secondary:#53677c;--line:#dce5ee;--pale:#f3f7fb;--accent:#b48937}\n*{box-sizing:border-box}\nbody{margin:0;background:#f5f7fa;color:var(--ink);font:14px/1.5 system-ui,-apple-system,\"Segoe UI\",Arial,sans-serif}\n.report{max-width:1600px;margin:32px auto;padding:34px 36px;background:#fff;border:1px solid #e1e8f0;border-radius:14px;box-shadow:0 8px 34px #24384e0a}\n.report-head{padding-bottom:20px;border-bottom:3px solid var(--accent)}\n.eyebrow{font-size:11px;letter-spacing:.16em;font-weight:800;color:#80601e}\nh1{font-size:25px;line-height:1.2;margin:8px 0 17px;font-weight:780}\nh2{font-size:19px;margin:0;overflow-wrap:anywhere}\n.report-heading{display:flex;flex-wrap:wrap;gap:12px;align-items:center}\n.snapshot{display:inline-block;background:#edf3f9;color:#395575;padding:5px 11px;border-radius:100px;font-size:10px;font-weight:760;letter-spacing:.09em}\n.meta{font-size:12px;margin:10px 0 0;color:var(--secondary)}\n.guide{margin:20px 0 17px;padding:13px 17px;background:var(--pale);border-left:3px solid #5485b8;border-radius:0 8px 8px 0}\n.guide strong{font-size:13px}\n.guide p{margin:5px 0 0;color:#506780;font-size:12px;max-width:105ch}\n.table-scroll{width:100%;max-width:100%;overflow-x:auto;overflow-y:auto;max-height:72vh;border:1px solid var(--line);border-radius:9px;scrollbar-color:#8395a8 #f1f4f8}\n.table-scroll:focus-visible{outline:3px solid #3277c5;outline-offset:2px}\ntable{border-collapse:separate;border-spacing:0;table-layout:fixed;width:2837px;min-width:100%;font-size:12px}\ncaption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}\nth,td{vertical-align:middle;text-align:left;padding:12px 13px;border-bottom:1px solid var(--line);border-right:1px solid #e7edf3;overflow-wrap:anywhere;word-break:normal;white-space:normal}\nth:last-child,td:last-child{border-right:0}\nthead th{position:sticky;top:0;z-index:2;background:#193747;color:white;font-size:11px;line-height:1.4;font-weight:720}\ntbody td{background:#fff}\ntbody tr:nth-child(even) td{background:#f7f9fc}\ntbody tr:hover td{background:#edf4fa}\ntbody tr:last-child td{border-bottom:0}\n.muted{color:#697a8b;font-style:italic}\n.status{display:inline-flex;align-items:center;justify-content:center;border-radius:99px;font-weight:720;font-size:11px;line-height:1.2;padding:6px 10px;white-space:nowrap}\n.status.done{color:#096633;background:#d9f5e5}\n.status.ongoing{color:#205c9b;background:#deecfc}\n.status.pending{color:#8b5b13;background:#fff0ce}\n.status.bad{color:#9b2330;background:#ffe0e4}\n.status.stage{white-space:normal;text-align:center;max-width:182px;overflow-wrap:anywhere}\n.status.neutral{color:#54657a;background:#e9eef3}\nfooter{margin-top:18px;display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap;color:#52687d;font-size:11px}\n.foot-secondary{color:#738498}\n@media(max-width:750px){body{background:white}.report{padding:16px;margin:0;border:0;border-radius:0;box-shadow:none}h1{font-size:21px}.table-scroll{max-height:74vh}footer{display:block}.foot-secondary{display:block;margin-top:7px}}\n@media print{@page{size:A2 landscape;margin:12mm}body{background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}.report{max-width:none;margin:0;padding:0;border:0;box-shadow:none}.table-scroll{overflow:visible;max-height:none;border:0}table{width:100%;min-width:0;font-size:10px}th,td{padding:5px 6px}thead th{position:static}tr{break-inside:avoid}footer{margin-top:10px}}\n";
+    const filterStyles='\n[hidden]{display:none!important}.tracker-filters{margin:0 0 12px;padding:15px;border:1px solid var(--line);border-radius:8px;background:var(--pale);display:grid;gap:10px}.tracker-passport-label{display:grid;gap:5px;font-weight:700;font-size:13px}.tracker-filter-help{font-size:11px;font-weight:400;color:var(--secondary)}.tracker-filters textarea,.tracker-filters select,.tracker-filters button{font:inherit;color:var(--ink);background:white;border:1px solid #adbdcc;border-radius:6px;padding:8px 10px;min-width:0;max-width:100%}.tracker-filters textarea{width:100%;resize:vertical}.tracker-criteria-title{font-size:13px;font-weight:700}.tracker-criteria-list{display:grid;gap:8px}.tracker-criterion{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px}.tracker-filters button{cursor:pointer;font-size:12px;font-weight:650}.tracker-filters button:hover{background:#e4edf5}.tracker-filter-actions{display:flex;flex-wrap:wrap;gap:8px}.tracker-filters :focus-visible{outline:2px solid #3277c5;outline-offset:2px}.tracker-filter-count{margin:8px 0;font-size:12px;color:var(--secondary)}.tracker-filter-empty{padding:14px;border:1px solid var(--line);border-radius:6px;color:var(--secondary)}@media(max-width:550px){.tracker-criterion{grid-template-columns:minmax(0,1fr)}.tracker-remove-filter{justify-self:start}}@media print{.tracker-filters{display:none!important}}';
     return '<!doctype html><html lang="en"><head><meta charset="utf-8">'+
       '<meta name="viewport" content="width=device-width,initial-scale=1">'+
-      '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">'+
+      '<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-'+offlineFilterHash+'&#39;; style-src &#39;unsafe-inline&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">'+
       '<title>SAFWAT · '+h(report.client)+' · Visa and Recruitment Tracker</title>'+
-      '<style>'+styles+'</style></head><body><main class="report">'+
+      '<style>'+styles+filterStyles+'</style></head><body><main class="report">'+
       '<header class="report-head"><div class="eyebrow">SAFWAT · CLIENT STATUS</div>'+
       '<h1>Visa and Recruitment Tracker</h1><div class="report-heading">'+
       '<h2>'+h(report.client)+'</h2><span class="snapshot">OFFLINE SNAPSHOT</span></div>'+
@@ -306,14 +435,17 @@
       '<section class="guide" aria-label="Report information"><strong>Reading this report</strong>'+
       '<p>Information comes from recorded Safwat recruitment cases and explicitly linked visa records. '+
       'Missing status or dates do not mean completion. This report includes names, passport, Medical Date, Medical Status and linked MOFA application numbers; verify recipient authorization before sharing.</p></section>'+
+      '<section id="reportFilters" class="tracker-filters" aria-label="Applicant filters" hidden></section>'+
+      '<p id="reportFilterCount" class="tracker-filter-count" role="status" aria-live="polite"></p>'+
+      '<p id="reportFilterEmpty" class="tracker-filter-empty" hidden>No applicants match the current filters. Clear filters to see all applicants.</p>'+
       '<div class="table-scroll" role="region" tabindex="0" aria-label="Applicant tracker; scroll horizontally to see every column">'+
       '<table><caption>Applicant tracker for '+h(report.client)+'</caption><colgroup>'+
       safeColumns.map(([key,,width])=>'<col class="col-'+h(key)+'" style="width:'+width+'px">').join('')+
-      '</colgroup><thead><tr>'+safeColumns.map(([,label])=>'<th scope="col">'+h(label)+'</th>').join('')+
+      '</colgroup><thead><tr>'+safeColumns.map(([key,label])=>'<th scope="col" data-tracker-key="'+h(key)+'">'+h(label)+'</th>').join('')+
       '</tr></thead><tbody>'+rows+'</tbody></table></div>'+
       '<footer>Confidential status report · Share only with an authorized recipient.'+
       '<span class="foot-secondary">For continuous updates, use an approved authenticated Safwat live view instead of forwarding this offline file.</span>'+
-      '</footer></main></body></html>';
+      '</footer></main><script>'+offlineFilterScript+'</script></body></html>';
   }
-  return Object.freeze({ columns, safeColumns, clientCode, tracking, profile, progressStatus, exportHtml });
+  return Object.freeze({ columns, safeColumns, clientCode, tracking, profile, progressStatus, mountFilters, exportHtml });
 });
