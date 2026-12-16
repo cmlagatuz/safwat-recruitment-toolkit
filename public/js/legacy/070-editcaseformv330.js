@@ -24,7 +24,7 @@
     ['dateArrivalKsa','Arrival in KSA'],['dateArrivedAccommodation','Arrived in Accommodation']
   ];
   const SAL_FIELDS=[['basicSalary','Basic'],['foodAllowance','Food'],['housingAllowance','Housing'],['transportationAllowance','Transport'],['specialAllowance','Special']];
-  const EXTRA_DATES=[['medicalFitDate','Medical Fit Date'],['confirmedFlightDate','Deployment Date'],['dateVisaIssued','Visa Issued (Recruitment Milestone)']];
+  const EXTRA_DATES=[['confirmedFlightDate','Deployment Date'],['dateVisaIssued','Visa Issued (Recruitment Milestone)']];
   const STATUS_FIELDS=[['policeClearanceStatus','Police Clearance'],['tasheerStatus','Tasheer'],['mofaStatus','MOFA Status (Recruitment)'],['trainingFingerStatus','Biometrics'],['medicalStatus','Medical Status']];
   function statusChoices(current){
     const values=['Pending','Ongoing','Processing','Completed'];
@@ -234,7 +234,15 @@
     STATUS_FIELDS.forEach(([id])=>{ $('rc_'+id).value=rec[id]||''; });
     EXTRA_DATES.forEach(([id])=>{ $('rc_'+id).value=toDateInput(rec[id]); });
     $('rc_notes').value=rec.notes||'';
-    PIPELINE_DATES.forEach(([id])=>{ const el=$('rc_'+id); if(el) el.value=toDateInput(rec[id]); });
+    // Historical records may contain only medicalFitDate. Show that value as
+    // Medical Result without duplicating it in storage merely by opening/editing.
+    PIPELINE_DATES.forEach(([id])=>{
+      const el=$('rc_'+id);
+      if(!el)return;
+      const legacyResult=id==='dateMedicalResult' &&
+        !Object.prototype.hasOwnProperty.call(rec,'dateMedicalResult');
+      el.value=toDateInput(legacyResult?rec.medicalFitDate:rec[id]);
+    });
     SAL_FIELDS.forEach(([id])=>{ const el=$('rc_'+id); if(el) el.value=(rec[id]!=null&&rec[id]!=='')?rec[id]:''; });
     recomputeTotal();
     applyConditional();
@@ -337,7 +345,15 @@
     if(isOverseas(rec.recruitmentType)){ rec.visaCategory=($('rc_visaCategory').value||'').trim().toUpperCase(); rec.agency=($('rc_agency').value||'').trim(); rec.iqama=''; rec.iban=''; }
     else if(isLocal(rec.recruitmentType)){ rec.iqama=($('rc_iqama').value||'').trim(); rec.iban=($('rc_iban').value||'').trim(); rec.visaCategory=''; rec.agency=''; }
     /* dates */
-    PIPELINE_DATES.forEach(([id])=>{ rec[id]=fromDateInput($('rc_'+id).value)||null; });
+    PIPELINE_DATES.forEach(([id])=>{
+      const value=fromDateInput($('rc_'+id).value)||null;
+      // Unchanged legacy-only values remain in their original field. An
+      // explicit changed or cleared Medical Result writes the canonical key.
+      if(id==='dateMedicalResult' &&
+          !Object.prototype.hasOwnProperty.call(rec,id) &&
+          value && value===toDateInput(rec.medicalFitDate))return;
+      rec[id]=value;
+    });
     /* Only persist optional values that already exist or were explicitly entered. */
     for(const [key,aliases] of [['birthDate',['dateOfBirth']],['passportIssueDate',['passportDateOfIssue']],['passportExpiryDate',['passportExpirationDate']]]){
       const val=fromDateInput($('rc_'+key).value)||null;
