@@ -413,7 +413,7 @@ body[data-appearance="black"] #panel-client-status .ct-portal {
 /* R-05 uses the existing authorized recruitment case form directly inside its
    applicant profile. Override the shared full-screen modal styles only while
    it is mounted here, including the later mobile-height rules in enterprise-finish. */
-#panel-client-status .ct-inline-editor {width:100%;margin:0 0 16px;min-width:0;}
+#panel-client-status .ct-inline-editor {width:100%;margin:0 0 16px;min-width:0;scroll-margin-top:calc(var(--ws-strip-height, 48px) + 12px);}
 #panel-client-status .ct-inline-editor[hidden] {display:none!important;}
 body #panel-client-status #rcOverlay.rc-inline,
 body #panel-client-status #rcOverlay.rc-inline.open {
