@@ -1,0 +1,206 @@
+/* Safwat Supabase bridge for the legacy R-00..R-05 interface.
+ * This is a *client API compatibility adapter*, not Firebase Auth/RTDB:
+ * every privileged operation is made by the logged-in Supabase user and
+ * enforced by PostgreSQL/RLS/SECURITY DEFINER RPC checks. No local fallback.
+ * The original Firebase project is not contacted from this page.
+ */
+(function(root){
+'use strict';
+const api=()=>root.SafwatSupabase;
+const authListeners=new Set(), subscriptions=new Set(), transient=new Map();
+const scope='safwat/databases/main';
+let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainReadAt=0,mainPending=null,revision=null,poll=null,authEpoch=0;
+const now=()=>new Date().toISOString();
+const clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
+function cleanPath(p){return String(p||'').replace(/^\/+|\/+$/g,'');}
+function snapshot(value,key){return Object.freeze({key:key||null,val:()=>clone(value),exists:()=>value!==null&&value!==undefined,forEach:fn=>{if(!value||typeof value!=='object')return false;for(const [k,v]of Object.entries(value))if(fn(snapshot(v,k))===true)return true;return false;}});}
+function deny(message){const e=new Error(message);e.code='PERMISSION_DENIED';return e;}
+function authorized(){return !!signedIn&&root.document?.body?.classList.contains('ent-authenticated');}
+function guardSave(){if(!authorized())throw deny('Sign in with an approved Supabase account before saving.');}
+async function sdk(){if(!api())throw Error('Supabase backend not initialized');return api();}
+function normalizeProfile(p){
+ if(!p||p.approval_status!=='approved')return null;
+ const role=p.role==='super_admin'?'admin':p.role;
+ if(!['viewer','editor','admin'].includes(role))return null;
+ // A global legacy workspace cannot safely write an incomplete client-scoped
+ // snapshot. Scoped users are read only; server RLS remains authoritative.
+ return {uid:p.user_id,email:p.email,displayName:p.display_name||p.email,
+  role:p.client_scopes!==null?'viewer':role,disabled:!!p.disabled,
+  clientScopes:p.client_scopes,emailVerified:!!p.email_verified,
+  approvedAt:p.approved_at||now()};
+}
+async function readAuth(){
+ const backend=await sdk(),u=await backend.currentUser();
+ if(!u)return null;
+ return Object.freeze({
+  uid:u.id,email:u.email,isAnonymous:false,emailVerified:!!u.email_confirmed_at,
+  displayName:u.user_metadata?.full_name||u.email?.split('@')[0]||'Staff',
+  reload:async()=>{const fresh=await backend.currentUser();if(!fresh)throw deny('Session expired');},
+  getIdToken:async(force)=>{const client=await backend.client();if(force){const refreshed=await client.auth.refreshSession();if(refreshed.error)throw refreshed.error;}const s=await client.auth.getSession();if(s.error||!s.data.session)throw deny('Session expired');return s.data.session.access_token;},
+  sendEmailVerification:async()=>{const client=await backend.client();const r=await client.auth.resend({type:'signup',email:u.email,options:{emailRedirectTo:root.location.origin+'/supabase-full.html'}});if(r.error)throw r.error;},
+  updateProfile:async(changes)=>{const client=await backend.client();const r=await client.auth.updateUser({data:{full_name:changes?.displayName||''}});if(r.error)throw r.error;}
+ });
+}
+async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;
+ if(!user){if(root.DB)root.DB=null;root._entCloudMode=false;root._entCloudOffline=false;root.document?.body?.classList.remove('ent-authenticated');}
+ for(const fn of [...authListeners])try{fn(user);}catch(e){root.console?.warn('Auth listener:',e?.message);}
+}
+async function initAuth(){
+ if(initializing)return initializing;
+ initializing=(async()=>{try{await setCurrent(await readAuth());initialized=true;}catch(e){initialized=true;await setCurrent(null);root.console?.warn('Supabase session verification failed:',e.message);}})();
+ return initializing;
+}
+const auth={
+ get currentUser(){return signedIn;},
+ setPersistence:async()=>{},
+ onAuthStateChanged(fn){if(typeof fn!=='function')throw Error('Auth listener required');authListeners.add(fn);if(initialized)Promise.resolve().then(()=>{if(authListeners.has(fn))fn(signedIn);});else void initAuth();return()=>authListeners.delete(fn);},
+ async signInWithEmailAndPassword(email,password){await initAuth();const backend=await sdk();await backend.signIn(email,password);const u=await readAuth();if(!u)throw deny('Verified sign-in required');await setCurrent(u);return{user:u};},
+ async createUserWithEmailAndPassword(email,password){await initAuth();const backend=await sdk();await backend.signUp(email,password,''); // Confirmation email is sent by Supabase.
+ await setCurrent(null);return{user:null};},
+ async sendPasswordResetEmail(email){const backend=await sdk();return backend.resetPassword(email);},
+ async signOut(){await initAuth();const backend=await sdk();await backend.signOut();await setCurrent(null);}
+};
+function authFactory(){return auth;}
+authFactory.Auth={Persistence:{LOCAL:'local'}};
+async function currentRoleRecord(uid){if(!signedIn)return null;const backend=await sdk();const p=await backend.profile();
+ if(!p)return null;if(uid&&uid!==p.user_id)return null;return normalizeProfile(p);}
+async function pendingRecords(){
+ const backend=await sdk(),mine=await backend.profile();if(!mine||!mine.email_verified)return{};
+ if(!['admin','super_admin'].includes(mine.role))return{};
+ const rows=await backend.pendingStaff();
+ const result={};
+ for(const p of rows||[])if(p&&p.user_id&&p.approval_status!=='approved'){
+  result[p.user_id]={uid:p.user_id,email:p.email,displayName:p.display_name,
+   status:p.approval_status||'pending',disabled:!!p.disabled,requestedAt:p.created_at||now()};
+ }
+ return result;
+}
+async function readMain(force){
+ if(!signedIn)throw deny('Supabase session required.');
+ if(!force&&mainEnvelope&&Date.now()-mainReadAt<3000)return mainEnvelope;
+ if(mainPending)return mainPending;
+ const backend=await sdk(),epoch=authEpoch,uid=signedIn.uid;
+ mainPending=backend.loadWorkspace().then(x=>{
+  if(epoch!==authEpoch||!signedIn||signedIn.uid!==uid)throw deny('Session changed during database load.');
+  if(!x?.data||!Number.isSafeInteger(Number(x.version)))throw Error('Invalid Supabase workspace response');
+  const env={version:Number(x.version),savedAt:x.savedAt||now(),updatedBy:'supabase-rpc',updatedByName:'Supabase',data:x.data};
+  mainEnvelope=env;mainReadAt=Date.now();revision=env.version;return env;
+ }).finally(()=>{mainPending=null;});
+ return mainPending;
+}
+function splitMain(path){return path===scope?'':path.startsWith(scope+'/')?path.slice(scope.length+1):null;}
+function propGet(object,path){for(const part of path.split('/').filter(Boolean)){if(object==null)return null;object=object[part];}return object===undefined?null:object;}
+async function read(path,force=false){
+ const sub=splitMain(path);
+ if(sub!==null){const env=await readMain(force);return sub?propGet(env,sub):env;}
+ if(!signedIn)throw deny('Signed-in staff required');
+ const p=path.split('/'),backend=await sdk();
+ if(path==='safwat/users')return normalizeProfile(await backend.profile());
+ if(p[0]==='safwat'&&p[1]==='users')return await currentRoleRecord(p[2]);
+ if(path==='safwat/pendingUsers')return pendingRecords();
+ if(p[0]==='safwat'&&p[1]==='pendingUsers'){
+  if(p.length===3){
+   const me=await backend.profile();
+   if(me?.user_id===p[2]&&me?.approval_status!=='approved')return{uid:me.user_id,status:me.approval_status||'pending',email:me.email,displayName:me.display_name};
+  }
+  const pend=await pendingRecords();return p[2]?pend[p[2]]||null:pend;
+ }
+ return transient.has(path)?clone(transient.get(path)):null;
+}
+async function write(path,value,action='set'){
+ const sub=splitMain(path);
+ if(sub!==null){
+  guardSave();
+  if(sub&&(!sub.startsWith('data/')||sub.includes('candidateProfileId')))throw deny('Use revision-checked Supabase data saves for this operation.');
+  const env=await readMain(true);let next=clone(env);
+  if(sub){
+   const bits=sub.split('/');let item=next;
+   for(let i=0;i<bits.length-1;i++){const k=bits[i];if(item[k]===undefined)item[k]={};item=item[k];}
+   if(action==='remove')delete item[bits.at(-1)];else if(action==='update')Object.assign(item[bits.at(-1)],value);else item[bits.at(-1)]=value;
+  }else if(action==='remove')throw deny('Operational database cannot be removed.');
+  else if(action==='update'){Object.assign(next,value);}else next=value;
+  if(!next?.data||next.version!==env.version&&next.version!==env.version+1)throw deny('Invalid versioned workspace write.');
+  const out=await (await sdk()).saveWorkspace(next.data,env.version);
+  next.version=Number(out.version);mainEnvelope=next;mainReadAt=Date.now();revision=next.version;
+  await notifyScope();return;
+ }
+ if(!signedIn)throw deny('Sign-in required');
+ const p=path.split('/'),backend=await sdk();
+ if(p[0]==='safwat'&&p[1]==='users'&&p[2]){
+  if(action==='update'&&p[2]===signedIn.uid&&value&&Object.keys(value).every(k=>['lastSeenAt','emailVerified'].includes(k)))return;
+  if(action==='set'&&value?.role){
+   if(!['viewer','editor','admin'].includes(value.role))throw deny('Invalid role.');
+   return backend.updateStaff(p[2],{role:value.role,approval_status:'approved',disabled:false});
+  }
+  throw deny('Staff profile changes require the audited Supabase staff RPC.');
+ }
+ if(p[0]==='safwat'&&p[1]==='pendingUsers'){
+  if(p[2]===signedIn.uid&&action==='set')return; // Signup auto-creates an unapproved profile server-side.
+  if(p[2]&&action==='update'&&value?.status==='rejected')return backend.updateStaff(p[2],{approval_status:'rejected'});
+  if(p[2]&&action==='remove')return; // Approved/purged entries are derived server-side.
+  throw deny('Account requests are managed in Supabase, not browser storage.');
+ }
+ if(p[0]==='safwat'&&['locks','presence','diagnostics'].includes(p[1])){
+  if(action==='remove')transient.delete(path);
+  else if(action==='update')transient.set(path,{...(transient.get(path)||{}),...clone(value)});
+  else transient.set(path,clone(value));
+  return;
+ }
+ throw deny('Unsupported legacy Firebase write: '+p.slice(0,2).join('/'));
+}
+async function notifyScope(){
+ for(const x of [...subscriptions])if(x.path===scope&&x.event==='value')void emitSubscription(x);
+}
+async function emitSubscription(x){
+ if(!subscriptions.has(x)||!signedIn)return;
+ const epoch=authEpoch;
+ try{const value=await read(x.path, x.path===scope);if(subscriptions.has(x)&&epoch===authEpoch&&signedIn)x.fn(snapshot(value));}
+ catch(e){if(x.error)try{x.error(e)}catch{}}
+}
+function startPoll(){
+ if(poll)return;poll=setInterval(async()=>{
+   if(!signedIn)return;
+   const hasMain=[...subscriptions].some(s=>splitMain(s.path)!==null);
+   if(hasMain){let was=revision;try{await readMain(true);if(was!==null&&revision!==was)await notifyScope();}catch(e){}}
+   for(const x of [...subscriptions])if(splitMain(x.path)===null)void emitSubscription(x);
+ },15000);
+}
+class Ref{
+ constructor(path){this.path=cleanPath(path);this.key=this.path.split('/').at(-1)||null;}
+ child(k){return new Ref(this.path+'/'+String(k));}
+ toString(){return 'supabase://'+this.path;}
+ async once(event){if(event!=='value')throw Error('Only value snapshots are supported');return snapshot(await read(this.path));}
+ on(event,fn,error){if(event!=='value')throw Error('Only value listeners are supported');
+ const sub={path:this.path,event,fn,error};subscriptions.add(sub);startPoll();
+ Promise.resolve().then(()=>emitSubscription(sub));return fn;}
+ off(event,fn){for(const s of [...subscriptions])if(s.path===this.path&&(!event||s.event===event)&&(!fn||s.fn===fn))subscriptions.delete(s);}
+ set(value){return write(this.path,value);}
+ update(value){return write(this.path,value,'update');}
+ remove(){return write(this.path,null,'remove');}
+ async transaction(updater){
+  if(typeof updater!=='function')throw Error('Transaction callback required');
+  if(splitMain(this.path)!==null){
+    guardSave();const current=clone(await readMain(true)),next=updater(clone(current));
+    if(next===undefined)return{committed:false,snapshot:snapshot(current)};
+    if(!next?.data||next.version!==current.version+1)throw deny('Invalid revision-checked transaction.');
+    try{const result=await (await sdk()).saveWorkspace(next.data,current.version);
+      next.version=Number(result.version);mainEnvelope=next;mainReadAt=Date.now();revision=next.version;
+      await notifyScope();return{committed:true,snapshot:snapshot(next)};
+    }catch(e){if(/reload|revision|conflict|saved first/i.test(e.message||''))return{committed:false,snapshot:snapshot(current)};throw e;}
+  }
+  // Non-workspace locks are advisory only. DB writes are protected by CAS.
+  const value=await read(this.path),next=updater(clone(value));
+  if(next===undefined)return{committed:false,snapshot:snapshot(value)};
+  await write(this.path,next);return{committed:true,snapshot:snapshot(next)};
+ }
+ onDisconnect(){return{remove:async()=>{},cancel:async()=>{},set:async()=>{},update:async()=>{}};}
+ orderByChild(){return this;}equalTo(){return this;}limitToLast(){return this;}
+ push(value){const key='p_'+root.crypto.randomUUID().replaceAll('-','');const child=this.child(key);if(value!==undefined)void child.set(value);return child;}
+}
+function database(){return{ref:(path)=>new Ref(path),goOnline(){},goOffline(){}};}
+const app={name:'supabase-bridge'};
+const firebase={apps:[app],app:()=>app,initializeApp:()=>app,auth:authFactory,database,SDK_VERSION:'supabase-compat'};
+root.firebase=firebase;
+root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,signOut:()=>auth.signOut(),read:read,auth});
+void initAuth();
+})(window);

@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<script data-safwat-supabase-callback>
+/* Supabase email verification must be consumed by the Supabase workspace.
+ * Never let confirmation tokens remain in the legacy Firebase application's URL. */
+(function(){
+  'use strict';
+  var hash=window.location.hash;
+  if(!hash||hash.indexOf('access_token=')===-1)return;
+  var params=new URLSearchParams(hash.slice(1));
+  var type=params.get('type');
+  if(params.has('access_token')&&params.has('refresh_token')&&
+     /^(signup|invite|recovery|magiclink|email)$/.test(type||'')){
+    window.location.replace('/supabase-full.html'+hash);
+  }
+})();
+</script>
+<link rel="stylesheet" href="/css/operations.css">
+<script src="/js/legacy/001-safwatperfgovernorv601.js"></script>
+<script src="/js/toolkit-core.js"></script>
+<script src="/js/persistence.js"></script>
+<script src="/js/supabase-backend.js"></script>
+<script src="/js/supabase-firebase-bridge.js"></script>
+<script src="/js/legacy/002-initfirebaseearly.js"></script>
+
+<script src="/js/legacy/003-document-addeventlistener-domcontentloaded-function.js"></script>
+
+<meta charset="UTF-8">
+
+<title>Safwat · Supabase Recruitment Workspace</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pizzip/dist/pizzip.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/docxtemplater/3.66.4/docxtemplater.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/001-root.css">
+<link rel="stylesheet" href="/css/account-access.css">
+</head>
+<body>
+
+<div id="entAuthGate" class="open" role="dialog" aria-modal="true" aria-label="Sign in">
+  <div class="ent-auth-card">
+    <div class="ent-auth-head">
+      <span class="ent-auth-stamp">Safwat Recruitment Toolkit</span>
+      <h2 id="entAuthTitle">Sign in</h2>
+      <p class="ent-auth-sub" id="entAuthSub">Enter your work email and password to continue.</p>
+    </div>
+    <div class="ent-auth-body">
+      <div id="entAuthDisplayNameWrap" style="display:none;">
+        <label for="entAuthDisplayName">Full name</label>
+        <input type="text" id="entAuthDisplayName" autocomplete="name" placeholder="Full name" />
+      </div>
+      <label for="entAuthEmail">Email</label>
+      <input type="email" id="entAuthEmail" autocomplete="email" placeholder="Work email" dir="ltr" />
+      <label for="entAuthPassword">Password</label>
+      <input type="password" id="entAuthPassword" autocomplete="current-password" placeholder="At least 8 characters" />
+      <div class="ent-auth-error" id="entAuthError"></div>
+      <div class="ent-auth-info" id="entAuthInfo"></div>
+      <button type="button" class="ent-auth-primary" id="entAuthPrimary">Sign in</button>
+      <div class="ent-auth-links">
+        <button type="button" id="entAuthToggleMode">Create an account</button>
+        <button type="button" id="entAuthForgot">Forgot password?</button>
+      </div>
+    </div>
+    <div class="ent-auth-foot">
+      Recruitment, visas and documents · Staff access requires approval
+    </div>
+  </div>
+</div>
+
+<div class="app">
+
+  <aside class="sidebar" id="wsSidebar">
+    <div class="brand">
+      <span class="stamp">SAFWAT</span>
+      <h1>Recruitment Toolkit</h1>
+      <p>Recruitment operations</p>
+    </div>
+    <nav aria-label="Workspace navigation">
+      <div class="navgroup-label">Workspace</div>
+      <button class="tab" data-tab="home"><span class="idx">H</span> Overview</button>
+      <div class="navgroup-label">Recruitment</div>
+      <button class="tab" data-tab="pipeline"><span class="idx">R-02</span> Recruitment Pipeline</button>
+      <button class="tab" data-tab="visa"><span class="idx">R-01</span> Visa Report</button>
+      <button class="tab" data-tab="operations"><span class="idx">R-03</span> Operations</button>
+      <button class="tab" data-tab="client-status"><span class="idx">R-05</span> Client Status Center</button>
+      <div class="navgroup-label">Documents</div>
+      <button class="tab" data-tab="offer"><span class="idx">F-01</span> Offer Letter Creation</button>
+      <button class="tab" data-tab="offer-signing"><span class="idx">F-10</span> Offer Signing</button>
+      <div class="navgroup-label">File utilities</div>
+      <button class="tab" data-tab="extract"><span class="idx">F-02</span> Extract Files by Type</button>
+      <button class="tab" data-tab="sort"><span class="idx">F-03</span> Sort Files into Folders</button>
+      <button class="tab" data-tab="rename"><span class="idx">F-04</span> Batch Rename</button>
+      <button class="tab" data-tab="mkfolders"><span class="idx">F-05</span> Create Folders from List</button>
+      <button class="tab" data-tab="list"><span class="idx">F-06</span> List Files / Folders</button>
+      <button class="tab" data-tab="merge"><span class="idx">F-07</span> Merge PDFs by Folder</button>
+      <button class="tab" data-tab="convert"><span class="idx">F-08</span> Word ⇄ PDF Conversion</button>
+      <button class="tab" data-tab="pdf-compress"><span class="idx">F-11</span> Compress PDF (Lossless)</button>
+      <button class="tab" data-tab="pdf-resize"><span class="idx">F-12</span> Resize PDF Pages</button>
+      <button class="tab" data-tab="applicant-package"><span class="idx">F-13</span> Applicant Package Optimizer</button>
+      <button class="tab danger" data-tab="delete"><span class="idx">F-09</span> Delete Word Files</button>
+      <div class="navgroup-label">Administration</div>
+      <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
+      <div class="navgroup-label">Resources</div>
+      <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
+    </nav>
+    <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account approvals</button><button type="button" id="wsHealth" hidden>Data health &amp; security</button><button type="button" id="wsBackups" hidden>Backups</button><button type="button" id="wsHelp" hidden>Help &amp; shortcuts</button><button type="button" id="wsSignOut" hidden>Sign out</button></div>
+  </aside>
+
+  <main>
+    <header class="ws-toolbar">
+      <button id="wsMenu" class="ws-menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="wsSidebar">☰</button>
+      <button type="button" id="wsCollapse" class="ws-collapse" aria-label="Collapse sidebar" aria-controls="wsSidebar" aria-expanded="true">Rail</button>
+      <div class="ws-breadcrumb"><span>Workspace /</span><strong id="wsLocation">Recruitment overview</strong></div>
+      <label class="appearance-control">Theme<select data-appearance-picker aria-label="Workspace color theme"><option value="dark">Graphite</option><option value="black">Midnight</option><option value="light">Light</option></select></label>
+      <button id="wsSync" class="ws-sync" type="button" hidden aria-label="Save and synchronization details"></button>
+      <button id="wsFind" aria-haspopup="dialog">Search <span aria-hidden="true">Ctrl K</span></button>
+    </header>
+    <section class="panel" id="panel-home" aria-label="Recruitment overview">
+      <div class="ws-home-head"><div><h2>Recruitment overview</h2><p>Review candidate progress, visa inventory and operational priorities.</p></div><time id="wsDate" class="ws-date"></time></div>
+      <div class="ws-overview-toolbar"><button type="button" id="wsAddCandidate" hidden>Add candidate</button><p id="wsOverviewStatus" role="status">Load a database to view recruitment metrics.</p><button type="button" id="wsOverviewRefresh" class="secondary">Refresh overview</button></div>
+      <div id="wsOverviewMetrics" class="ws-metrics" aria-label="Recruitment metrics"></div>
+      <div class="ws-analysis">
+        <section class="ws-surface"><h3>Recruitment lifecycle</h3><p class="ws-note">Current candidate distribution by recorded stage</p><div id="wsStages"></div></section>
+        <section class="ws-surface"><h3>Priority actions</h3><p class="ws-note">Recorded deadlines within 30 days and follow-ups after 14 days without an update.</p><div id="wsPriorities"></div><button type="button" data-ws-open="operations" class="secondary">Review Operations</button></section>
+      </div>
+      <section class="ws-surface ws-register"><h3>Client delivery register</h3><p class="ws-note">Current records, not vacancy fulfillment or historical activity.</p><div class="ws-table-scroll"><table class="ws-table"><thead><tr><th scope="col">Client</th><th scope="col">Active</th><th scope="col">Deployed</th><th scope="col">Available visas</th><th scope="col">Follow-ups</th></tr></thead><tbody id="wsClients"></tbody></table></div></section>
+      <div class="ws-section-head"><h3>Quick actions</h3><button type="button" data-ws-open="guide">All tools</button></div>
+      <div class="ws-launch-grid">
+        <button class="ws-launch" data-ws-open="pipeline"><strong>Recruitment pipeline</strong><small>Review and update candidate records</small></button>
+        <button class="ws-launch" data-ws-open="visa"><strong>Visa inventory</strong><small>Review slots, assignments and expiry dates</small></button>
+        <button class="ws-launch" data-ws-open="operations"><strong>Operations</strong><small>Review follow-ups and deadlines</small></button>
+        <button class="ws-launch" data-ws-open="offer"><strong>Create offer letter</strong><small>Prepare employment offers</small></button>
+        <button class="ws-launch" data-ws-open="offer-signing"><strong>Sign offers</strong><small>Apply local signature and stamp images</small></button>
+      </div>
+      <section class="ws-surface ws-register"><h3>Recent work</h3><p id="wsRecentEmpty" class="ws-note">Recently opened tools appear here during this session.</p><div id="wsRecent"></div></section>
+      <p class="ws-footer">Asia/Riyadh · Check your save confirmation before leaving.</p>
+    </section>
+    <div id="fsa-banner" class="notice danger" style="display:none;">
+      <strong>Your browser can't run the file-movement tools.</strong>
+      Tools F-02 through F-09 use the File System Access API, which is only available in <strong>Chrome</strong> or <strong>Edge</strong> on desktop. The Offer Letter Creation (F-01) works everywhere.
+    </div>
+
+    <section class="panel" id="panel-guide" aria-label="Toolkit guide">
+      <div class="panel-head"><div class="eyebrow">R-04 · Find your tool</div><h2>Toolkit Guide</h2><p class="desc">Choose the workspace that matches your task. Your account permissions still apply.</p></div>
+      <div class="card"><label for="guideSearch">Find a tool</label><input id="guideSearch" type="search" placeholder="Try visa, offer, folders or PDF" style="width:100%;padding:12px;box-sizing:border-box"><div id="guideTools"></div><p id="guideCount" role="status"></p></div>
+      <div class="card"><h3>Daily recruitment workflow</h3><ol><li>Review Operations for follow-ups and visa deadlines.</li><li>Update candidates in Recruitment Pipeline and assignments in Visa Report.</li><li>Check the save confirmation before leaving the page.</li><li>Export client summaries for reporting.</li></ol><p>If a save conflict appears, export unsaved work before reloading and reconciling changes.</p></div>
+    </section>
+
+    <section class="panel" id="panel-operations" aria-label="Recruitment operations"></section>
+    <section class="panel" id="panel-client-status" aria-label="Client recruitment and visa status reports"></section>
+
+    <section class="panel active" id="panel-database">
+      <div class="panel-head">
+        <div class="eyebrow">R-00 · Reports &amp; Dashboards</div>
+        <h2>Database</h2>
+        <p class="desc">Review the shared database, check data health and manage authorized imports and backups. Confirm your active database and save status before replacing records.</p>
+      </div>
+
+      <div id="dbNoFileNotice" class="notice">
+        <strong>No database file open yet</strong>
+        Open an existing database file, or create a new one below. This requires Chrome or Edge on desktop.
+      </div>
+
+      <div class="card">
+        <h3>1. Open or create your database</h3>
+        <div class="btnrow">
+          <button id="dbOpenBtn">Open existing database file</button>
+          <button id="dbCreateBtn" class="secondary">Create new database file</button>
+        </div>
+        <p class="hint">The approved shared cloud database is the normal workspace. Local database files are an existing alternative where authorized. Check the active database and confirmed save status before importing or leaving.</p>
+        <div class="log" id="dbLog" style="margin-top:14px;">Waiting for you to open or create a database file…</div>
+      </div>
+
+      <div id="dbFileTools" style="display:none;">
+        <div class="card">
+          <h3>Status</h3>
+          <span class="status-pill" id="dbStatusPill">—</span>
+        </div>
+
+        <div class="card">
+          <h3>2. Import from Excel <span class="badge warn">one-time or repeatable</span></h3>
+          <div class="row">
+            <div><label>Recruitment Tracker (.xlsm/.xlsx)</label><input type="file" id="importRecruitmentFile" accept=".xlsx,.xlsm,.xls"></div>
+            <div><label>Visa Database (.xlsm/.xlsx)</label><input type="file" id="importVisaFile" accept=".xlsx,.xlsm,.xls"></div>
+          </div>
+          <p class="hint">Every client tab and both visa sheets (Safwat-sponsored and client-sponsored) are scanned automatically; rollup/summary tabs are skipped. Imported cases and visas are cross-linked automatically wherever passport numbers match. Records whose old status can't be mapped with confidence are flagged "Needs Review" rather than guessed.</p>
+          <div class="btnrow"><button id="dbImportBtn" class="secondary">Run import</button></div>
+        </div>
+
+        <div class="card">
+          <h3>3. Export to Excel</h3>
+          <p class="hint">Excel is now an output format only — use this any time you need a spreadsheet copy to share.</p>
+          <div class="btnrow"><button id="dbExportBtn" class="secondary">Export current database to Excel</button></div>
+        </div>
+
+        <div class="card">
+          <h3>4. Visa copy attachments folder</h3>
+          <p class="hint">Visa copy files (PDF/image) are stored as separate files in a folder you choose — not inside the database file. Pick this once per session before uploading or viewing a visa copy.</p>
+          <div class="upload-row">
+            <button id="attachmentsDirBtn" class="secondary">Set attachments folder</button>
+            <span class="status-pill" id="attachmentsDirStatus">Not set for this session</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>5. Manage clients</h3>
+          <p class="hint">Client is a plain text field shared by both reports. Rename to merge spelling variants across every case and visa; delete to remove a client relationship entirely (this permanently deletes all of their recruitment cases and visa records).</p>
+          <div class="rowlist">
+            <table id="clientsTable"><thead><tr>
+              <th>Client</th><th>Cases</th><th>Visas</th><th>Actions</th>
+            </tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-visa">
+      <div class="panel-head">
+        <div class="eyebrow">R-01 · Reports &amp; Dashboards</div>
+        <h2>Visa inventory</h2>
+        <p class="desc">Live visa inventory — add, edit, delete, and link visa records directly. Sponsor (Safwat vs. the client) is derived automatically from Company Name.</p>
+      </div>
+
+      <div id="wsVisaQuick" class="ws-table-tools"><button type="button" class="secondary" data-ws-visa-status="UNUSED">Available slots</button><button type="button" class="secondary" data-ws-visa-status="ALLOCATED">Allocated</button><button type="button" class="secondary" data-ws-visa-status="USED">Used</button></div>
+      <section id="wsVisaScope" class="ws-surface ws-scope" hidden></section>
+      <div id="visaNoDbNotice" class="notice">
+        <strong>No database open</strong>
+        Go to <strong>R-00 Database</strong> to open or create your database file first.
+      </div>
+
+      <div id="visaDashboard" style="display:none;">
+        <div class="headline" id="visaHeadline"></div>
+        <div class="btnrow"><button id="visaAddBtn">+ Add Visa Record</button><button id="visaBulkAddBtn" class="secondary">+ Bulk Add Visa Records</button></div>
+
+        <div class="filter-bar" style="margin-top:16px;">
+          <div class="f-group"><label>Nationality</label><select id="visaFilterNat"><option value="">All</option></select></div>
+          <div class="f-group"><label>Visa Category</label><select id="visaFilterCat"><option value="">All</option></select></div>
+          <div class="f-group"><label>Client</label><select id="visaFilterClient"><option value="">All</option></select></div>
+          <div class="f-group"><label>Status</label><select id="visaFilterStatus"><option value="">All</option></select></div>
+          <div class="f-group"><label>Sponsor</label><select id="visaFilterSponsor"><option value="">All</option><option value="SAFWAT">Safwat</option><option value="CLIENT">Client</option></select></div>
+          <div class="f-group f-search"><label>Search (name / passport / visa doc #)</label><input type="text" id="visaSearch" placeholder="Type to search…"></div>
+        </div>
+
+        <div class="kpi-grid" id="visaKpiGrid"></div>
+
+        <div class="chart-row">
+          <div class="chart-card"><h4>Visa status breakdown</h4><canvas id="visaStatusChart"></canvas></div>
+          <div class="chart-card"><h4>Sponsor — Safwat vs. Client</h4><canvas id="visaSponsorChart"></canvas></div>
+        </div>
+        <div class="chart-row">
+          <div class="chart-card" style="grid-column:1/-1;"><h4>Top nationalities</h4><canvas id="visaNatChart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <h3>Status per Commercial Registration</h3>
+          <div class="rowlist">
+            <table id="visaCrTable"><thead><tr>
+              <th data-key="cr">CR #</th><th data-key="sponsor">Sponsor ID</th><th data-key="used">Used</th>
+              <th data-key="unused">Unused</th><th data-key="allocated">Allocated</th><th data-key="expired">Expired</th>
+              <th data-key="cancelled">Cancelled</th><th data-key="total">Total</th><th data-key="util">Utilization</th>
+            </tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Upcoming expirations <span class="hint" style="display:inline;">— unused &amp; allocated visas only</span></h3>
+          <div class="row" style="margin-bottom:10px;">
+            <div style="max-width:220px;"><label>Window</label>
+              <select id="visaExpiryWindow">
+                <option value="30">Next 30 days</option><option value="60">Next 60 days</option>
+                <option value="90" selected>Next 90 days</option><option value="180">Next 180 days</option>
+              </select>
+            </div>
+          </div>
+          <div class="rowlist">
+            <table id="visaExpiryTable"><thead><tr>
+              <th data-key="visaDocumentNumber">Visa Doc #</th><th data-key="sponsorId">Sponsor ID</th><th data-key="category">Category</th>
+              <th data-key="nationality">Nationality</th><th data-key="client">Client</th><th data-key="expiry">Expires</th><th data-key="days">Days left</th>
+            </tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>All visa records <span class="hint" id="visaRowCapNote" style="display:inline;"></span></h3>
+          <div class="bulk-bar" id="visaBulkBar" style="display:none;">
+            <span id="visaBulkCount">0 selected</span>
+            <button class="small secondary" id="visaBulkEditBtn">Bulk Edit</button>
+            <button class="small danger" id="visaBulkDeleteBtn">Bulk Delete</button>
+            <button class="small secondary" id="visaBulkClearBtn">Clear selection</button>
+          </div>
+          <div class="ws-table-tools" aria-label="Visa table options"><label><input id="ws-visa-compact" type="checkbox"> Compact rows</label><label><input id="ws-visa-passports" class="ws-show-passports" type="checkbox"> Show passport column</label><label>Sort displayed rows <select id="ws-visa-sort"><option value="">Existing order</option><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="client">Client A–Z</option></select></label></div>
+          <div class="rowlist">
+            <table id="visaMainTable"><thead><tr>
+              <th><input type="checkbox" id="visaSelectAll" aria-label="Select all visible visas"></th>
+              <th>Name</th><th>Passport</th><th>Nationality</th><th>Category</th><th>Sponsor</th>
+              <th>Client</th><th>Agency</th><th>Status</th><th>Expiry</th><th>Linked Case</th><th>Actions</th>
+            </tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="btnrow">
+          <button id="visaExportBtn" class="secondary">Export filtered rows (.csv)</button>
+          <button id="visaPrintBtn" class="secondary">Print / save as PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-pipeline">
+      <div class="panel-head">
+        <div class="eyebrow">R-02 · Reports &amp; Dashboards</div>
+        <h2>Recruitment Pipeline</h2>
+        <p class="desc">Live candidate pipeline across Local Transfer, Overseas – Endorsed, and Overseas – Sourced — add, edit, delete, and start visa processing directly from a case.</p>
+      </div>
+
+      <section id="wsPipelineScope" class="ws-surface ws-scope" hidden></section>
+      <div id="pipelineNoDbNotice" class="notice">
+        <strong>No database open</strong>
+        Go to <strong>R-00 Database</strong> to open or create your database file first.
+      </div>
+
+      <div id="pipelineDashboard" style="display:none;">
+        <div class="headline" id="pipelineHeadline"></div>
+        <div class="btnrow"><button id="pipelineAddBtn">+ Add Candidate</button><button id="pipelineBulkAddBtn" class="secondary">+ Bulk Add Candidates</button></div>
+
+        <div class="filter-bar" style="margin-top:16px;">
+          <div class="f-group"><label>Client</label><select id="pipelineFilterClient"><option value="">All</option></select></div>
+          <div class="f-group"><label>Nationality</label><select id="pipelineFilterNat"><option value="">All</option></select></div>
+          <div class="f-group"><label>Position</label><select id="pipelineFilterPos"><option value="">All</option></select></div>
+          <div class="f-group"><label>Recruitment Type</label><select id="pipelineFilterType"><option value="">All</option></select></div>
+          <div class="f-group"><label>Stage</label><select id="pipelineFilterStage"><option value="">All</option></select></div>
+          <div class="f-group f-search"><label>Search (name)</label><input type="text" id="pipelineSearch" placeholder="Type to search…"></div>
+        </div>
+
+        <div class="kpi-grid" id="pipelineKpiGrid"></div>
+
+        <div class="chart-row">
+          <div class="chart-card"><h4>By recruitment type</h4><canvas id="pipelineTypeChart"></canvas></div>
+          <div class="chart-card"><h4>By stage category</h4><canvas id="pipelineCategoryChart"></canvas></div>
+        </div>
+        <div class="chart-row">
+          <div class="chart-card"><h4>Top nationalities</h4><canvas id="pipelineNatChart"></canvas></div>
+          <div class="chart-card"><h4>Top positions requested</h4><canvas id="pipelinePosChart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <h3>Client leaderboard</h3>
+          <div class="rowlist">
+            <table id="pipelineClientTable" class="nested-head"><thead>
+              <tr class="head-row-1">
+                <th rowspan="2" data-key="client">Client</th>
+                <th colspan="2">Medical</th>
+                <th colspan="2">SVP/QVP</th>
+                <th colspan="2">Biometrics</th>
+                <th colspan="2">Visa Stamping</th>
+                <th rowspan="2" data-key="mobilized">Mobilization<br>Mobilized</th>
+                <th colspan="3">Attrition</th>
+                <th colspan="3">Pipeline Totals</th>
+              </tr>
+              <tr class="head-row-2">
+                <th data-key="medicalBooked">Booked</th><th data-key="medicalCompleted">Completed</th>
+                <th data-key="svpBooked">Booked</th><th data-key="svpCompleted">Completed</th>
+                <th data-key="bioBooked">Booked</th><th data-key="bioCompleted">Completed</th>
+                <th data-key="visaInProcess">In Process</th><th data-key="visaStamped">Stamped</th>
+                <th data-key="withdrawn">Withdrawn</th><th data-key="unfit">Unfit</th><th data-key="unresponsive">Unresponsive</th>
+                <th data-key="active">Active</th><th data-key="total">Total</th><th data-key="visaStampedPct">Stamped %</th>
+              </tr>
+            </thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>All candidates <span class="hint" id="pipelineRowCapNote" style="display:inline;"></span></h3>
+          <div class="bulk-bar" id="pipelineBulkBar" style="display:none;">
+            <span id="pipelineBulkCount">0 selected</span>
+            <button class="small secondary" id="pipelineBulkEditBtn">Bulk Edit</button>
+            <button class="small danger" id="pipelineBulkDeleteBtn">Bulk Delete</button>
+            <button class="small secondary" id="pipelineBulkClearBtn">Clear selection</button>
+          </div>
+          <div class="ws-table-tools" aria-label="Candidate table options"><label><input id="ws-pipeline-compact" type="checkbox"> Compact rows</label><label><input id="ws-pipeline-passports" class="ws-show-passports" type="checkbox"> Show passport column</label><label>Sort displayed rows <select id="ws-pipeline-sort"><option value="">Existing order</option><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="client">Client A–Z</option></select></label><button type="button" id="wsBoardToggle" class="secondary" aria-pressed="false">Stage board</button></div>
+          <div id="wsBoard" class="ws-board" hidden aria-label="Candidate stage board"></div>
+          <div class="rowlist">
+            <table id="pipelineMainTable"><thead><tr>
+              <th><input type="checkbox" id="pipelineSelectAll" aria-label="Select all visible candidates"></th>
+              <th>Name</th><th>Nationality</th><th>Position</th><th>Client</th><th>Type</th>
+              <th>Stage</th><th>Passport</th><th>Agency</th><th>Linked Visa</th><th>Actions</th>
+            </tr></thead><tbody></tbody></table>
+          </div>
+        </div>
+
+        <div class="btnrow">
+          <button id="pipelineExportBtn" class="secondary">Export filtered rows (.csv)</button>
+          <button id="pipelinePrintBtn" class="secondary">Print / save as PDF</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-offer">
+      <div class="panel-head">
+        <div class="eyebrow">F-01 · Documents</div>
+        <h2>Offer Letter Creation</h2>
+        <p class="desc">Replaces the Mailings → Start Mail Merge / VBA (F11) macro. Upload a template and a data file — get one .docx per candidate back, zipped.</p>
+      </div>
+
+      <div class="notice">
+        <strong>Template format</strong>
+        This tool reads plain text placeholders, not Word's built-in mail-merge fields. Open your template and type placeholders directly as <code class="mono">{Name_EN}</code>, <code class="mono">{Position}</code>, <code class="mono">{Salary}</code> etc. — matching your data file's column headers exactly. If your current letter uses Insert Merge Field, replace each field with plain <code class="mono">{ColumnName}</code> text first.
+      </div>
+
+      <div class="card">
+        <h3>1. Template &amp; data</h3>
+        <div class="row">
+          <div>
+            <label>Offer letter template (.docx)</label>
+            <input type="file" id="offerTemplate" accept=".docx">
+          </div>
+          <div>
+            <label>Candidate data (.csv)</label>
+            <input type="file" id="offerCsv" accept=".csv">
+          </div>
+        </div>
+        <p class="hint">No CSV? Export your recruitment tracker sheet as CSV first (File → Save a Copy → CSV, or Save As in Excel).</p>
+
+        <label>File name column <span id="offerColStatus" class="badge warn">upload CSV first</span></label>
+        <select id="offerNameCol" disabled><option>—</option></select>
+        <p class="hint">Each generated letter is named using this column, e.g. Name_EN → "Bryan Dela Cruz.docx".</p>
+      </div>
+
+      <div class="card">
+        <h3>2. Choose who gets a letter</h3>
+        <p class="hint" id="offerSelectHint">Upload a CSV to see candidates here.</p>
+        <div class="btnrow" id="offerSelectBtnsWrap" style="display:none;margin-top:0;">
+          <button type="button" id="offerSelectAllBtn" class="secondary small">Select all</button>
+          <button type="button" id="offerSelectNoneBtn" class="secondary small">Select none</button>
+          <span class="badge ok" id="offerSelectedCount" style="align-self:center;">0 selected</span>
+        </div>
+        <div class="rowlist" id="offerRowsWrap" style="display:none;">
+          <table id="offerRowsTable">
+            <thead><tr><th></th><th>#</th><th>Name</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <section class="card ws-offer-review" id="wsOfferReview"><h3>Review merged offer</h3><p class="hint">Review the actual merged text before generating the original DOCX files. Word pagination, fonts and precise layout are verified in the generated document.</p><div class="ws-table-tools"><label>Candidate <select id="wsOfferCandidate" disabled></select></label><label>Text zoom <select id="wsOfferZoom"><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option></select></label><button type="button" id="wsOfferPreview" class="secondary" disabled>Prepare text preview</button><button type="button" id="wsOfferClear" class="secondary">Clear preview</button></div><p id="wsOfferStatus" role="status">Attach a template and candidate CSV.</p><div id="wsOfferText" class="ws-offer-text" aria-label="Merged document text"></div></section>
+      <div class="card">
+        <h3>3. Generate</h3>
+        <div class="btnrow">
+          <button id="offerGenerateBtn" disabled>Generate offer letters (.zip)</button>
+        </div>
+        <div class="log" id="offerLog" style="margin-top:16px;">Waiting for a template and data file…</div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-offer-signing" aria-label="Offer Signing">
+      <div class="panel-head"><div class="eyebrow">F-10 · Documents</div><h2>Offer Signing</h2><p class="desc">Apply your authorized signature and company stamp to a batch of PDF offers without changing the originals.</p></div>
+      <div class="card">
+        <h3>1. Attach offer PDFs</h3>
+        <label class="os-field">Select one or more PDF offers<input id="osPdfs" type="file" accept=".pdf,application/pdf" multiple></label>
+        <p class="hint">Up to 100 PDFs or 200 MB per batch. Selecting again replaces the batch.</p>
+        <div class="os-box"><strong id="osCount" role="status">0 PDFs attached</strong><ul id="osFileList" class="os-list"><li>No PDF files selected.</li></ul></div>
+      </div>
+      <div class="card">
+        <h3>2. Attach signature and stamp</h3>
+        <div class="os-grid"><div class="os-box"><label class="os-field">Authorized signature image<input id="osSignature" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label><p id="osSignatureName" class="hint">No image attached</p></div><div class="os-box"><label class="os-field">Authorized company stamp<input id="osStamp" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg"></label><p id="osStampName" class="hint">No image attached</p></div></div>
+        <p class="hint">Transparent PNG recommended. JPEG also supported. Maximum 10 MB per image. Images and PDFs stay in this browser session; they are not saved to Firebase.</p>
+      </div>
+      <div class="card">
+        <h3>3. Position and preview</h3>
+        <p>The default preset uses the standard Safwat offer placement. A field shows (default) when its value matches the preset. Adjust for different templates. Positions are measured from the visible page's top-left corner; images keep their proportions inside the selected box.</p>
+        <div class="os-grid"><div class="os-box"><h4>Signature placement</h4><div class="os-coords"><div class="os-field"><label for="os-signature-x">Left (%)</label><div class="os-value"><input id="os-signature-x" type="number" min="0" max="100" step="0.1" aria-describedby="os-signature-x-default"><span class="os-default" id="os-signature-x-default" hidden>(default)</span></div></div><div class="os-field"><label for="os-signature-y">Top (%)</label><div class="os-value"><input id="os-signature-y" type="number" min="0" max="100" step="0.1" aria-describedby="os-signature-y-default"><span class="os-default" id="os-signature-y-default" hidden>(default)</span></div></div><div class="os-field"><label for="os-signature-w">Width (%)</label><div class="os-value"><input id="os-signature-w" type="number" min="0" max="100" step="0.1" aria-describedby="os-signature-w-default"><span class="os-default" id="os-signature-w-default" hidden>(default)</span></div></div><div class="os-field"><label for="os-signature-h">Height (%)</label><div class="os-value"><input id="os-signature-h" type="number" min="0" max="100" step="0.1" aria-describedby="os-signature-h-default"><span class="os-default" id="os-signature-h-default" hidden>(default)</span></div></div></div></div><div class="os-box"><h4>Stamp placement</h4><div class="os-coords"><div class="os-field"><label for="os-stamp-x">Left (%)</label><div class="os-value"><input id="os-stamp-x" type="number" min="0" max="100" step="0.1" aria-describedby="os-stamp-x-default"><span class="os-default" id="os-stamp-x-default" hidden>(default)</span></div></div><div class="os-field"><label for="os-stamp-y">Top (%)</label><div class="os-value"><input id="os-stamp-y" type="number" min="0" max="100" step="0.1" aria-describedby="os-stamp-y-default"><span class="os-default" id="os-stamp-y-default" hidden>(default)</span></div></div><div class="os-field"><label for="os-stamp-w">Width (%)</label><div class="os-value"><input id="os-stamp-w" type="number" min="0" max="100" step="0.1" aria-describedby="os-stamp-w-default"><span class="os-default" id="os-stamp-w-default" hidden>(default)</span></div></div><div class="os-field"><label for="os-stamp-h">Height (%)</label><div class="os-value"><input id="os-stamp-h" type="number" min="0" max="100" step="0.1" aria-describedby="os-stamp-h-default"><span class="os-default" id="os-stamp-h-default" hidden>(default)</span></div></div></div></div></div>
+        <div class="os-grid os-actions"><label class="os-field">Page to sign<input id="osPage" type="number" min="1" step="1" value="1"></label><label class="os-field">Offer to preview<select id="osSelect"></select></label></div>
+        <div class="os-actions"><button type="button" class="secondary" id="osPreset">Restore default placement</button></div>
+        <p class="hint">Use the same page number and layout for every offer in a batch. Rotated, encrypted or invalid PDFs may be skipped. This applies visual images, not a certificate-based digital signature; editing an already digitally signed PDF may invalidate its signature.</p>
+        <label class="os-check"><input id="osConfirm" type="checkbox">I am authorized to use these signature and stamp images and will check the placement on the offers before distributing them.</label>
+        <div class="os-actions"><button type="button" class="secondary" id="osPreview" disabled>Prepare signed preview</button><a id="osPreviewLink" target="_blank" rel="noopener noreferrer" hidden>Open local PDF preview ↗</a></div><div id="wsPdfReview" class="ws-pdf-review" hidden><p class="hint">Local preview of the signed offer. Review placement, page and file before export.</p><iframe id="wsPdfFrame" title="Local signed offer preview" loading="lazy" referrerpolicy="no-referrer"></iframe></div>
+      </div>
+      <div class="card">
+        <h3>4. Export signed offers</h3>
+        <p>Each PDF keeps its original filename with <code>_approved</code> inserted before the extension. A single PDF downloads directly; multiple PDFs are exported together as <code>Signed_Offers.zip</code>.</p>
+        <div class="os-actions"><button type="button" id="osExport" disabled>Export signed offers</button><button type="button" class="secondary" id="osReset">Clear all files</button></div>
+        <p class="os-status" id="osStatus" role="status" aria-live="polite">Attach offer PDFs and the two image files to begin.</p>
+        <ul id="osResults" class="os-list" aria-label="Export results"></ul>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-extract">
+      <div class="panel-head">
+        <div class="eyebrow">F-02 · File movement</div>
+        <h2>Extract Files by Type</h2>
+        <p class="desc">Pulls every file of a chosen type out of all subfolders and up into the root folder you select. Same job as File_Extraction.bat.</p>
+      </div>
+      <div class="card">
+        <label>File extension to pull up</label>
+        <input type="text" id="extractExt" placeholder="docx" value="docx">
+        <div class="btnrow">
+          <button id="extractBtn">Choose folder &amp; extract</button>
+        </div>
+        <div class="log" id="extractLog" style="margin-top:16px;">Ready.</div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-sort">
+      <div class="panel-head">
+        <div class="eyebrow">F-03 · File movement</div>
+        <h2>Sort Files into Folders</h2>
+        <p class="desc">For each file in the folder, moves it into a subfolder that shares its name (e.g. "Bryan Dela Cruz.pdf" → into "Bryan Dela Cruz/"). Same job as File_Organizer.bat.</p>
+      </div>
+      <div class="card">
+        <label>File extension to sort</label>
+        <input type="text" id="sortExt" placeholder="pdf" value="pdf">
+        <div class="checkline">
+          <input type="checkbox" id="sortAutoCreate">
+          <label style="margin:0;">Create the matching folder automatically if it doesn't already exist</label>
+        </div>
+        <div class="btnrow">
+          <button id="sortBtn">Choose folder &amp; sort</button>
+        </div>
+        <div class="log" id="sortLog" style="margin-top:16px;">Ready.</div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-rename">
+      <div class="panel-head">
+        <div class="eyebrow">F-04 · File movement</div>
+        <h2>Batch Rename</h2>
+        <p class="desc">Renames files in a folder, in order, to a list of names you provide — one name per line, matched 1-for-1 to the sorted file list. Same job as File_Renaming.bat.</p>
+      </div>
+      <div class="card">
+        <div class="row">
+          <div>
+            <label>Only rename files containing</label>
+            <input type="text" id="renameFilter" placeholder="Salary  (leave blank for all files)">
+          </div>
+          <div>
+            <label>Only this extension</label>
+            <input type="text" id="renameExt" placeholder="pdf">
+          </div>
+        </div>
+        <label>New names (one per line, in order)</label>
+        <textarea id="renameNames" placeholder="Bryan Dela Cruz&#10;Julius Custodio&#10;Walid Ahamad"></textarea>
+        <div class="btnrow">
+          <button id="renamePreviewBtn">Choose folder &amp; preview</button>
+        </div>
+        <div id="renamePreviewWrap" style="display:none;">
+          <table id="renameTable"><thead><tr><th>Current file</th><th>→ New name</th></tr></thead><tbody></tbody></table>
+          <div class="btnrow"><button id="renameConfirmBtn" class="danger">Confirm rename</button></div>
+        </div>
+        <div class="log" id="renameLog" style="margin-top:16px;">Ready.</div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-mkfolders">
+      <div class="panel-head">
+        <div class="eyebrow">F-05 · File movement</div>
+        <h2>Create Folders from List</h2>
+        <p class="desc">Bulk-creates one folder per line of text, inside a destination you choose. Same job as Folder_Creation_Batch.bat.</p>
+      </div>
+      <div class="card">
+        <label>Folder names (one per line)</label>
+        <textarea id="mkNames" placeholder="Bryan Dela Cruz&#10;Julius Custodio&#10;Walid Ahamad"></textarea>
+        <p class="hint">Or upload the list instead:</p>
+        <input type="file" id="mkNamesFile" accept=".txt">
+        <div class="btnrow">
+          <button id="mkBtn">Choose destination &amp; create</button>
+        </div>
+        <div class="log" id="mkLog" style="margin-top:16px;">Ready.</div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-list">
+      <div class="panel-head">
+        <div class="eyebrow">F-06 · File movement</div>
+        <h2>List Files / Folders</h2>
+        <p class="desc">Exports the names inside a folder to a .txt file — same job as FileName_Extraction.bat / FolderName_Extraction.bat.</p>
+      </div>
+      <div class="card">
+        <label>What to list</label>
+        <select id="listMode">
+          <option value="files">Files (top level only)</option>
+          <option value="folders">Subfolders (top level only)</option>
+        </select>
+        <div class="btnrow">
+          <button id="listBtn">Choose folder &amp; list</button>
+        </div>
+        <div class="log" id="listLog" style="margin-top:16px;">Ready.</div>
+        <div class="btnrow" id="listDownloadWrap" style="display:none;">
+          <button id="listDownloadBtn" class="secondary">Download as .txt</button>
+          <button id="listCopyBtn" class="secondary">Copy to clipboard</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-merge">
+      <div class="panel-head">
+        <div class="eyebrow">F-07 · PDF &amp; Word</div>
+        <h2>Merge PDFs by Folder</h2>
+        <p class="desc">Scans a root folder recursively; wherever a folder contains 2 or more PDFs, merges them into one PDF named after that folder. Same job as PDF_Merging.bat.</p>
+      </div>
+      <div class="card">
+        <div class="checkline">
+          <input type="checkbox" id="mergeKeepOriginals" checked>
+          <label style="margin:0;">Keep the original PDFs (uncheck to delete them after merging)</label>
+        </div>
+        <div class="btnrow">
+          <button id="mergeBtn">Choose root folder &amp; merge</button>
+        </div>
+        <div class="log" id="mergeLog" style="margin-top:16px;">Ready.</div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-convert">
+      <div class="panel-head">
+        <div class="eyebrow">F-08 · PDF &amp; Word</div>
+        <h2>Word ⇄ PDF Conversion</h2>
+        <p class="desc">Format conversion needs Word (or LibreOffice) actually installed — a browser tab can't render an .docx into a real PDF layout, so this can't be done as a pure web tool.</p>
+      </div>
+      <div class="notice">
+        <strong>Keep using your existing script for this one</strong>
+        Word_2_PDF_Conversion.bat and the Word/PDF/Image converter already do this correctly because they drive real Microsoft Word on your machine. That's the right tool for the job — this website can't replace it without Word installed in the browser, which isn't possible.
+      </div>
+      <div class="card">
+        <h3>If you'd rather not use Word</h3>
+        <p style="font-size:13.5px;">Install <a href="https://www.libreoffice.org/" target="_blank" rel="noopener">LibreOffice</a> (free) and run this from a command prompt in the folder of files — it converts every .docx to .pdf without opening Word:</p>
+        <div class="log">soffice --headless --convert-to pdf *.docx</div>
+      </div>
+    </section>
+
+
+    <section class="panel dw-utility pdfu" id="panel-pdf-compress" aria-labelledby="pdfCompressTitle">
+      <div class="panel-head">
+        <div class="eyebrow">F-11 · File utilities</div>
+        <h2 id="pdfCompressTitle">Lossless PDF Compression</h2>
+        <p class="desc">Reduce PDF file size when possible without blurring scans, downsampling images or rasterizing text. Process locally in your browser.</p>
+      </div>
+      <div class="pdfu-layout">
+        <div class="card">
+          <h3>1. Choose a PDF</h3>
+          <label for="pdfCompressFile">PDF file (maximum 100 MB)</label>
+          <input type="file" id="pdfCompressFile" accept=".pdf,application/pdf" aria-describedby="pdfCompressPrivacy">
+          <p class="hint" id="pdfCompressPrivacy">Files stay on your device. No upload, account storage or Firebase database write.</p>
+          <h3>2. Compression preference</h3>
+          <label for="pdfCompressMode">Target output size</label>
+          <select id="pdfCompressMode">
+            <option value="auto">Automatic — best available lossless reduction</option>
+            <option value="1">Up to 1 MB</option>
+            <option value="2">Up to 2 MB</option>
+            <option value="3">Up to 3 MB</option>
+            <option value="5">Up to 5 MB</option>
+            <option value="10">Up to 10 MB</option>
+            <option value="custom">Custom target (MB)</option>
+          </select>
+          <div id="pdfCompressCustomWrap" hidden>
+            <label for="pdfCompressCustomMB">Custom target (MB)</label>
+            <input type="number" id="pdfCompressCustomMB" min="0.01" max="100" step="0.01" value="3" inputmode="decimal">
+          </div>
+          <p class="pdfu-note">A target is a goal, not a promise: if reaching it requires quality loss, the tool keeps the smallest lossless result or the unchanged original. No lossy mode is used.</p>
+          <button type="button" id="pdfCompressRun" disabled>Compress PDF</button>
+          <p class="pdfu-status" id="pdfCompressStatus" role="status" aria-live="polite">Select a PDF to begin. Your file stays on this device.</p>
+        </div>
+        <div class="card pdfu-result" id="pdfCompressResult" hidden>
+          <h3>Compression result</h3>
+          <dl class="pdfu-metrics">
+            <div><dt>Original</dt><dd id="pdfCompressBefore">—</dd></div>
+            <div><dt>Output</dt><dd id="pdfCompressAfter">—</dd></div>
+            <div><dt>Pages</dt><dd id="pdfCompressPages">—</dd></div>
+          </dl>
+          <p class="pdfu-note" id="pdfCompressDetail"></p>
+          <div class="pdfu-actions">
+            <a id="pdfCompressDownload" class="pdfu-download" download hidden>Download PDF</a>
+            <a id="pdfCompressPreview" target="_blank" rel="noopener" hidden>Preview locally</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel dw-utility pdfu" id="panel-pdf-resize" aria-labelledby="pdfResizeTitle">
+      <div class="panel-head">
+        <div class="eyebrow">F-12 · File utilities</div>
+        <h2 id="pdfResizeTitle">Resize PDF Pages</h2>
+        <p class="desc">Convert any supported PDF page to A4 or another paper size, including custom dimensions. Original text, vector graphics and images remain PDF content.</p>
+      </div>
+      <div class="pdfu-layout">
+        <div class="card">
+          <h3>1. Choose a PDF</h3>
+          <label for="pdfResizeFile">PDF file (maximum 100 MB)</label>
+          <input type="file" id="pdfResizeFile" accept=".pdf,application/pdf">
+          <p class="hint">Pages are processed on your device. Originals remain unchanged.</p>
+          <h3>2. Page size and orientation</h3>
+          <div class="pdfu-grid">
+            <div><label for="pdfResizePreset">Paper size</label>
+              <select id="pdfResizePreset">
+                <option value="A4" selected>A4 — 210 × 297 mm</option>
+                <option value="A3">A3 — 297 × 420 mm</option>
+                <option value="A5">A5 — 148 × 210 mm</option>
+                <option value="A6">A6 — 105 × 148 mm</option>
+                <option value="B5">B5 — 176 × 250 mm</option>
+                <option value="Letter">US Letter — 8.5 × 11 in</option>
+                <option value="Legal">US Legal — 8.5 × 14 in</option>
+                <option value="Tabloid">Tabloid — 11 × 17 in</option>
+                <option value="Executive">Executive — 7.25 × 10.5 in</option>
+                <option value="Custom">Custom size</option>
+              </select>
+            </div>
+            <div><label for="pdfResizeOrientation">Orientation</label>
+              <select id="pdfResizeOrientation">
+                <option value="auto" selected>Match each source page</option>
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </div>
+          </div>
+          <div id="pdfResizeCustomWrap" class="pdfu-custom" hidden>
+            <div><label for="pdfResizeUnit">Units</label><select id="pdfResizeUnit">
+              <option value="mm">Millimeters</option><option value="cm">Centimeters</option><option value="in">Inches</option>
+            </select></div>
+            <div><label for="pdfResizeWidth">Width</label><input id="pdfResizeWidth" type="number" value="210" min="0.01" step="any" inputmode="decimal"></div>
+            <div><label for="pdfResizeHeight">Height</label><input id="pdfResizeHeight" type="number" value="297" min="0.01" step="any" inputmode="decimal"></div>
+          </div>
+          <p class="pdfu-note">Scale to fit: each page is centered on the new paper without intentional cropping, stretching or image recompression. Text does not reflow. Digitally signed PDFs and interactive forms are rejected to protect their integrity.</p>
+          <button type="button" id="pdfResizeRun" disabled>Resize PDF</button>
+          <p class="pdfu-status" id="pdfResizeStatus" role="status" aria-live="polite">Select a PDF to begin. Your file stays on this device.</p>
+        </div>
+        <div class="card pdfu-result" id="pdfResizeResult" hidden>
+          <h3>Resized PDF</h3>
+          <dl class="pdfu-metrics">
+            <div><dt>Original</dt><dd id="pdfResizeBefore">—</dd></div>
+            <div><dt>Output</dt><dd id="pdfResizeAfter">—</dd></div>
+            <div><dt>Pages</dt><dd id="pdfResizePages">—</dd></div>
+          </dl>
+          <p class="pdfu-note" id="pdfResizeDetail"></p>
+          <div class="pdfu-actions">
+            <a id="pdfResizeDownload" class="pdfu-download" download hidden>Download PDF</a>
+            <a id="pdfResizePreview" target="_blank" rel="noopener" hidden>Preview locally</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel dw-utility pdfu apkg" id="panel-applicant-package" aria-labelledby="appPkgTitle">
+      <div class="panel-head">
+        <div class="eyebrow">F-13 · File utilities</div>
+        <h2 id="appPkgTitle">Applicant Package Optimizer</h2>
+        <p class="desc">Losslessly compress applicant documents into a standard ZIP, optionally split the archive into numbered email-sized parts and reconstruct the original ZIP. All files stay on this device.</p>
+      </div>
+      <div class="pdfu-layout">
+        <div class="card">
+          <h3>1. Choose applicant documents</h3>
+          <label for="appPkgFolder">Select a parent folder (includes subfolders)</label>
+          <input id="appPkgFolder" type="file" webkitdirectory directory multiple>
+          <label for="appPkgFiles">Or select multiple applicant ZIPs / individual documents</label>
+          <input id="appPkgFiles" type="file" multiple>
+          <p id="appPkgSelection" class="pdfu-note">No files selected.</p>
+          <h3>2. Lossless compression</h3>
+          <div class="pdfu-grid">
+            <div>
+              <label for="appPkgLevel">ZIP compression</label>
+              <select id="appPkgLevel">
+                <option value="6">Standard — faster</option>
+                <option value="9" selected>Maximum — smaller when possible</option>
+              </select>
+            </div>
+            <div>
+              <label for="appPkgTarget">Maximum size per email part</label>
+              <select id="appPkgTarget">
+                <option value="20">20 MB</option>
+                <option value="24" selected>24 MB — recommended</option>
+                <option value="25">25 MB</option>
+                <option value="30">30 MB</option>
+              </select>
+            </div>
+          </div>
+          <p class="pdfu-note">F-13 uses standard, Windows-compatible ZIP compression. It does not use zpaqfranz or reduce photo resolution. If the archive exceeds the selected limit, it is divided into numbered <code>.zip.001</code>, <code>.zip.002</code> parts and a verification manifest. Send all parts, generally in separate emails. Splitting never reduces their combined size; the stated 35 MB email limit may include encoding overhead.</p>
+          <button id="appPkgRun" type="button" disabled>Create verified applicant package</button>
+          <p id="appPkgStatus" class="pdfu-status" role="status" aria-live="polite">Choose applicant folders or files. No data is uploaded.</p>
+        </div>
+        <div class="card pdfu-result" id="appPkgResult" hidden>
+          <h3>Verified package</h3>
+          <dl class="pdfu-metrics">
+            <div><dt>Selected sources</dt><dd id="appPkgBefore">—</dd></div>
+            <div><dt>Archive size</dt><dd id="appPkgAfter">—</dd></div>
+            <div><dt>Archive parts</dt><dd id="appPkgCount">—</dd></div>
+          </dl>
+          <p class="pdfu-note" id="appPkgSummary"></p>
+          <div id="appPkgDownloads" class="apkg-downloads" aria-label="Package downloads"></div>
+        </div>
+      </div>
+      <div class="card apkg-restore-card">
+        <h3>3. Operations Team — reassemble received parts</h3>
+        <p class="pdfu-note">Save the manifest and all numbered parts to your computer, then select them together here. The tool verifies every SHA-256 checksum and rebuilds an ordinary ZIP. For a single ZIP no reassembly is needed; open it normally in Windows. No files are uploaded.</p>
+        <label for="appRestoreFiles">Manifest (.sfmanifest.json) and all numbered parts</label>
+        <input id="appRestoreFiles" type="file" multiple>
+        <button id="appRestoreRun" type="button" disabled>Verify and restore ZIP</button>
+        <p id="appRestoreStatus" class="pdfu-status" role="status" aria-live="polite">Select the manifest and all numbered parts to restore an archive.</p>
+        <div id="appRestoreResult" hidden>
+          <h3>Verified ZIP download</h3>
+          <div id="appRestoreDownloads" class="apkg-downloads"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-delete">
+      <div class="panel-head">
+        <div class="eyebrow">F-09 · PDF &amp; Word · destructive</div>
+        <h2>Delete Word Files</h2>
+        <p class="desc">Permanently deletes every .doc / .docx file in a folder and its subfolders — same job as Search_N_Destroy [WORD].bat. There is no undo.</p>
+      </div>
+      <div class="notice danger">
+        <strong>This cannot be undone</strong>
+        Files are deleted, not moved to the Recycle Bin, when removed through the browser. Only run this once you're certain the PDFs are already saved elsewhere.
+      </div>
+      <div class="card">
+        <div class="btnrow">
+          <button id="deleteScanBtn" class="secondary">Choose folder &amp; scan</button>
+        </div>
+        <div id="deleteConfirmWrap" style="display:none;">
+          <p style="font-size:13.5px;margin-top:14px;"><span id="deleteCount">0</span> Word file(s) found. Type <code class="mono">DELETE</code> below to confirm.</p>
+          <input type="text" id="deleteConfirmInput" placeholder="Type DELETE to confirm">
+          <div class="btnrow">
+            <button id="deleteConfirmBtn" class="danger" disabled>Permanently delete</button>
+          </div>
+        </div>
+        <div class="log" id="deleteLog" style="margin-top:16px;">Ready.</div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="modal-overlay" id="modalOverlay" style="display:none;">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button class="modal-close" id="modalCloseBtn" type="button">&times;</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script src="/js/legacy/004-navigation.js"></script>
+
+<script src="/js/legacy/005-shared-helpers-for-report-dashboards-r-01-r-02.js"></script>
+
+<div id="entOfflineBanner">Offline — changes will save locally; sync when back online.</div>
+
+<div id="entToastHost" aria-live="polite" aria-atomic="true"></div>
+
+<div id="entPalette" role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="ent-pal-box">
+    <input type="text" id="entPalInput" placeholder="Search cases, visas, clients, commands…" autocomplete="off" />
+    <div class="ent-pal-results" id="entPalResults"></div>
+    <div class="ent-pal-hint">
+      <span><kbd class="ent-kbd">↑↓</kbd> navigate</span>
+      <span><kbd class="ent-kbd">Enter</kbd> select</span>
+      <span><kbd class="ent-kbd">Esc</kbd> close</span>
+      <span><kbd class="ent-kbd">Ctrl+K</kbd> reopen</span>
+    </div>
+  </div>
+</div>
+
+<div id="entLockOverlay" role="dialog" aria-modal="true" aria-label="Session locked">
+  <div class="ent-lock-icon">◆ SESSION LOCKED ◆</div>
+  <h2>Session locked for security</h2>
+  <p>Enter your unlock passphrase to continue.</p>
+  <input type="password" id="entLockInput" placeholder="Passphrase" autocomplete="off" />
+  <button id="entLockBtn" type="button">Unlock</button>
+  <div class="ent-lock-hint" id="entLockHint">Auto-locked after 15 min of inactivity</div>
+</div>
+
+<div class="ent-slideover" id="entAuditPanel" role="dialog" aria-label="Audit log">
+  <div class="ent-slideover-header">
+    <div>
+      <div class="ent-sub">Enterprise</div>
+      <h2>Audit Log</h2>
+    </div>
+    <button class="ent-close" data-close="entAuditPanel" aria-label="Close">×</button>
+  </div>
+  <div class="ent-slideover-body">
+    <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+      <input type="search" id="entAuditSearch" placeholder="Search actor, entity, action…" style="flex:1;min-width:180px;padding:6px 10px;border:1px solid var(--rule);border-radius:4px;" />
+      <select id="entAuditFilter" style="padding:6px 10px;border:1px solid var(--rule);border-radius:4px;">
+        <option value="">All actions</option>
+        <option value="create">Create</option>
+        <option value="update">Update</option>
+        <option value="delete">Delete</option>
+        <option value="security">Security</option>
+        <option value="bulk">Bulk</option>
+        <option value="import">Import</option>
+      </select>
+    </div>
+    <div id="entAuditList"></div>
+  </div>
+  <div class="ent-slideover-footer">
+    <button id="entAuditExport" class="btn">Export CSV</button>
+    <button id="entAuditClear" class="btn danger">Clear log</button>
+  </div>
+</div>
+
+<div class="ent-slideover" id="entBackupPanel" role="dialog" aria-label="Backups">
+  <div class="ent-slideover-header">
+    <div>
+      <div class="ent-sub">Enterprise</div>
+      <h2>Restore Points</h2>
+    </div>
+    <button class="ent-close" data-close="entBackupPanel" aria-label="Close">×</button>
+  </div>
+  <div class="ent-slideover-body">
+    <p style="font-size:13px;color:var(--text-soft);margin:0 0 14px;">
+      Automatic rolling snapshots (max 30) are stored inside your browser's IndexedDB. Each snapshot is a full copy of the database at that moment. Restoring will overwrite the current in-memory DB but will not touch the file until you next save.
+    </p>
+    <div style="display:flex;gap:8px;margin-bottom:14px;">
+      <button id="entBackupNow" class="btn primary">Create snapshot now</button>
+      <button id="entBackupExport" class="btn">Export all as .zip</button>
+    </div>
+    <div id="entBackupList"></div>
+  </div>
+</div>
+
+<div class="ent-slideover" id="entSecurityPanel" role="dialog" aria-label="Security">
+  <div class="ent-slideover-header">
+    <div>
+      <div class="ent-sub">Enterprise</div>
+      <h2>Security & Settings</h2>
+    </div>
+    <button class="ent-close" data-close="entSecurityPanel" aria-label="Close">×</button>
+  </div>
+  <div class="ent-slideover-body">
+    <h3 style="font-size:15px;margin:0 0 10px;">Access Control</h3>
+    <p style="font-size:12.5px;color:var(--text-soft);margin:0 0 12px;">Current role controls what CRUD actions are permitted. Admin can promote others via passphrase.</p>
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px;">
+      <label style="font-size:13px;">Current role:</label>
+      <select id="entRoleSelect" style="padding:6px 10px;border:1px solid var(--rule);border-radius:4px;">
+        <option value="viewer">Viewer (read only)</option>
+        <option value="editor">Editor (add/edit)</option>
+        <option value="admin">Admin (full)</option>
+      </select>
+    </div>
+
+    <h3 style="font-size:15px;margin:14px 0 10px;">Encryption at Rest</h3>
+    <p style="font-size:12.5px;color:var(--text-soft);margin:0 0 10px;">Optional AES-GCM encryption on the JSON database file. If enabled, the passphrase is required each time the file is opened.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <label style="font-size:13px;"><input type="checkbox" id="entEncryptToggle" /> Encrypt database on save</label>
+    </div>
+    <div id="entEncryptFields" style="margin-top:10px;display:none;">
+      <input type="password" id="entEncryptPass" placeholder="Passphrase (min 8 chars)" style="width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;margin-bottom:6px;" />
+      <input type="password" id="entEncryptPass2" placeholder="Confirm passphrase" style="width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;" />
+    </div>
+
+    <h3 style="font-size:15px;margin:20px 0 10px;">Session</h3>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <label style="font-size:13px;">Auto-lock after
+        <select id="entIdleTimeout" style="padding:5px 8px;border:1px solid var(--rule);border-radius:4px;">
+          <option value="0">Never</option>
+          <option value="300000">5 min</option>
+          <option value="600000">10 min</option>
+          <option value="900000" selected>15 min</option>
+          <option value="1800000">30 min</option>
+          <option value="3600000">1 hour</option>
+        </select> of inactivity
+      </label>
+    </div>
+    <button id="entLockNow" class="btn" style="margin-top:12px;">Lock session now</button>
+
+    <h3 style="font-size:15px;margin:20px 0 10px;">Appearance</h3>
+    <label style="font-size:13px;"><input type="checkbox" id="entDarkToggle" /> Dark mode</label>
+
+    <h3 style="font-size:15px;margin:20px 0 10px;">Data Health</h3>
+    <div id="entHealthReport" style="border:1px solid var(--rule);border-radius:var(--ent-radius);background:var(--paper);">
+      <div class="ent-health-line"><span class="ent-h-label">Recruitment cases</span><span class="ent-h-count" id="entHCases">—</span></div>
+      <div class="ent-health-line"><span class="ent-h-label">Visa records</span><span class="ent-h-count" id="entHVisas">—</span></div>
+      <div class="ent-health-line"><span class="ent-h-label">Linked pairs</span><span class="ent-h-count" id="entHLinks">—</span></div>
+      <div class="ent-health-line"><span class="ent-h-label">Orphaned links</span><span class="ent-h-count" id="entHOrphans">—</span></div>
+      <div class="ent-health-line"><span class="ent-h-label">Duplicate passports</span><span class="ent-h-count" id="entHDupes">—</span></div>
+      <div class="ent-health-line"><span class="ent-h-label">Records needing review</span><span class="ent-h-count" id="entHReview">—</span></div>
+      <div class="ent-health-line"><span class="ent-h-label">Schema version</span><span class="ent-h-count" id="entHSchema">—</span></div>
+    </div>
+    <button id="entRunHealth" class="btn" style="margin-top:10px;">Re-scan health</button>
+
+    <h3 style="font-size:15px;margin:20px 0 10px;">About</h3>
+    <div style="font-family:var(--ent-mono);font-size:11.5px;color:var(--text-soft);line-height:1.7;">
+      Toolkit v1.1.0 · Enterprise Layer v2.0.0<br>
+      © 2026 Lagatuz Labs — MIT<br>
+      Runs 100% locally in your browser.
+    </div>
+  </div>
+</div>
+
+<div class="ent-topstrip" id="entTopStrip">
+  <span class="ent-badge">◆ SAFWAT REC · ENTERPRISE v2.0</span>
+  <span class="ent-role" id="entRolePill">Role: —</span>
+  <span id="entConnStatus"><span class="ent-dot" id="entConnDot"></span> <span id="entConnText">Checking connection</span></span>
+  <span class="ent-spacer"></span>
+  <button type="button" id="entOpenPalette" title="Ctrl+K">⌘ Search</button>
+  <button type="button" id="entOpenAudit">Audit</button>
+  <button type="button" id="entOpenBackups">Backups</button>
+  <button type="button" id="entOpenSecurity">Security</button>
+  <button type="button" id="entOpenHelp" title="Ctrl+/">?</button>
+</div>
+
+<div class="ent-slideover" id="entApprovalsPanel" role="dialog" aria-label="Approvals queue">
+  <div class="ent-slideover-header">
+    <div>
+      <div class="ent-sub">Enterprise</div>
+      <h2>Approvals Queue</h2>
+    </div>
+    <button class="ent-close" data-close="entApprovalsPanel" aria-label="Close">×</button>
+  </div>
+  <div class="ent-slideover-body">
+    <div style="display:flex;gap:8px;margin-bottom:12px;align-items:center;flex-wrap:wrap;">
+      <label style="font-size:13px;"><input type="checkbox" id="entApprovalRequired" /> Require admin approval for editor changes</label>
+    </div>
+    <p id="entApprovalsSub" style="font-size:12.5px;color:var(--text-soft);margin:0 0 12px;">Pending changes will appear here for admin review. Editors' changes are queued when the toggle above is on.</p>
+    <div id="entApprovalsList"></div>
+  </div>
+  <div class="ent-slideover-footer">
+    <button id="entApprovalsBulkApprove" class="btn">Approve all safe</button>
+    <button id="entApprovalsBulkReject" class="btn danger">Reject all</button>
+  </div>
+</div>
+
+<div class="ent-slideover" id="entAnomaliesPanel" role="dialog" aria-label="Anomalies">
+  <div class="ent-slideover-header">
+    <div>
+      <div class="ent-sub">Enterprise</div>
+      <h2>Anomaly Detection</h2>
+    </div>
+    <button class="ent-close" data-close="entAnomaliesPanel" aria-label="Close">×</button>
+  </div>
+  <div class="ent-slideover-body">
+    <div class="ent-anomaly-summary">
+      <div class="ent-as-tile critical"><div class="ent-as-num" id="entAsCritical">0</div><div class="ent-as-lbl">Critical</div></div>
+      <div class="ent-as-tile high"><div class="ent-as-num" id="entAsHigh">0</div><div class="ent-as-lbl">High</div></div>
+      <div class="ent-as-tile medium"><div class="ent-as-num" id="entAsMedium">0</div><div class="ent-as-lbl">Medium</div></div>
+      <div class="ent-as-tile"><div class="ent-as-num" id="entAsLow">0</div><div class="ent-as-lbl">Low</div></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap;">
+      <button id="entAnomalyScan" class="btn primary">Scan now</button>
+      <label style="font-size:12.5px;color:var(--text-soft);"><input type="checkbox" id="entAnomalyAuto" checked /> Auto-scan every 5 min</label>
+    </div>
+    <div id="entAnomaliesList"></div>
+  </div>
+  <div class="ent-slideover-footer">
+    <button id="entAnomaliesExport" class="btn">Export report</button>
+  </div>
+</div>
+
+<div class="ent-slideover" id="entHelpPanel" role="dialog" aria-label="Help">
+  <div class="ent-slideover-header">
+    <div>
+      <div class="ent-sub">Enterprise</div>
+      <h2>Shortcuts & Help</h2>
+    </div>
+    <button class="ent-close" data-close="entHelpPanel" aria-label="Close">×</button>
+  </div>
+  <div class="ent-slideover-body">
+    <h3 style="font-size:14px;margin:0 0 10px;">Keyboard shortcuts</h3>
+    <table style="width:100%;font-size:13px;">
+      <tr><td><kbd class="ent-kbd">Ctrl</kbd> + <kbd class="ent-kbd">K</kbd></td><td>Open command palette (global search)</td></tr>
+      <tr><td><kbd class="ent-kbd">Ctrl</kbd> + <kbd class="ent-kbd">/</kbd></td><td>Open this help</td></tr>
+      <tr><td><kbd class="ent-kbd">Ctrl</kbd> + <kbd class="ent-kbd">S</kbd></td><td>Force-save database</td></tr>
+      <tr><td><kbd class="ent-kbd">Ctrl</kbd> + <kbd class="ent-kbd">Shift</kbd> + <kbd class="ent-kbd">B</kbd></td><td>Create backup snapshot now</td></tr>
+      <tr><td><kbd class="ent-kbd">Ctrl</kbd> + <kbd class="ent-kbd">Shift</kbd> + <kbd class="ent-kbd">L</kbd></td><td>Lock session</td></tr>
+      <tr><td><kbd class="ent-kbd">Ctrl</kbd> + <kbd class="ent-kbd">Shift</kbd> + <kbd class="ent-kbd">A</kbd></td><td>Toggle audit log panel</td></tr>
+      <tr><td><kbd class="ent-kbd">Ctrl</kbd> + <kbd class="ent-kbd">Shift</kbd> + <kbd class="ent-kbd">D</kbd></td><td>Toggle dark mode</td></tr>
+      <tr><td><kbd class="ent-kbd">Esc</kbd></td><td>Close any open panel</td></tr>
+    </table>
+
+    <h3 style="font-size:14px;margin:20px 0 10px;">What the Enterprise Layer adds</h3>
+    <ul style="font-size:13px;line-height:1.7;padding-left:20px;">
+      <li><b>Audit log</b> — every add/edit/delete is captured (actor, action, entity, before → after diff), persisted in the JSON DB under <code>meta.audit</code></li>
+      <li><b>Rolling backups</b> — up to 30 full-DB snapshots kept in-browser (IndexedDB), one-click restore</li>
+      <li><b>RBAC</b> — Viewer / Editor / Admin; destructive actions require admin</li>
+      <li><b>AES-GCM encryption</b> at rest (optional, per-file passphrase)</li>
+      <li><b>Session lock</b> — idle auto-lock + manual lock</li>
+      <li><b>Global search palette</b> — instant lookup across cases, visas, clients, commands</li>
+      <li><b>Validation layer</b> — passport format, expiry sanity, duplicate detection</li>
+      <li><b>Health check</b> — orphan links, duplicates, schema version</li>
+      <li><b>Dark mode</b>, WCAG-AA focus rings, offline banner, print/PDF report styles</li>
+      <li><b>Schema migrations</b> — safely upgrades older DB files on open</li>
+    </ul>
+  </div>
+</div>
+
+<script src="/js/legacy/006-enterpriselayer.js"></script>
+<script src="/js/legacy/007-enterprisev21.js"></script>
+<script src="/js/legacy/008-enterprisev22.js"></script>
+
+<script src="/js/legacy/009-hotfixv243.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/002-small-tab-count-badge-on-presence-avatars.css">
+
+<script src="/js/legacy/010-hotfixv245.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/003-cloud-db-status-pill-in-the-r-00-database-tab.css">
+
+<div id="entCloudLoading" role="dialog" aria-modal="true" aria-label="Loading database">
+  <div class="ent-cl-spinner"></div>
+  <div class="ent-cl-title" id="entClTitle">Loading database…</div>
+  <div class="ent-cl-msg" id="entClMsg">Fetching from Firebase</div>
+</div>
+
+<script src="/js/supabase-cloudfirst.js"></script>
+
+<script src="/js/legacy/012-hotfixv251.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/004-fix-3-keep-enterprise-top-strip-always-visible.css">
+
+<script src="/js/legacy/013-hotfixv253.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/005-override-v2-5-3-pin-the-strip-to-the-bottom-not-the-top.css">
+
+<script src="/js/legacy/014-hotfixv254.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/006-waiting-for-approval-gate.css">
+
+
+<div id="entVerifyGate" role="dialog" aria-modal="true" aria-label="Verify your email">
+  <div class="ent-wait-card">
+    <div class="ent-wait-icon">◆ VERIFY YOUR EMAIL</div>
+    <h2>Verify your email address</h2>
+    <p>For your security, verify your email before accessing the toolkit. An administrator must also approve your account.</p>
+    <div class="ent-wait-email" id="entVerifyEmail"></div>
+    <p id="entVerifyMessage" role="status">Check your inbox and spam folder for the verification link.</p>
+    <button type="button" id="entVerifyCheck">I've verified my email</button>
+    <button type="button" id="entVerifyResend">Resend verification email</button>
+    <button type="button" id="entVerifySignout">Sign out</button>
+  </div>
+</div>
+
+<div id="entDisabledGate" role="dialog" aria-modal="true" aria-label="Account disabled">
+  <div class="ent-wait-card">
+    <div class="ent-wait-icon">◆ ACCOUNT DISABLED</div>
+    <h2>Your access has been disabled</h2>
+    <p>Contact a Safwat administrator if you believe this is a mistake. You cannot access recruitment records while disabled.</p>
+    <button type="button" id="entDisabledSignout">Sign out</button>
+  </div>
+</div>
+
+<div id="entAccessLoadingGate" role="status" aria-live="polite" aria-label="Checking account access">
+  <div class="ent-wait-card">
+    <div class="ent-wait-icon">◆ CHECKING ACCOUNT ACCESS</div>
+    <h2>Confirming your permissions…</h2>
+    <p>Checking your email verification and administrator approval.</p>
+  </div>
+</div>
+
+<div id="entAccessErrorGate" role="dialog" aria-modal="true" aria-label="Account access unavailable">
+  <div class="ent-wait-card">
+    <div class="ent-wait-icon">◆ ACCESS CHECK UNAVAILABLE</div>
+    <h2>We couldn't confirm your access</h2>
+    <p id="entAccessErrorMessage" role="alert">Please check your connection and retry.</p>
+    <button type="button" id="entAccessRetry">Retry access check</button>
+    <button type="button" id="entAccessErrorSignout">Sign out</button>
+  </div>
+</div>
+
+<div id="entWaitingGate" role="dialog" aria-modal="true" aria-label="Waiting for approval">
+  <div class="ent-wait-card">
+    <div class="ent-wait-icon">◆ AWAITING APPROVAL</div>
+    <h2>Your account is being reviewed</h2>
+    <p>An administrator must approve your account and assign your role before you can access the toolkit.</p>
+    <div class="ent-wait-email" id="entWaitingEmail"></div>
+    <div class="ent-wait-status">
+      <span class="ent-pulse"></span> Waiting for admin approval… (this page updates automatically)
+    </div>
+    <p style="font-size: 12.5px;">Your email is verified. Your request will update automatically when approved.</p>
+    <button type="button" id="entWaitingSignout">Sign out</button>
+  </div>
+</div>
+
+<div id="entRejectedGate" role="dialog" aria-modal="true" aria-label="Access denied">
+  <div class="ent-wait-card">
+    <div class="ent-wait-icon">◆ ACCESS DENIED</div>
+    <h2>Account request rejected</h2>
+    <p>Your account request was not approved by the administrator.</p>
+    <div class="ent-wait-email" id="entRejectedEmail"></div>
+    <div class="ent-rejected-reason" id="entRejectedReason">Please contact your administrator for details.</div>
+    <button type="button" id="entRejectedSignout">Sign out</button>
+  </div>
+</div>
+
+<script src="/js/legacy/015-accountapprovalv260.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/007-sticky-headers-on-all-report-tables.css">
+
+<script src="/js/legacy/016-businessoverhaulv280.js"></script>
+
+<script src="/js/legacy/017-hotfixv281.js"></script>
+
+<script src="/js/legacy/018-hotfixv284.js"></script>
+
+<script src="/js/legacy/019-hotfixv285.js"></script>
+
+<script src="/js/legacy/020-hotfixv286.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/008-ent-greg2hijri-panel.css">
+
+<script src="/js/legacy/021-hotfixv288.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/009-lock-the-sidebar-and-make-it-fill-only-the-remaining-height.css">
+<script src="/js/legacy/022-console-log-c-sidebar-scroll-lock-v2-8-9-active-color-3f6c4d-font.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/010-keep-the-original-sticky-layout-intact-only-these-two-changes.css">
+
+<script src="/js/legacy/023-hotfixv2810.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/011-base-css-no-scroll-no-scrollbar-rendering.css">
+
+<script src="/js/legacy/024-hotfixv2811.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/012-1-sidebar-becomes-fixed-at-top-left-spans-from-top-to.css">
+
+<script src="/js/legacy/025-hotfixv2812.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/013-force-any-non-sidebar-child-of-app-into-column-2-so-main.css">
+<script src="/js/legacy/026-hotfixv2813.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/014-nav-items-bigger-text-more-vertical-spacing.css">
+<script src="/js/legacy/027-console-log-c-sidebar-typography-v2-8-14-active-color-b98a2e-font.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/015-wide-table-container-horizontal-scroll.css">
+
+<script src="/js/legacy/028-visatablev2815.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/016-ensure-the-bulk-bar-is-prominently-visible-when-shown.css">
+
+<script src="/js/legacy/029-visabulkv2816.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/017-larger-modal-for-the-expanded-bulk-edit-form.css">
+
+<script src="/js/legacy/030-hotfixv2821.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/018-modal-body-wide-enough-for-grid-layout.css">
+
+<script src="/js/legacy/031-visabulkv2823.js"></script>
+
+<script src="/js/legacy/032-hotfixv2824.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/019-sticky-bar-container-hidden-by-default.css">
+
+<script src="/js/legacy/033-stickyvisav2825.js"></script>
+
+<script src="/js/legacy/034-hotfixv2826.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/020-fix-1-hide-r-00-nav-item-by-default-until-confirmed-super-admin.css">
+
+<div id="entDbLoadBanner">
+  <span class="ent-spinner"></span>
+  <span id="entDbLoadMsg">Loading cloud database…</span>
+  <button type="button" id="entDbRetryBtn" style="display:none;">Retry</button>
+</div>
+
+<script src="/js/legacy/035-hotfixv2827.js"></script>
+
+<script src="/js/legacy/036-hotfixv2828.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/021-hide-r-00-immediately-on-page-parse-before-any-js-runs.css">
+
+<div id="entDbDiagBanner">
+  <div class="ent-diag-title">Cloud database didn't load</div>
+  <div id="entDbDiagMsg">Waiting for data from Firebase…</div>
+  <div style="margin-top: 10px;">
+    <button type="button" id="entDbDiagRetry">Retry</button>
+    <button type="button" id="entDbDiagDetails">Show details</button>
+    <button type="button" id="entDbDiagDismiss">Dismiss</button>
+  </div>
+  <div class="ent-diag-detail" id="entDbDiagDetail" style="display:none;"></div>
+</div>
+
+<script src="/js/legacy/037-hotfixv2829.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/022-hide-r-00-content-section-for-non-super-admins.css">
+
+<script src="/js/legacy/038-hotfixv2830.js"></script>
+
+<script src="/js/legacy/039-hotfixv2832.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/023-r-00-content-flash-fix-hide-everything-that-could-be-r-00-content.css">
+
+<script src="/js/legacy/040-preflightr00hide.js"></script>
+
+<script src="/js/legacy/041-hotfixv2833.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/024-body-ent-is-super-admin-entsenddiagbtn.css">
+<script src="/js/legacy/042-console-log-c-hide-send-diagnostic-from-super-admin-v2-8-34-activ.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/025-entrecoverybanner.css">
+
+<div id="entRecoveryBanner">
+  <div class="ent-rb-title" id="entRbTitle"><span class="ent-rb-spinner"></span>Loading data…</div>
+  <div class="ent-rb-detail" id="entRbDetail">Fetching from cloud database…</div>
+</div>
+
+<script src="/js/legacy/043-hotfixv2835.js"></script>
+
+<script src="/js/legacy/044-hotfixv2836.js"></script>
+
+<script src="/js/legacy/045-hotfixv2837.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/026-when-force-r01-class-is-set-on-html-hide-r-00-content-aggressivel.css">
+
+<script src="/js/legacy/046-preflightforcer01.js"></script>
+
+<script src="/js/legacy/047-hotfixv2838.js"></script>
+
+<script src="/js/legacy/048-hotfixv2839.js"></script>
+
+<script src="/js/legacy/049-hotfixv2840.js"></script>
+
+<script src="/js/legacy/050-bulkvisav2846.js"></script>
+
+<script src="/js/legacy/051-hotfixv2847.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/027-hide-the-base-app-s-two-visa-add-buttons.css">
+
+<script src="/js/legacy/052-unifiedaddvisav2851.js"></script>
+
+<script src="/js/legacy/053-approvalpolicyv2852.js"></script>
+
+<script src="/js/legacy/054-globalapprovalv2853.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/028-make-sure-the-injected-fields-are-clearly-visible-in-the-single-v.css">
+
+<script src="/js/legacy/055-sponsorandeditfixv2911.js"></script>
+
+<script src="/js/legacy/056-autoexpirev2912.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/029-entaddcandidatebtn-padding-10px-20px-important-background-17242f.css">
+
+<div id="entCbxPanel" role="listbox"></div>
+<div id="entCandOverlay"><div id="entCandCard"><div id="entCandHead"><h2 id="entCandTitle">Add Candidate</h2><button type="button" class="close" id="entCandClose">×</button></div><div id="entCandBody"></div></div></div>
+<div id="pipeBulkOverlay"><div id="pipeBulkCard"><div id="pipeBulkHead"><h2 id="pipeBulkTitle">Bulk Edit Candidates</h2><button type="button" class="close" id="pipeBulkClose">×</button></div><div id="pipeBulkBody"></div></div></div>
+
+<script src="/js/legacy/057-r02v2936.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/030-entpipecontrols-position-sticky-important-top-0-important-left-0.css">
+
+<div id="visaIntelOverlay"><div id="visaIntelCard">
+  <div id="visaIntelHead"><div><div class="vh-kind">Visa Intelligence</div><div class="vh-title" id="viTitle">Bulk Start Visa</div><div class="vh-sub" id="viSub"></div></div><button type="button" id="viClose">Close</button></div>
+  <div id="visaIntelBody"></div>
+</div></div>
+
+<script src="/js/legacy/058-visaintelv2939.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/031-r-02-slim-kpi-cards.css">
+
+<script src="/js/legacy/059-vupbv2950.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/032-table-vupb-tbody-td-chip-rem-background-rgba-107-181-136-16-color.css">
+<script src="/js/legacy/060-addremainingv2955.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/033-crx-btn-padding-8px-14px-border-1px-solid-2f5a3b-background-2f5a3.css">
+<script src="/js/legacy/061-vupbexportv2966.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/034-expexportbtn-position-absolute-top-14px-right-16px-z-index-5-padd.css">
+<script src="/js/legacy/062-expexportv2961.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/035-undo-the-damage-never-let-our-class-force-flex-on-a-container.css">
+<script src="/js/legacy/063-restorev2965.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/036-full-size-when-not-stuck-override-v2-9-45-s-always-compact-both-w.css">
+
+<link rel="stylesheet" href="/css/legacy/037-entagencyfilter-font-family-ibm-plex-sans-sans-serif.css">
+<script src="/js/legacy/064-agencyfilterv2972.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/038-entr02bar-position-sticky-important-top-0-important-z-index-50-im.css">
+<script src="/js/legacy/065-r02v2979.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/039-entgenderfilter-font-family-ibm-plex-sans-sans-serif.css">
+<script src="/js/legacy/066-r01v300.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/040-vdviewbtn-padding-8px-16px-border-1px-solid-2f5a3b-background-2f5.css">
+
+<div id="vdOverlay"><div id="vdCard">
+  <div id="vdHead">
+    <div><span class="t">ALL VISA RECORDS — View / Edit Data</span><span class="sub" id="vdCount"></span></div>
+    <div class="actions">
+      <button type="button" class="addrow" id="vdAddRow">+ Row</button>
+      <button type="button" class="export" id="vdExport">Export Report</button>
+      <button type="button" class="clear" id="vdClear">Clear</button>
+      <button type="button" class="save" id="vdSave">Save</button>
+      <button type="button" class="close" id="vdClose">Close</button>
+    </div>
+  </div>
+  <div id="vdBody">
+    <div id="vdHint">Edit any cell · paste a block from Excel (click a cell, Ctrl+V) · dates: type dd/mm/yyyy or click 📅 · Linked Case &amp; Status use type-ahead lists · Save writes to the database.</div>
+    <div id="vdLoading">Loading records…</div>
+    <div class="vd-scroll"><table class="vd-grid" id="vdGrid"><thead></thead><tbody></tbody></table></div>
+  </div>
+  <datalist id="vdCaseList"></datalist>
+  <datalist id="vdStatusList"></datalist>
+</div></div>
+
+<script src="/js/legacy/067-viewdatar01v311.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/041-cvviewbtn-padding-8px-16px-border-1px-solid-2f5a3b-background-2f5.css">
+
+<div id="cvOverlay"><div id="cvCard">
+  <div id="cvHead">
+    <div><span class="t">ALL CANDIDATES — View / Edit Data</span><span class="sub" id="cvCount"></span></div>
+    <div class="actions">
+      <button type="button" class="addrow" id="cvAddRow">+ Row</button>
+      <button type="button" class="export" id="cvExport">Export Report</button>
+      <button type="button" class="clear" id="cvClear">Clear</button>
+      <button type="button" class="save" id="cvSave">Save</button>
+      <button type="button" class="close" id="cvClose">Close</button>
+    </div>
+  </div>
+  <div id="cvBody">
+    <div id="cvHint">Edit any cell · paste from Excel (Ctrl+V) · dates dd/mm/yyyy or 📅 · Status &amp; Type are type-ahead · Total auto-computes · Save writes to the database.</div>
+    <div id="cvLoading">Loading candidates…</div>
+    <div class="cv-scroll"><table class="cv-grid" id="cvGrid"><thead></thead><tbody></tbody></table></div>
+  </div>
+  <datalist id="cvStageList"></datalist>
+  <datalist id="cvTypeList"></datalist>
+</div></div>
+
+<script src="/js/legacy/068-viewdatar02v320.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/042-cvgrid-td-pd-cell-position-relative-min-width-132px.css">
+<div id="pdPicker">
+  <div class="pd-lbl" id="pdLabel">Pick date</div>
+  <div class="pd-row"><select class="y" id="pdY"></select><span class="sep">/</span><select class="m" id="pdM"></select><span class="sep">/</span><select class="d" id="pdD"></select></div>
+  <div class="pd-btns"><button class="clr" id="pdClear">Clear</button><span style="flex:1"></span><button class="cx" id="pdCancel">Cancel</button><button class="ok" id="pdOk">Set</button></div>
+</div>
+<script src="/js/legacy/069-entuniversalexport.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/043-rcoverlay-position-fixed-inset-0-z-index-100000-background-rgba-2.css">
+
+<div id="rcOverlay"><div id="rcCard">
+  <div id="rcHead"><h2>Edit Recruitment Case <span class="idtag" id="rcIdTag"></span></h2><button type="button" class="close" id="rcClose">×</button></div>
+  <div id="rcBody"></div>
+</div></div>
+
+<script src="/js/legacy/070-editcaseformv330.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/044-input-cv-combo-padding-right-22px-important.css">
+<div id="cvComboPanel" role="listbox"></div>
+<script src="/js/legacy/071-editablecombov324.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/045-route-isolation.css">
+
+<div id="ceoSplash"><div class="box"><div class="t">SAFWAT — CEO Dashboard</div><div class="s">Connecting &amp; loading live data…</div><div class="spin"></div></div></div>
+<div class="ceo-ov" id="ceoDashOv"><div class="ceo-card">
+  <div class="ceo-head"><span class="t" id="ceoDashTitle">PROJECT D — CEO Dashboard</span>
+    <div class="actions"><label class="appearance-control">Theme<select data-appearance-picker aria-label="Dashboard color theme"><option value="dark">Graphite</option><option value="black">Midnight</option><option value="light">Light</option></select></label><button class="add" id="ceoRefresh">↻ Refresh</button><button class="close" id="ceoDashClose">Close</button></div></div>
+  <div class="ceo-body" id="ceoDashBody"></div>
+</div></div>
+<div class="ceo-ov" id="ceoModOv"><div class="ceo-card">
+  <div class="ceo-head"><span class="t" id="ceoModTitle"></span>
+    <div class="actions"><button class="add" id="ceoModAdd">+ Row</button><button class="save" id="ceoModSave">Save</button><button class="close" id="ceoModClose">Close</button></div></div>
+  <div class="ceo-body"><div class="ceo-gridbox"><table class="ceo-grid" id="ceoModGrid"><thead></thead><tbody></tbody></table></div></div>
+</div></div>
+
+<script src="/js/legacy/072-function-try-const-h-location-hash-tolowercase-replace-a-z-g-if-h.js"></script>
+<script src="/js/legacy/073-ceodashboardv360.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/046-td-dup-cell-background-fde7e7-important-box-shadow-inset-0-0-0-2p.css">
+
+<div id="dupSummary"><span id="dupSummaryText">⚠ 0 duplicate rows</span><button id="dupSummaryJump">Review</button></div>
+<div id="dupDlg"><div class="box"><div class="hd" id="dupDlgTitle">Duplicate records detected</div><div class="bd" id="dupDlgBody"></div><div class="ft" id="dupDlgFt"></div></div></div>
+
+<script src="/js/legacy/074-duplicateguardv367.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/047-time-range-strip.css">
+<div id="xdDrill"><div class="box"><div class="hd"><h3 id="xdDrillTitle"></h3><div class="x"><button class="exp" id="xdDrillExport">Export Excel</button><button class="cls" id="xdDrillClose">Close</button></div></div><div class="bd" id="xdDrillBody"></div></div></div>
+<script src="/js/legacy/075-ceoexecutivelayerv371.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/048-vupbclientov-position-fixed-inset-0-z-index-100060-background-rgb.css">
+<div id="vupbClientOv"><div id="vupbClientCard">
+  <div class="hd"><div class="t">Select Clients to include</div><div class="s" id="vupbClientSub"></div></div>
+  <div class="tools"><input type="text" id="vupbClientSearch" placeholder="Search clients…"><button id="vupbClientAll">Select all</button><button id="vupbClientNone">Clear</button></div>
+  <div id="vupbClientList"></div>
+  <div class="ft"><span class="sel" id="vupbClientSel">0 selected</span><div class="btns"><button class="cancel" id="vupbClientCancel">Cancel</button><button class="go" id="vupbClientGo">Export Selected</button></div></div>
+</div></div>
+<script src="/js/legacy/076-vupbclientpickerv370.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/049-v38-kpis-display-grid-grid-template-columns-repeat-auto-fit-minma.css">
+<script src="/js/legacy/077-ceov381.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/050-xdfilters-display-none-important.css">
+<div id="pdCalPop"><div class="box">
+  <div class="hd"><h3 id="pdCalTitle"></h3><div><button class="exp" id="pdCalExport">Export Excel</button><button class="cls" id="pdCalClose">Close</button></div></div>
+  <div class="bd" id="pdCalBody"></div>
+</div></div>
+<script src="/js/legacy/078-ceov393.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/051-v401-bulk-row-display-grid-grid-template-columns-1fr-1fr-gap-10px.css">
+<script src="/js/legacy/079-pasteblankfixv401.js"></script>
+
+<script src="/js/legacy/080-entcorev410.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/052-hide-only-the-legacy-duplicate-block-never-our-own-v41exp.css">
+<script src="/js/legacy/081-safwatfixesv411.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/053-tr-ent-agency-hidden-display-none-important.css">
+<script src="/js/legacy/082-r02filtersearchv424.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/054-visafilteragency-padding-6px-10px-border-1px-solid-var-rule-d9d2b.css">
+<script src="/js/legacy/083-r01filtersconsolidatedv425.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/055-make-sure-nothing-of-mine-is-still-hiding-the-legacy-sections.css">
+<script src="/js/legacy/084-restorevupbexpv430.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/056-enthealthpanel-margin-14px-0.css">
+
+<div id="hpDetail"><div class="box"><div class="hd"><h3 id="hpDetailTitle" style="margin:0;font-family:'Zilla Slab',serif;"></h3><button class="secondary small" id="hpDetailClose">Close</button></div><div class="bd" id="hpDetailBody"></div></div></div>
+
+<script src="/js/legacy/085-r00controlcenterv431.js"></script>
+
+<script src="/js/legacy/086-stickyreturnfixv440.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/057-hide-every-legacy-duplicate-expirations-block-ours-is-v44exp.css">
+<script src="/js/legacy/087-safwatv440.js"></script>
+
+<script src="/js/legacy/088-safwatv450.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/058-v46repair-background-fff-border-1px-solid-e0d8c4-border-left-4px.css">
+<script src="/js/legacy/089-safwatv460.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/059-fallbacks-in-case-the-base-classes-are-ever-missing-they-exist-bu.css">
+<div id="entSaveStatus"><span class="dot"></span><span id="entSaveStatusText">Saved</span></div>
+<script src="/js/legacy/090-crudvalidationv500.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/060-inline-group-holding-the-search-view-data-button-top-right-of-the.css">
+<script src="/js/legacy/091-r01phase1v510.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/061-vdgrid-input-vd-combo-padding-right-20px-important.css">
+<div id="vdComboPanel" role="listbox"></div>
+<script src="/js/legacy/092-r01viewdataphase2v521.js"></script>
+
+<script src="/js/legacy/093-qiwatogglefixv530.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/062-vdgrid-td-vd-exp-lock-input-background-rgba-63-108-77-06-importan.css">
+<div id="vdDatePicker">
+  <div class="vd-dp-lbl" id="vdDPLabel">Pick date</div>
+  <div class="vd-dp-row"><select class="y" id="vdDPY"></select><span class="sep">/</span><select class="m" id="vdDPM"></select><span class="sep">/</span><select class="d" id="vdDPD"></select></div>
+  <div class="vd-dp-btns"><button class="cx" id="vdDPCancel">Cancel</button><button class="ok" id="vdDPOk">Set</button></div>
+</div>
+<script src="/js/legacy/094-r01viewdataphase3v547.js"></script>
+
+<script src="/js/legacy/095-visanumberautofillfixv548.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/063-vdgrid-td-vd-cvexp-ro-input-background-rgba-63-108-77-06-importan.css">
+<script src="/js/legacy/096-r01candvisaexpiryv550.js"></script>
+
+<script src="/js/legacy/097-globaldownloadfixv570.js"></script>
+
+<script src="/js/legacy/098-clairestep1.js"></script>
+
+<script src="/js/legacy/099-clairealigndatesv730.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/064-clairepanel-chat-mode-body-display-none-important.css">
+<script src="/js/legacy/100-clairechatv740.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/065-clairechat-cc-f-margin-top-6px-font-size-10-5px-color-var-text-so.css">
+<script src="/js/legacy/101-clairefreebrainv752.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/066-clairechat-cc-f-margin-top-6px-font-size-10-5px-color-var-text-so.css">
+<script src="/js/legacy/102-clairelocalbrainv760.js"></script>
+
+<link rel="stylesheet" href="/css/legacy/067-body-ent-dark-color-scheme-dark.css" id="claireDarkV771">
+<script src="/js/legacy/103-darkchartsv771.js"></script>
+<script src="/js/operations.js"></script>
+<link rel="stylesheet" href="/css/client-status.css">
+<script src="/js/client-status-core.js"></script>
+<script src="/js/client-status.js"></script>
+<link rel="stylesheet" href="/css/client-documentation.css">
+<script src="/js/supabase-client-documentation-core.js"></script>
+<script src="/js/visa-pdf-core.js"></script>
+<script src="/js/supabase-client-documentation.js"></script>
+<link rel="stylesheet" href="/css/client-portal-v2.css">
+<link rel="stylesheet" href="/css/client-bulk.css">
+<script src="/js/client-bulk-core.js"></script>
+<script src="/js/client-bulk.js"></script>
+<link rel="stylesheet" href="/css/client-quick.css">
+<script src="/js/client-quick-core.js"></script>
+<script src="/js/client-quick.js"></script>
+<script src="/js/toolkit-guide.js"></script>
+<link rel="stylesheet" href="/css/workspace.css">
+<button id="wsDismiss" class="ws-dismiss" aria-label="Close navigation" hidden></button>
+<dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search workspaces and records</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces and records</label><input id="wsSearch" type="search" placeholder="Search tools, candidate names, clients or IDs" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
+<link rel="stylesheet" href="/css/appearance.css">
+<script src="/js/appearance.js"></script>
+<dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button><button type="button" id="wsRecordEdit" hidden>Edit using existing form</button></dialog>
+<script src="/js/workspace.js"></script>
+<link rel="stylesheet" href="/css/offer-signing.css">
+<link rel="stylesheet" href="/css/document-workspace.css">
+<script src="/js/offer-signing-core.js"></script>
+<script src="/js/offer-signing.js"></script>
+<script src="/js/document-workspace.js"></script>
+<link rel="stylesheet" href="/css/pdf-utilities.css">
+<script src="/js/pdf-utilities-core.js"></script>
+<script src="/js/pdf-utilities.js"></script>
+<link rel="stylesheet" href="/css/applicant-package.css">
+<script src="/js/applicant-package-core.js"></script>
+<script src="/js/applicant-package.js"></script>
+<link rel="stylesheet" href="/css/executive-workspace.css">
+<script src="/js/executive-workspace.js"></script>
+<link rel="stylesheet" href="/css/enterprise-finish.css">
+<script src="/js/interface-polish.js"></script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+/* Full legacy R-00–R-05 Supabase migration acceptance; synthetic isolated browser. */
+'use strict';
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve('public');
+const vendor=[
+ [/\/jszip@/,'jszip/dist/jszip.min.js'],[/\/pizzip\//,'pizzip/dist/pizzip.js'],
+ [/\/docxtemplater\//,'docxtemplater/build/docxtemplater.js'],[/\/file-saver@/,'file-saver/dist/FileSaver.min.js'],
+ [/\/papaparse@/,'papaparse/papaparse.min.js'],[/\/pdf-lib@/,'pdf-lib/dist/pdf-lib.min.js'],
+ [/\/xlsx@/,'xlsx/dist/xlsx.full.min.js'],[/\/chart\.js@/,'chart.js/dist/chart.umd.js']
+];
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ const page=await browser.newPage({viewport:{width:1366,height:900}});
+ page.setDefaultTimeout(18000);
+ const pageErrors=[],forbidden=[];
+ page.on('pageerror',e=>pageErrors.push(e.message));
+ await page.addInitScript(()=>{
+   const uuid='11111111-1111-4111-8111-111111111111',mail='admin@example.invalid';
+   const user={id:uuid,email:mail,email_confirmed_at:'2026-12-17T00:00:00Z',user_metadata:{full_name:'Synthetic Admin'}};
+   const profile={user_id:uuid,email:mail,display_name:'Synthetic Admin',role:'super_admin',approval_status:'approved',
+     disabled:false,client_scopes:null,email_verified:true};
+   const cases=Array.from({length:8},(_,i)=>({
+     id:'RC-'+String(i+1).padStart(6,'0'),client:'DEMO CLIENT',
+     name:'SYNTHETIC CANDIDATE '+i,position:'TEST POSITION',
+     passport:'SYNTHETIC-'+i,nationality:'FILIPINO',stage:'PENDING OFFER LETTER',
+     candidateProfileId:'22222222-2222-4222-8222-'+String(i+1).padStart(12,'0'),
+     createdAt:'2026-12-17T00:00:00Z',updatedAt:'2026-12-17T00:00:00Z',
+     requestDate:'2026-12-17'
+   }));
+   const visas=[{id:'VR-000001',client:'DEMO CLIENT',visaCategory:'ENGINEER',fullName:'SYNTHETIC CANDIDATE 0',
+     sponsorId:'FAKE-123',visaDocumentNumber:'FAKE-789',passport:'SYNTHETIC-0',
+     linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'}];
+   let signedIn=false,revision=1;
+   let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:3,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
+   window.__supabaseTest={get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;}};
+   window.SafwatSupabase={
+     currentUser:async()=>signedIn?user:null,profile:async()=>signedIn?profile:null,
+     client:async()=>({auth:{
+       getSession:async()=>({data:{session:{access_token:'synthetic'}}}),
+       refreshSession:async()=>({data:{session:{access_token:'synthetic'}}}),
+       resend:async()=>({error:null}),updateUser:async()=>({error:null})
+     }}),
+     signIn:async()=>{signedIn=true;return profile;},signOut:async()=>{signedIn=false;},
+     signUp:async()=>({}),resetPassword:async()=>true,
+     loadWorkspace:async()=>{if(!signedIn)throw Error('Not authorized');return{version:revision,data:JSON.parse(JSON.stringify(db))};},
+     saveWorkspace:async(data,expected)=>{if(!signedIn||expected!==revision)throw Error('Stale Supabase revision');
+       const originalIds=db.recruitmentCases.map(c=>c.candidateProfileId);
+       if(originalIds.some((id,i)=>data.recruitmentCases[i]?.candidateProfileId!==id))throw Error('Candidate identity changed');
+       db=JSON.parse(JSON.stringify(data));revision++;window.__supabaseTest.saved.push(db);return{version:revision};},
+     pendingStaff:async()=>[],updateStaff:async()=>({}),candidateHistory:async()=>({processes:[]})
+   };
+ });
+ await page.route('**/*',route=>{
+   const url=new URL(route.request().url());
+   if(url.origin==='https://safwat.test'){
+     const rel=url.pathname.slice(1)||'supabase-full.html';
+     if(rel==='js/supabase-backend.js')return route.fulfill({contentType:'text/javascript',body:'/* Synthetic Supabase backend installed in pre-script */'});
+     const file=path.resolve(root,rel),mime=({'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'})[path.extname(file)]||'application/octet-stream';
+     if(!file.startsWith(root+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:'Missing test asset'});
+     return route.fulfill({contentType:mime,body:fs.readFileSync(file)});
+   }
+   const match=vendor.find(([p])=>p.test(url.pathname));
+   if(match){const file=path.resolve('node_modules',match[1]);if(fs.existsSync(file))return route.fulfill({contentType:'text/javascript',body:fs.readFileSync(file)});}
+   if(url.hostname==='fonts.googleapis.com')return route.fulfill({contentType:'text/css',body:''});
+   forbidden.push(url.href);return route.abort();
+ });
+ try{
+   await page.goto('https://safwat.test/supabase-full.html',{waitUntil:'load',timeout:25000});
+   await page.waitForFunction(()=>!!window.EntAuth?.authInstance);
+   assert.equal(await page.locator('.app').evaluate(el=>getComputedStyle(el).visibility),'hidden');
+   await page.locator('#entAuthEmail').fill('admin@example.invalid');
+   await page.locator('#entAuthPassword').fill('synthetic-password');
+   await page.locator('#entAuthPrimary').click();
+   await page.waitForFunction(()=>document.body.classList.contains('ent-authenticated'));
+   await page.waitForFunction(()=>window.DB?.recruitmentCases?.length===8);
+   assert.equal(await page.evaluate(()=>window.EntRbac?.myRecord?.role),'admin');
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
+   for(const tab of ['home','pipeline','visa','operations','client-status']){
+     await page.locator('[data-tab="'+tab+'"]').first().click();
+     assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),true,'Authorization remained active: '+tab);
+   }
+   // R-00 is deliberately hidden by an existing navigation patch on some viewports.
+   const r00=page.locator('[data-tab="database"]').first();
+   if(await r00.isVisible())await r00.click();
+   else assert.equal(await r00.count(),1,'R-00 remains registered in the full application');
+   assert.deepEqual(forbidden.filter(u=>/firebaseio\.com|firebasedatabase\.app|identitytoolkit\.googleapis\.com/.test(u)),[]);
+   assert.equal(pageErrors.length,0,'Unexpected full-app script errors: '+pageErrors.slice(0,5).join('; '));
+   await page.evaluate(()=>window.firebase.auth().signOut());
+   await page.waitForFunction(()=>!document.body.classList.contains('ent-authenticated')&&!window.DB);
+   assert.equal(await page.evaluate(()=>window.DB),null);
+   console.log('Supabase full legacy UI synthetic PASS: no Firebase SDK, approved sign-in, R-00–R-05 navigation, server profile and signout.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
