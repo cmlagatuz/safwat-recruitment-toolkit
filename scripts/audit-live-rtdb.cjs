@@ -69,9 +69,19 @@ async function main(){
     }finally{clearTimeout(timeout);}
   }
   try{
-    const tokenResult=await credential.getAccessToken();
+    // Firebase's RTDB REST endpoint specifically requires BOTH scopes.
+    // Admin SDK's default Cloud Platform token can return HTTP 401 here.
+    const {JWT}=require('google-auth-library');
+    const oauth=new JWT({
+      email:account.client_email,key:account.private_key,
+      scopes:[
+        'https://www.googleapis.com/auth/userinfo.email',
+        'https://www.googleapis.com/auth/firebase.database'
+      ]
+    });
+    const tokenResult=await oauth.authorize();
     const token=tokenResult.access_token;
-    if(!token)throw Error('Firebase service account did not obtain an OAuth access token');
+    if(!token)throw Error('Firebase service account did not obtain scoped OAuth credentials');
     // Read the immutable envelope version before and after the full JSON fetch;
     // refuse parity when staff saved during the audit.
     const before=await boundedRead('safwat/databases/main/version',token);
