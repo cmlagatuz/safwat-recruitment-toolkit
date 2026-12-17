@@ -35,6 +35,20 @@ td{overflow-wrap:anywhere}td button{white-space:nowrap}.stats{display:flex;gap:1
 </main>
 <dialog id="editDialog"><form id="editForm"><h2 id="editTitle"></h2><p class="muted">Change only the fields you intend to update. All other fields remain unchanged.</p><div id="editFields"></div><p id="editError" role="alert"></p><div class="bar"><button id="saveEdit">Save to Supabase</button><button id="cancelEdit" type="button">Cancel</button></div></form></dialog>
 <dialog id="historyDialog" aria-labelledby="historyTitle"><h2 id="historyTitle">Candidate History</h2><div id="historyContent"></div><button id="historyClose" type="button">Close history</button></dialog>
+<dialog id="reprocessDialog" aria-labelledby="reprocessTitle">
+<form id="reprocessForm">
+<h2 id="reprocessTitle">Start new recruitment process</h2>
+<p id="reprocessCandidate" class="muted"></p>
+<p class="muted">This creates a separate process using the same permanent Candidate ID. Old visa documents, medical dates, stages, salary and deployment data are never copied.</p>
+<label>Name<input id="newName" required maxlength="200"></label>
+<label>Nationality<input id="newNationality" maxlength="120"></label>
+<label>Passport Number<input id="newPassport" maxlength="80"></label>
+<label>Birth Date (recorded value)<input id="newBirthDate" maxlength="50"></label>
+<label>Client (same authorized client)<input id="newClient" required readonly></label>
+<label>New position<input id="newPosition" maxlength="150"></label>
+<p id="reprocessError" role="alert"></p>
+<div class="bar"><button id="createProcess" type="submit">Create new process</button><button id="cancelProcess" type="button">Cancel</button></div>
+</form></dialog>
 <dialog id="pdfDialog"><h2>Private visa PDF</h2><iframe id="pdfFrame" title="Private visa PDF preview" style="width:100%;height:65vh;border:none"></iframe><button id="closePdf" type="button">Close</button></dialog>
 <script src="/js/supabase-backend.js"></script><script src="/js/supabase-workspace.js"></script>
 </body></html>
