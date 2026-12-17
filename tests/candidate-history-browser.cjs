@@ -65,7 +65,9 @@ const records={
     window.EntRbac={myRecord:{uid:'staff-synthetic',role:'editor'}};
     window._entStartNewProcess=(source)=>{window.__newProcessSource=source.id;return true;};
   });
+  await page.locator('#ctClose').click();
   await page.locator('#ctRefresh').click();
+  await page.locator('#ctRows [data-ct-ordinal="1"]').click();
   await page.waitForFunction(()=>document.querySelector('.ct-candidate-id')?.textContent.includes('CAN-000001'));
   assert.match(await page.locator('.ct-candidate-id').innerText(),/CAN-000001/);
   const newBtn=page.locator('.ct-new-process');
