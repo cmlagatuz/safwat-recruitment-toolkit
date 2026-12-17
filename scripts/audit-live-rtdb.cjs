@@ -51,21 +51,45 @@ async function main(){
   let account;
   try{account=JSON.parse(raw);}catch{throw Error('Firebase service-account configuration is invalid');}
   const admin=require('firebase-admin');
-  const app=admin.initializeApp({
-    credential:admin.credential.cert(account),
-    databaseURL:'https://safwat-recruitment-toolkit-default-rtdb.europe-west1.firebasedatabase.app'
-  },'read-only-supabase-migration-audit');
+  const credential=admin.credential.cert(account);
+  const app=admin.initializeApp({credential},'read-only-supabase-migration-audit');
+  const endpoint='https://safwat-recruitment-toolkit-default-rtdb.europe-west1.firebasedatabase.app';
+  async function boundedRead(path,token){
+    // REST GET avoids the persistent RTDB WebSocket (which can hang behind
+    // GitHub Actions outbound proxies) and never grants client write access.
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),45000);
+    try{
+      const response=await fetch(endpoint+'/'+path+'.json',{
+        method:'GET',headers:{Authorization:'Bearer '+token,'Accept':'application/json'},
+        signal:controller.signal
+      });
+      if(!response.ok)throw Error('Firebase source read failed with HTTP '+response.status);
+      return await response.json();
+    }finally{clearTimeout(timeout);}
+  }
   try{
+    const tokenResult=await credential.getAccessToken();
+    const token=tokenResult.access_token;
+    if(!token)throw Error('Firebase service account did not obtain an OAuth access token');
+    // Read the immutable envelope version before and after the full JSON fetch;
+    // refuse parity when staff saved during the audit.
+    const before=await boundedRead('safwat/databases/main/version',token);
     const [dbSnap,accountsSnap]=await Promise.all([
-      admin.database(app).ref('safwat/databases/main').once('value'),
-      admin.database(app).ref('safwat/users').once('value')
+      boundedRead('safwat/databases/main',token),
+      boundedRead('safwat/users',token)
     ]);
+    const after=await boundedRead('safwat/databases/main/version',token);
+    if(before!==after)throw Error('Firebase changed during source audit; read again before cutover');
     let authCount=null,authState='available';
     try{
       let nextPageToken;
       authCount=0;
       do{
-        const page=await admin.auth(app).listUsers(1000,nextPageToken);
+        const page=await Promise.race([
+          admin.auth(app).listUsers(1000,nextPageToken),
+          new Promise((_,reject)=>setTimeout(()=>reject(Error('Auth account inventory unavailable')),15000))
+        ]);
         authCount+=page.users.length;
         nextPageToken=page.pageToken;
       }while(nextPageToken);
@@ -74,7 +98,7 @@ async function main(){
       authCount=null;
       console.warn('Firebase Auth account count unavailable; no account data logged.');
     }
-    const result=summary(dbSnap.val(),accountsSnap.val(),authCount,authState);
+    const result=summary(dbSnap,accountsSnap,authCount,authState);
     console.log('SAFWAT_FIREBASE_READONLY_AUDIT '+JSON.stringify(result));
     if(!result.baselineMatch){
       console.warn('::warning::Firebase operational data differs from the imported Supabase snapshot. A final delta import is required before switching writes.');
