@@ -28,8 +28,8 @@ function setTab(which){
 function recordRows(){return state.envelope?.data?.[state.mode==='cases'?'recruitmentCases':'visaRecords']||[];}
 function valueOf(rec,keys){for(const key of keys){if(rec[key]!=null&&text(rec[key]).trim())return text(rec[key]);}return '';}
 const cols={
- cases:[['id','Applicant ID',['id']],['name','Name',['name','candidateName','nameEnglish']],['passport','Passport',['passportNumber','passport']],['client','Client',['client']],['position','Position',['position']],['stage','Recruitment Stage',['recruitmentStage','stage']],['agency','Agency',['agency','agentOffice']]],
- visas:[['id','Visa ID',['id']],['name','Name',['candidateName','name']],['passport','Passport',['passportNumber','passport']],['client','Client',['client']],['document','Visa Document Number',['visaDocumentNumber']],['sponsor','Sponsor ID',['sponsorId']],['status','Visa Status',['status']]]
+ cases:[['id','Applicant ID',['id']],['name','Name',['name','candidateName','nameEnglish']],['passport','Passport',['passport','passportNumber']],['client','Client',['client']],['position','Position',['position']],['stage','Recruitment Stage',['stage','recruitmentStage']],['agency','Agency',['agency','agentOffice']]],
+ visas:[['id','Visa ID',['id']],['name','Name',['fullName','candidateName','name']],['passport','Passport',['passportNumber','passport']],['client','Client',['client']],['document','Visa Document Number',['visaDocumentNumber']],['sponsor','Sponsor ID',['sponsorId']],['status','Visa Status',['statusVisa','status']]]
 };
 function renderRecords(resetClient){
   if(!state.envelope)return;
@@ -106,8 +106,8 @@ async function signOut(){
   catch(e){message(e.message,'error');}
 }
 const editable={
-  cases:[['name','Name'],['passportNumber','Passport Number'],['position','Position'],['recruitmentStage','Recruitment Stage'],['agency','Agency / Office'],['remarks','Remarks']],
-  visas:[['visaDocumentNumber','Visa Document Number'],['sponsorId','Sponsor ID'],['category','Visa Category'],['status','Status'],['expiry','Expiry Date'],['remarks','Remarks']]
+  cases:[['name','Name'],['passport','Passport Number'],['position','Position'],['stage','Recruitment Stage'],['agency','Agency / Office'],['notes','Remarks']],
+  visas:[['visaDocumentNumber','Visa Document Number'],['sponsorId','Sponsor ID'],['visaCategory','Visa Category'],['statusVisa','Status'],['expirationDate','Expiry Date'],['notes','Remarks']]
 };
 let editing=null;
 function openEditor(index){
@@ -249,7 +249,7 @@ function openReprocess(source,sourceIndex,candidateId){
   // Only personal identity may be suggested from the old case.
   // Do not copy old medical, visa, stage, documents, dates or salary.
   $('newName').value=text(source.name||'');
-  $('newPassport').value=text(source.passportNumber||'');
+  $('newPassport').value=text(source.passport||source.passportNumber||'');
   $('newNationality').value=text(source.nationality||'');
   $('newBirthDate').value=text(source.birthDate||'');
   $('newClient').value=text(source.client||'');
@@ -274,7 +274,7 @@ async function saveReprocess(e){
   const id=nextProcessId(incoming.recruitmentCases);
   const newCase={
     id,candidateProfileId:context.candidateId,
-    name,client,passportNumber:$('newPassport').value.trim(),
+    name,client,passport:$('newPassport').value.trim(),
     nationality:$('newNationality').value.trim(),
     birthDate:$('newBirthDate').value.trim(),
     position:$('newPosition').value.trim(),
