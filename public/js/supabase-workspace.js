@@ -225,7 +225,7 @@ function closeHistory(){
 function nextProcessId(cases){
   const used=new Set(cases.filter(Boolean).map(c=>text(c.id)));
   let max=0;
-  for(const id of used){const m=/^RC-(\\d+)$/.exec(id);if(m)max=Math.max(max,Number(m[1]));}
+  for(const id of used){const m=/^RC-(\d+)$/.exec(id);if(m)max=Math.max(max,Number(m[1]));}
   let candidate;
   do{max++;candidate='RC-'+String(max).padStart(6,'0');}while(used.has(candidate));
   return candidate;
