@@ -14,7 +14,7 @@ Authoritative design evidence: [SUPABASE_SCHEMA_REVIEW.md](SUPABASE_SCHEMA_REVIE
 ## Completed
 
 1. Imported the user-provided 2026-12-17 R-00 database JSON, source SHA-256 `ec13485bdc485dfc1837b2c2177d1746ab97eba7ccc527426e869785e3f1d493`, size 6,542,929 bytes.
-2. Created seven distinct RLS-protected application tables: `staff_profiles`, `recruitment_cases`, `visa_records`, `campaigns`, `ceo_cases`, `audit_events`, `workspace_state`. Counts: 0, 2,201, 2,671, 5, 22, 2,000, 1 respectively.
+2. Created seven distinct RLS-protected application tables initially: `staff_profiles`, `recruitment_cases`, `visa_records`, `campaigns`, `ceo_cases`, `audit_events`, `workspace_state`. Counts: 0, 2,201, 2,671, 5, 22, 2,000, 1 respectively.
 3. Verified byte-matched source snapshot and exact JSONB source-to-relational roundtrip in one database transaction. Preserved case and visa entry order, historical and Arabic fields, all 2,000 audit events, one duplicate case ID and three visas with blank clients. Dropped the old snapshot after passing parity.
 4. Validated and materialized 1,216 unambiguous same-client reciprocal visa→recruitment foreign keys. Kept nine broken links from each direction and one inconsistent reverse reference for manual review.
 5. Established a single private `visa-pdfs` Storage bucket (15 MiB PDF limit). File paths use **globally unique stable visa IDs** rather than array ordinals. Role/client/approval RLS controls read, upload, replacement and safe delete/rollback. No public document links, no duplicate `visa_documents` table.
@@ -22,6 +22,9 @@ Authoritative design evidence: [SUPABASE_SCHEMA_REVIEW.md](SUPABASE_SCHEMA_REVIE
 7. Implemented protected `safwat_workspace_load()` and revision-CAS atomic `safwat_workspace_save()` RPCs for the legacy data contract. SQL writers are restricted to verified, approved, unrestricted editors/admins.
 8. Added **staged** browser adapter `public/js/supabase-backend.js` for Supabase sign-in/signup, approval, full workspace RPC, private PDF upload/view, and one-time login transition. Its unit tests are in `tests/supabase-backend.test.js`. **The adapter is not yet loaded by the production HTML.**
 9. Destination audit: `get_advisors` returned no security or performance findings. Unauthenticated SQL access denied. Authenticated sessions without an approved profile saw zero operational rows. No synthetic production user created.
+
+## Candidate History addition (2026-12-17)
+One additional identity-only table `candidate_profiles` now holds 2,201 stable candidate IDs (8 application tables total). A case has a real identity foreign key, repeat cases may share one verified ID, and R-05 history and guarded reprocessing were added to PR #33. Existing visa links and all historic records remain intact. SQL sandbox tests passed; UI and real Supabase staff acceptance depend on the remaining backend cutover. See [CANDIDATE_HISTORY.md](CANDIDATE_HISTORY.md).
 
 ## Outstanding production blockers
 
@@ -45,3 +48,7 @@ Do not claim the live website uses Supabase yet. Preserve current Firebase data/
 6. `supabase/migrations/20261217050000_pdf_upload_rollback.sql`: editor own-object cleanup on failed record commit.
 
 **Important:** These migrations have already been applied to the Safwat Supabase project. The conversion migration expects the original imported snapshot and is not a blank-project seed script. Do not replay it against the already-normalized live project.
+
+7. `supabase/migrations/20261217060000_candidate_identity_history.sql`: identity-only table, safe one-to-one backfill, RLS, history RPC, guarded writes and audited correction.
+8. `supabase/migrations/20261217070000_candidate_profile_creator_fk_index.sql`: creator FK index.
+9. `supabase/migrations/20261217080000_unique_process_identity.sql`: exact source identity uniqueness for corrections.
