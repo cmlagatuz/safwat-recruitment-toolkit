@@ -59,7 +59,12 @@ function fingerprintSections(db){
     auditStatistics:auditFingerprint(meta?.audit),
     auditChunkSha256:Array.isArray(meta?.audit)?
       Array.from({length:Math.ceil(meta.audit.length/CHUNK_SIZE)},(_,i)=>
-        digest(meta.audit.slice(i*CHUNK_SIZE,(i+1)*CHUNK_SIZE))):[]};
+        digest(meta.audit.slice(i*CHUNK_SIZE,(i+1)*CHUNK_SIZE))):[],
+    auditWindows:Array.isArray(meta?.audit)?
+      Array.from({length:6},(_,k)=>({
+        dropFirst:digest(meta.audit.slice(k)),
+        dropLast:digest(meta.audit.slice(0,meta.audit.length-k))
+      })):[]};
 }
 function summary(snapshot,registered,authCount,authState){
   if(!snapshot||typeof snapshot!=='object'||!snapshot.data||!Array.isArray(snapshot.data.recruitmentCases)||!Array.isArray(snapshot.data.visaRecords))
