@@ -86,6 +86,7 @@ const markup=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<
   page.once('dialog',d=>d.accept());
   await page.locator('#createProcess').click();
   await page.waitForFunction(()=>document.getElementById('reprocessDialog').open===false);
+  await page.waitForFunction(()=>document.getElementById('nCases').textContent==='2');
   assert.equal(await page.evaluate(()=>window.__writes.length),2);
   const created=await page.evaluate(()=>window.__writes[1].recruitmentCases[1]);
   assert.equal(created.candidateProfileId,'22222222-2222-4222-8222-222222222222');
