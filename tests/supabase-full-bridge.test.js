@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const html=fs.readFileSync('public/supabase-full.html','utf8');
 const bridge=fs.readFileSync('public/js/supabase-firebase-bridge.js','utf8');
-const loader=fs.readFileSync('public/js/legacy/011-cloudfirstv250.js','utf8');
+const loader=fs.readFileSync('public/js/supabase-cloudfirst.js','utf8');
 function fixture(){
  let signedIn=false, revision=1, saved=[], listeners=[];
  const user={id:'11111111-1111-4111-8111-111111111111',email:'owner@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
@@ -30,10 +30,10 @@ function fixture(){
  return{root,backend,user,staff,saved,allow:v=>allowed=v,login:async()=>root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic'),getData:()=>data};
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
- assert.match(html,/<script src="\\/js\\/supabase-backend\\.js"/);
- assert.match(html,/<script src="\\/js\\/supabase-firebase-bridge\\.js"/);
+ assert.match(html,/<script src="\/js\/supabase-backend\.js"/);
+ assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
- assert.doesNotMatch(bridge,/https:\\/\\/[^\s'"]*firebasedatabase/);
+ assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
  assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
  assert.match(loader,/if \(window\.SafwatSupabaseBridge\) return null;/);
  assert.match(loader,/if \(window\.SafwatSupabaseBridge\) return;/);
