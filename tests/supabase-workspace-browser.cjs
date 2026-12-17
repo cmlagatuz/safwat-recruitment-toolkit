@@ -19,8 +19,8 @@ const markup=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<
    const profile={...user,user_id:user.id,role:'super_admin',approval_status:'approved',email_verified:true,disabled:false,client_scopes:null};
    let authorized=false;
    let doc={version:1,data:{
-    recruitmentCases:[{id:'RC-001',name:'SYNTHETIC PERSON',client:'DEMO CLIENT',passportNumber:'SYN-PASSPORT',recruitmentStage:'MEDICAL',position:'TECHNICIAN',createdAt:'2026-12-17T00:00:00.000Z',candidateProfileId:'22222222-2222-4222-8222-222222222222'}],
-    visaRecords:[{id:'VR-001',client:'DEMO CLIENT',visaDocumentNumber:'SYN-VISA-1',status:'UNUSED',linkedRecruitmentCaseId:'RC-001'}],
+    recruitmentCases:[{id:'RC-001',name:'SYNTHETIC PERSON',client:'DEMO CLIENT',passport:'SYN-PASSPORT',recruitmentStage:'MEDICAL',position:'TECHNICIAN',createdAt:'2026-12-17T00:00:00.000Z',candidateProfileId:'22222222-2222-4222-8222-222222222222'}],
+    visaRecords:[{id:'VR-001',client:'DEMO CLIENT',visaDocumentNumber:'SYN-VISA-1',statusVisa:'UNUSED',linkedRecruitmentCaseId:'RC-001'}],
     campaigns:[],ceoCases:[],customStages:[],meta:{audit:[]}
    }};
    window.__writes=[];
@@ -91,6 +91,8 @@ const markup=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<
   assert.equal(created.candidateProfileId,'22222222-2222-4222-8222-222222222222');
   assert.equal(created.position,'SECOND NEW POSITION');
   assert.equal(created.client,'DEMO CLIENT');
+  assert.equal(created.passport,'SYN-PASSPORT');
+  assert.equal(created.passportNumber,undefined);
   assert.equal(created.linkedVisaId,undefined);
   assert.equal(created.stage,undefined);
   assert.equal(created.medicalStatus,undefined);
