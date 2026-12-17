@@ -6,10 +6,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve('public');
 const vendor=[
- [/\\/jszip@/,'jszip/dist/jszip.min.js'],[/\\/pizzip\\//,'pizzip/dist/pizzip.js'],
- [/\\/docxtemplater\\//,'docxtemplater/build/docxtemplater.js'],[/\\/file-saver@/,'file-saver/dist/FileSaver.min.js'],
- [/\\/papaparse@/,'papaparse/papaparse.min.js'],[/\\/pdf-lib@/,'pdf-lib/dist/pdf-lib.min.js'],
- [/\\/xlsx@/,'xlsx/dist/xlsx.full.min.js'],[/\\/chart\\.js@/,'chart.js/dist/chart.umd.js']
+ [/\/jszip@/,'jszip/dist/jszip.min.js'],[/\/pizzip\//,'pizzip/dist/pizzip.js'],
+ [/\/docxtemplater\//,'docxtemplater/build/docxtemplater.js'],[/\/file-saver@/,'file-saver/dist/FileSaver.min.js'],
+ [/\/papaparse@/,'papaparse/papaparse.min.js'],[/\/pdf-lib@/,'pdf-lib/dist/pdf-lib.min.js'],
+ [/\/xlsx@/,'xlsx/dist/xlsx.full.min.js'],[/\/chart\.js@/,'chart.js/dist/chart.umd.js']
 ];
 (async()=>{
  const browser=await chromium.launch({headless:true});
