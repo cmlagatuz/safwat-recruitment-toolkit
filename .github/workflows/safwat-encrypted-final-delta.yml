@@ -1,0 +1,27 @@
+name: One-time encrypted Safwat Firebase business delta
+on:
+  push:
+    branches: [chatgpt/safwat-encrypted-final-delta-20261217]
+    paths:
+      - scripts/one-time-encrypted-delta.cjs
+      - scripts/one-time-safwat-baseline-hashes.json
+      - scripts/one-time-safwat-delta-public.crt
+      - .github/workflows/safwat-encrypted-final-delta.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  encrypted-read-only-delta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Firebase read-only token provider
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund firebase-admin@13.2.0 google-auth-library@10.9.1
+      - name: Compare and encrypt changed business rows (no plaintext in logs)
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: node scripts/one-time-encrypted-delta.cjs
