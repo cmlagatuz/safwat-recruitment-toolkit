@@ -29,6 +29,12 @@ Supabase Auth URL settings were configured in the connected Edge session on 2026
 ## Candidate History addition (2026-12-17)
 One additional identity-only table `candidate_profiles` now holds 2,201 stable candidate IDs (8 application tables total). A case has a real identity foreign key, repeat cases may share one verified ID, and R-05 history and guarded reprocessing were added to PR #33. Existing visa links and all historic records remain intact. SQL sandbox tests passed; UI and real Supabase staff acceptance depend on the remaining backend cutover. See [CANDIDATE_HISTORY.md](CANDIDATE_HISTORY.md).
 
+## 2026-12-17 browser-native Supabase workspace (staged)
+
+A new **/supabase-workspace.html** route loads /js/supabase-backend.js and /js/supabase-workspace.js. It contains no Firebase SDK or Firebase RTDB API; it signs staff in with Supabase Auth, gates on verified and approved server profiles, loads the existing normalized database through RLS-protected RPC, lists R-01 and R-02 records with client search, edits selected fields via revision-checked atomic RPC, privately uploads/previews visa PDFs through Supabase Storage, clears local screen state on sign-out, and manages approvals through the audited server RPC. Test: tests/supabase-workspace.test.js.
+
+**This is not the legacy app migration or production home route.** It remains a draft feature, not accessible on Firebase Hosting until GitHub main deploys. It cannot be accepted with zero actual staff Auth users or an unreconciled live Firebase database. Existing R-00/R-05/utility workflows still need parity before replacing public/index.html. The original live Firebase Auth + RTDB are preserved to avoid locking out staff.
+
 ## Outstanding production blockers
 
 - **No Supabase Auth users** (0) and no approved staff profiles (0). The uploaded R-00 database export does not contain the Firebase Authentication identity directory or the existing role/approval registry. Need secure authorized Firebase staff inventory and matching Supabase Auth onboarding/reset invitations; the account owner must activate and approve a verified administrator before cutover. Never silently promote the first signer.
