@@ -353,7 +353,7 @@
       await window.SafwatSupabase.uploadAndLinkVisa(data,version,visa.id,file);
       if(!editable()||window.firebase?.auth?.().currentUser?.uid!==uid||
          state.client!==client||state.ordinal!==ordinal)return;
-      const remote=await window._entCloudDirectLoad();
+      const remote=await window.SafwatSupabaseBridge.read('safwat/databases/main',true);
       if(!remote?.data)throw Error('Attachment saved but database refresh was unavailable.');
       window.EntCloud._activate(remote.data,false,remote.version);
       if(typeof window._entRefreshAllViews==='function')window._entRefreshAllViews();
