@@ -24,6 +24,8 @@
       });
     },
     async save(data) {
+      // Candidate payloads are never placed in offline IndexedDB on the Supabase route.
+      if (window.SafwatSupabaseBridge) return;
       try {
         const d = await this._open();
         const tx = d.transaction(IDB_STORE, 'readwrite');
@@ -31,6 +33,8 @@
       } catch (e) { console.warn('cache save failed', e); }
     },
     async load() {
+      // A stale local copy must never bypass current Supabase RLS or revocation.
+      if (window.SafwatSupabaseBridge) return null;
       try {
         const d = await this._open();
         return new Promise(resolve => {
