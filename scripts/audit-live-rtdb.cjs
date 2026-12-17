@@ -15,6 +15,29 @@ function canonical(value){
 function digest(data){
   return crypto.createHash('sha256').update(canonical(data)).digest('hex');
 }
+// A bounded privacy-preserving fingerprint comparison. No record text,
+// passport numbers, names, IDs, or document values may enter GitHub logs.
+const SECTION_NAMES=Object.freeze(['recruitmentCases','visaRecords','campaigns','ceoCases','customStages','meta']);
+const CHUNK_SIZE=250;
+function fingerprintSections(db){
+  const sectionSha256={};
+  for(const name of SECTION_NAMES){
+    sectionSha256[name]=Object.prototype.hasOwnProperty.call(db,name)?digest(db[name]):null;
+  }
+  const chunks={};
+  for(const name of ['recruitmentCases','visaRecords']){
+    const rows=db[name];
+    chunks[name]=Array.isArray(rows)?
+      Array.from({length:Math.ceil(rows.length/CHUNK_SIZE)},(_,i)=>
+        digest(rows.slice(i*CHUNK_SIZE,(i+1)*CHUNK_SIZE))):[];
+  }
+  const meta=db.meta;
+  const metaWithoutAudit=meta&&typeof meta==='object'&&!Array.isArray(meta)?
+    Object.fromEntries(Object.entries(meta).filter(([k])=>k!=='audit')):null;
+  return {sectionSha256,chunkSize:CHUNK_SIZE,chunkSha256:chunks,
+    metaWithoutAuditSha256:metaWithoutAudit===null?null:digest(metaWithoutAudit),
+    auditSha256:Array.isArray(meta?.audit)?digest(meta.audit):null};
+}
 function summary(snapshot,registered,authCount,authState){
   if(!snapshot||typeof snapshot!=='object'||!snapshot.data||!Array.isArray(snapshot.data.recruitmentCases)||!Array.isArray(snapshot.data.visaRecords))
     throw Error('Firebase workspace has no complete main envelope; cannot declare parity');
@@ -30,6 +53,7 @@ function summary(snapshot,registered,authCount,authState){
   const head=digest(db);
   return {
     baselineMatch:head===EXPECTED_SOURCE_SHA256,
+    fingerprints:fingerprintSections(db),
     sourceSha256:head,
     baselineSha256:EXPECTED_SOURCE_SHA256,
     version:Number.isFinite(Number(snapshot.version))?Number(snapshot.version):null,
@@ -119,7 +143,7 @@ async function main(){
     await app.delete();
   }
 }
-module.exports={canonical,digest,summary,EXPECTED_SOURCE_SHA256};
+module.exports={canonical,digest,summary,fingerprintSections,EXPECTED_SOURCE_SHA256};
 if(require.main===module)main().catch(e=>{
   console.error('Safwat read-only audit failed: '+String(e.message||e).slice(0,250));
   process.exitCode=1;
