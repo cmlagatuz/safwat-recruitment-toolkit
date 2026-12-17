@@ -440,8 +440,14 @@
       nationality:String(source.nationality||''),birthDate:String(source.birthDate||''),
       requestDate:riyadhToday(),createdAt:stamp,updatedAt:stamp,
       stage:'PENDING OFFER LETTER'};
-    db.recruitmentCases.push(record);
     const beforeAudit=Array.isArray(db.meta?.audit)?db.meta.audit.length:null;
+    db.recruitmentCases.push(record);
+    if(Array.isArray(db.meta?.audit)){
+      db.meta.audit.push({
+        id:window.crypto.randomUUID(),action:'create',entity:'recruitmentCase',
+        entityId:newId,at:stamp,source:'supabase-r05-reprocessing'
+      });
+    }
     try{
       const ok=await window.dbSave();
       if(ok!==true)throw Error('Supabase did not confirm the new process.');
