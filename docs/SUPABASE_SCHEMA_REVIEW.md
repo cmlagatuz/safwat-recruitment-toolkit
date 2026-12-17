@@ -7,6 +7,7 @@ Reviewed and implemented 2026-12-17. Supabase organization **Safwat Al Khaleej C
 | Table | Sole responsibility | Imported rows | Relationship |
 | --- | --- | ---: | --- |
 | `staff_profiles` | Approved Safwat role, email and client scope | 0 | `user_id` FK → Supabase `auth.users.id` |
+| `candidate_profiles` | Permanent person identity (not a recruitment case) | 2,201 | `recruitment_cases.candidate_profile_id` FK → candidate_profiles.id |
 | `recruitment_cases` | R-02/R-05 applicant progress and fields | 2,201 | Stable source ordinal; duplicate legacy business IDs retained |
 | `visa_records` | R-01 visa allocation, identifiers, attached PDF reference | 2,671 | Optional verified `linked_case_row_no` FK → `recruitment_cases.row_no` |
 | `campaigns` | Recruitment campaign planning | 5 | Separate campaign ID; client text retained |
@@ -63,3 +64,7 @@ Verified on destination database: case/visa/campaign/CEO/audit row counts, 3 cus
 - A synthetic viewer restricted to the **AMERICANA** client was also tested inside a rolled-back transaction: exactly **1,359** recruitment records, **781** visa records and **3** campaign records were visible; 0 audit events, only the test user's own staff profile. These counts matched privileged same-client counts, proving other clients were excluded by actual PostgreSQL RLS.
 - An authenticated session with no approved profile was denied both the read RPC and write RPC with `42501`. Anonymous access to tables was rejected by SQL grants.
 - These are database-level acceptance tests, **not** a substitute for the real user/login, browser/UI and PDF bytes tests required before live cutover.
+
+
+## 2026-12-17 Addendum — Candidate History (one new responsibility)
+The schema now contains **8 application tables**. A new `candidate_profiles` table stores only permanent Candidate IDs and sequential references; it does not duplicate applicant or visa data. The 2,201 existing cases each received a unique Candidate ID, with zero automatic matches by passport or name. Historical cases now have a generated, indexed `candidate_profile_id` foreign key and normal saves cannot silently change existing Candidate IDs. Repeat applications can deliberately reuse a verified Candidate ID while keeping independent recruitment and visa rows. Details and the staged R-05 interface are documented in [CANDIDATE_HISTORY.md](CANDIDATE_HISTORY.md).
