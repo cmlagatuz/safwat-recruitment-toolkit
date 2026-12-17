@@ -18,6 +18,12 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-17 — Supabase owner activated and normalized schema history archived
+- The only reserved Super Administrator has genuinely confirmed their Supabase Auth email and been automatically approved. The live Safwat Supabase project has 2,201 recruitment cases, 2,671 visas, 2,201 stable Candidate IDs, 5 campaigns, 22 CEO cases and 2,000 audit events. A rolled-back owner-role read/save and synthetic new-case identity test passed without altering those records.
+- The app now exposes a tested, separate Supabase-only staff route `/supabase-workspace.html` (Supabase Auth/Postgres RPC/private Storage); the **legacy homepage remains on Firebase Auth/RTDB**. The complete application's production cutover is still outstanding, so never claim a full backend migration.
+- Preserve all ten already-applied Supabase migration SQL files as history under `supabase/migrations`, **not as scripts to replay** on the current live project. A raw Firebase JSON import would regenerate existing permanent Candidate IDs; reconcile source deltas while preserving Supabase identity mappings.
+- The first owner is the only Supabase account thus far; remaining staff identities, exact Firebase source delta, three physical visa PDF files, browser/feature parity, and a coordinated write freeze are final gates. See `docs/SUPABASE_PRODUCTION_CUTOVER.md`. Do not switch the homepage until all pass.
+
 ### 2026-12-16 — R-05 visa PDF candidate upload and view (local-only integration)
 - R-01 visa copies are stored in a browser-selected local File System Access folder. The Firebase RTDB record stores only `visaCopyFileName`, `visaCopyOriginalName` and `visaCopyUploadedAt`; there is no configured cloud upload/backend or Storage rules. R-05 now reuses those existing fields to upload one <=15 MB verified PDF from a linked same-client visa, to preview it in-browser, and to display its staff-only link in the live list and the offline HTML report immediately before Last Record Activity.
 - The offline HTML **does not include PDF bytes or download tokens**. Its link opens the authenticated R-05 candidate profile; staff must select the same original attachments folder. This is not a working link for outside clients or different computers without shared folder access; describe this honestly and do not invent public access.
