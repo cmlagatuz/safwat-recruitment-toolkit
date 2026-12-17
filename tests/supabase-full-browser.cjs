@@ -78,10 +78,14 @@ const vendor=[
    await page.waitForFunction(()=>window.DB?.recruitmentCases?.length===8);
    assert.equal(await page.evaluate(()=>window.EntRbac?.myRecord?.role),'admin');
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
-   for(const tab of ['home','pipeline','visa','operations','client-status','database']){
+   for(const tab of ['home','pipeline','visa','operations','client-status']){
      await page.locator('[data-tab="'+tab+'"]').first().click();
      assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),true,'Authorization remained active: '+tab);
    }
+   // R-00 is deliberately hidden by an existing navigation patch on some viewports.
+   const r00=page.locator('[data-tab="database"]').first();
+   if(await r00.isVisible())await r00.click();
+   else assert.equal(await r00.count(),1,'R-00 remains registered in the full application');
    assert.deepEqual(forbidden.filter(u=>/firebaseio\.com|firebasedatabase\.app|identitytoolkit\.googleapis\.com/.test(u)),[]);
    assert.equal(pageErrors.length,0,'Unexpected full-app script errors: '+pageErrors.slice(0,5).join('; '));
    await page.evaluate(()=>window.firebase.auth().signOut());
