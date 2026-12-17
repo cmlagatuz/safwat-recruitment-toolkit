@@ -33,3 +33,12 @@ test('Missing recruitment or visa arrays refuse to claim parity',()=>{
   assert.throws(()=>summary({data:{}},{},0,'available'),/no complete main envelope/);
   assert.throws(()=>summary({data:{recruitmentCases:[],visaRecords:{}}},{},0,'available'),/no complete main envelope/);
 });
+
+test('Source inspection uses bounded REST GET with OAuth, never live database writers or persistent listeners',()=>{
+  const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../scripts/audit-live-rtdb.cjs'),'utf8');
+  assert.match(source,/method:'GET'/);
+  assert.match(source,/headers:\{Authorization:'Bearer '/);
+  assert.match(source,/controller\.abort\(\),45000/);
+  assert.match(source,/safwat\/databases\/main\/version/);
+  assert.doesNotMatch(source,/admin\.database\(app\)|\.set\(|\.update\(|\.transaction\(/);
+});
