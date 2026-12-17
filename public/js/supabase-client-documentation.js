@@ -20,7 +20,7 @@
   const privateKeys = new Set(['passport','birthDate','passportIssue','passportExpiry',
     'medicalResult','medicalExpiry','medicalDate','individualVisa']);
   const state = { client:'', screen:'directory', ordinal:null, model:null,
-    page:0, download:null, active:false, restoring:false, sourceSignature:'' };
+    page:0, download:null, active:false, restoring:false, sourceSignature:'',historyEpoch:0 };
   const authenticated = () => document.body.classList.contains('ent-authenticated') &&
     Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
   function editable(){
@@ -123,7 +123,13 @@
   const pdfFileInput=node('input');
   pdfFileInput.id='ctVisaPdfInput';
   pdfFileInput.type='file';pdfFileInput.accept='.pdf,application/pdf';pdfFileInput.hidden=true;
-  portal.append(crumb,directory,project,profile,pdfDialog,pdfFileInput);
+  const historyDialog=node('dialog',undefined,'ct-history-dialog');
+  historyDialog.id='ctHistoryDialog';historyDialog.setAttribute('aria-label','Candidate History');
+  const historyContent=node('div');historyContent.id='ctHistoryContent';
+  const historyClose=node('button','Close history');historyClose.type='button';
+  historyClose.onclick=()=>historyDialog.close();
+  historyDialog.append(node('h3','Candidate History & Reprocessing'),historyContent,historyClose);
+  portal.append(crumb,directory,project,profile,pdfDialog,pdfFileInput,historyDialog);
   panel.append(portal);
   directory.append(picker);
   project.append(report);
@@ -212,7 +218,8 @@
     '<div><p class="ct-label">Applicant profile</p><h2 id="ctProfileTitle"></h2>' +
     '<p id="ctProfileSubtitle"></p></div></div>'+
     '<div class="ct-profile-actions"><button type="button" class="ct-manage-action" id="ctEditApplicant" hidden>Edit Applicant</button>'+
-    '<button type="button" class="ct-manage-action secondary" id="ctEditVisa" hidden>Edit Linked Visa</button></div>';
+    '<button type="button" class="ct-manage-action secondary" id="ctEditVisa" hidden>Edit Linked Visa</button>'+ 
+    '<button type="button" class="ct-manage-action secondary" id="ctHistory" hidden>Candidate History & Reprocessing</button></div>';
   profile.append(profileHeader);
   const editFeedback=node('p','', 'ct-edit-feedback');
   editFeedback.id='ctEditFeedback';
@@ -356,11 +363,108 @@
       if(authenticated())pdfMessage('Visa PDF not saved: '+(error?.message||'unknown error'));
     }finally{pdfFileInput.value='';}
   }
+  async function candidateHistory(){
+    const source=sourceRecord();
+    if(!authenticated()||!source?.candidateProfileId)return;
+    const identity=source.candidateProfileId,uid=window.firebase?.auth?.().currentUser?.uid;
+    const client=state.client,ordinal=state.ordinal,epoch=++state.historyEpoch,db=window.DB;
+    const active=()=>authenticated()&&window.firebase?.auth?.().currentUser?.uid===uid&&
+      window.DB===db&&client===state.client&&ordinal===state.ordinal&&
+      epoch===state.historyEpoch&&sourceRecord()===source;
+    historyContent.replaceChildren(node('p','Loading authorized history…'));
+    if(!historyDialog.open)historyDialog.showModal();
+    try{
+      const result=await window.SafwatSupabase.candidateHistory(identity);
+      if(!active())return;
+      if(result?.candidateId!==identity||!Array.isArray(result.processes))
+        throw Error('Candidate history is not accessible.');
+      const fragment=document.createDocumentFragment();
+      fragment.append(node('p',String(result.candidateReference||'Candidate ID')+' · '+
+        result.processes.length+' authorized process(es)'));
+      for(const p of result.processes){
+        const section=node('section',undefined,'ct-history-process');
+        section.append(node('h4',String(p.caseId||'Process not recorded')));
+        for(const [label,value] of [
+          ['Client',p.client],['Name',p.name],['Position',p.position],
+          ['Stage',p.stage],['Created',p.createdAt],['Visa',p.visaId],
+          ['Visa status',p.visaStatus]
+        ]){section.append(node('p',label+': '+(value==null||value===''?'Not recorded':String(value))));}
+        // Match exact identity, client, case id and timestamp; never use
+        // duplicate legacy business IDs as a lookup key by themselves.
+        const recs=safeRecords();
+        const matches=recs.map((r,i)=>({r,i})).filter(({r})=>r&&
+          r.candidateProfileId===identity&&r.client===p.client&&
+          r.id===p.caseId&&String(r.createdAt||'')===String(p.createdAt||''));
+        if(matches.length===1){
+          const view=node('button','Open this process');view.type='button';
+          view.addEventListener('click',()=>{if(!active())return;
+            historyDialog.close();goApplicant(matches[0].i,true);});
+          section.append(view);
+        }
+        fragment.append(section);
+      }
+      if(editable()){
+        const start=node('button','Start New Process');start.type='button';
+        start.addEventListener('click',()=>{if(active())startNewProcess(source);});
+        fragment.prepend(start);
+      }
+      historyContent.replaceChildren(fragment);
+    }catch(error){
+      if(active())historyContent.replaceChildren(node('p','Unable to load history: '+error.message));
+    }
+  }
+  async function startNewProcess(source){
+    if(!editable()||!source?.candidateProfileId||source!==sourceRecord())return;
+    const db=window.DB,uid=window.firebase?.auth?.().currentUser?.uid,client=state.client;
+    const initialRevision=window.SafwatSupabaseBridge?.currentVersion?.();
+    if(!Number.isSafeInteger(initialRevision))return;
+    // Explicitly re-confirm identity, and only suggest stable personal details.
+    const name=window.prompt('Name for new recruitment process (same permanent Candidate ID):',String(source.name||''));
+    if(name===null)return;
+    const position=window.prompt('Position for the new recruitment process:', '');
+    if(position===null)return;
+    if(!name.trim()||!position.trim()){
+      historyContent.append(node('p','A candidate name and new position are required.'));return;
+    }
+    if(!window.confirm('Create a separate recruitment case for this candidate? Previous visa, medical, stage, salary and deployment fields will NOT be copied.'))return;
+    if(!editable()||window.DB!==db||state.client!==client||source!==sourceRecord()||
+       window.firebase?.auth?.().currentUser?.uid!==uid||
+       window.SafwatSupabaseBridge?.currentVersion?.()!==initialRevision)return;
+    const used=new Set(db.recruitmentCases.filter(Boolean).map(r=>String(r.id||'')));
+    let counter=0;
+    for(const key of used){const match=/^RC-(\d+)$/.exec(key);if(match)counter=Math.max(counter,Number(match[1]));}
+    let newId;do{newId='RC-'+String(++counter).padStart(6,'0');}while(used.has(newId));
+    const stamp=new Date().toISOString();
+    const record={id:newId,client,candidateProfileId:source.candidateProfileId,
+      name:name.trim(),position:position.trim(),passport:String(source.passport||''),
+      nationality:String(source.nationality||''),birthDate:String(source.birthDate||''),
+      requestDate:riyadhToday(),createdAt:stamp,updatedAt:stamp,
+      stage:'PENDING OFFER LETTER'};
+    db.recruitmentCases.push(record);
+    const beforeAudit=Array.isArray(db.meta?.audit)?db.meta.audit.length:null;
+    try{
+      const ok=await window.dbSave();
+      if(ok!==true)throw Error('Supabase did not confirm the new process.');
+      historyDialog.close();state.historyEpoch++;
+      if(authenticated()&&window.DB===db&&state.client===client){
+        refreshFromLoaded(true);
+        $('csStatus').textContent='New recruitment process '+newId+' created under the existing permanent Candidate ID.';
+      }
+    }catch(error){
+      if(db===window.DB){
+        const index=db.recruitmentCases.indexOf(record);if(index>=0)db.recruitmentCases.splice(index,1);
+        // No local database record or process ID may survive a failed CAS.
+        if(beforeAudit!==null&&Array.isArray(db.meta?.audit))db.meta.audit.splice(beforeAudit);
+      }
+      if(authenticated())historyContent.append(node('p','New process not saved: '+error.message));
+    }
+  }
   function updateManageActions(){
     const yes=editable();
     $('ctAddApplicant').hidden=!(yes&&state.screen==='project');
     $('ctEditApplicant').hidden=!(yes&&state.screen==='applicant'&&sourceRecord());
     $('ctEditVisa').hidden=!(yes&&state.screen==='applicant'&&linkedVisaForCurrent());
+    $('ctHistory').hidden=!(authenticated()&&state.screen==='applicant'&&sourceRecord()?.candidateProfileId);
   }
   function show(view){
     if(view!=='applicant')closeInlineEditor();
@@ -375,7 +479,8 @@
     if(title){title.tabIndex=-1;title.focus({preventScroll:true});}
   }
   function scrub(){
-    closePdf();
+    state.historyEpoch++;if(historyDialog.open)historyDialog.close();
+    historyContent.replaceChildren();closePdf();
     // Revoke folder authority at session loss; R-01 also uses this handle.
     // There are no browser-held attachment folder permissions in Supabase mode.
     closeInlineEditor();
@@ -391,6 +496,7 @@
     show('directory');
   }
   function goDirectory(push){
+    state.historyEpoch++;if(historyDialog.open)historyDialog.close();
     if(!authenticated()){scrub();return;}
     revoke();
     state.client='';state.ordinal=null;state.model=null;state.page=0;
@@ -404,7 +510,8 @@
     if(push)pushRoute(routeDirectory);
     pageMessage.textContent='Choose a client card to open its applicant tracking table.';
   }
-  function sourceSignature() {
+  $('ctHistory').addEventListener('click',()=>void candidateHistory());
+    function sourceSignature() {
     if(!authenticated()||!state.client)return '';
     // In-memory copies are updated by the existing authenticated cloud sync.
     // Checking the selected client's records prevents a foreign client's
@@ -548,6 +655,7 @@
     return section;
   }
   function goApplicant(index,push){
+    state.historyEpoch++;if(historyDialog.open)historyDialog.close();
     if(!authenticated()||!state.client)return scrub();
     if(inlineActive()&&index!==state.ordinal)closeInlineEditor();
     announceEdit('');
