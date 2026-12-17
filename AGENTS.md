@@ -18,6 +18,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-17 — Initial Supabase leadership roles securely reserved (PR #33; not live)
+- At the user's direction, `c.lagatuz@safwahr.com` is reserved as **sole super_admin** (full application permissions, global client scope, staff governance); `b.cruz@safwahr.com` is reserved as **admin** (unrestricted operations, viewer/editor approvals but **no** self-promotion or owner/admin modification). The `super_admin` account cannot be disabled/demoted by another app user.
+- A Supabase Auth signup creates `viewer/pending` by default. Only an **unverified→verified email-confirmation UPDATE** in auth.users activates the two reserved roles, preventing an auto-confirmed insert from getting immediate privilege. Verify production Supabase email confirmation is ON before onboarding. No fake user accounts, passwords or invitation emails created. As of verification, 0 Supabase Auth users and 0 staff profiles.
+- All access derives from verified `auth.users` and server-managed `staff_profiles` roles. Direct authenticated UPDATE grants/policy removed; audited privileged `safwat_manage_staff` RPC enforces role hierarchy, owner protection, safe client scope assignments. Superadmin recognized by existing authorization, and staging JS adapter uses RPC rather than browser updates.
+- Transactional Supabase tests (rolled back) demonstrated reserved role activation, owner managing admins, Bryan approving editors but not changing owner/granting admins, and no direct role SQL grants. Security advisors reported zero findings; records unchanged. Details: `docs/SUPABASE_ADMIN_ACTIVATION.md`, migration `20261217090000_reserved_safwat_administrators.sql`. Firebase Hosting/old Auth remain live pending full cutover.
+
+
 ### 2026-12-17 — R-05 Candidate History / reprocessing in Supabase (PR #33; not live)
 - New **one-purpose** `candidate_profiles` table holds permanent person identity only; 2,201 existing cases each received its own Candidate ID (no passport/name auto-merges). `recruitment_cases` has a generated FK from `candidateProfileId`. All 2,201 historical processes and 1,216 prior verified visa links remain intact.
 - Same verified identity can link multiple distinct recruitment processes, each with its own visa, documents and milestones. Normal saves reject removal/reassignment of an existing Candidate ID; an approved admin-only revision-checked RPC handles explicit identity corrections with reason and audit entry.
