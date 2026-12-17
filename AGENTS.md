@@ -18,6 +18,14 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-17 — R-05 Candidate History / reprocessing in Supabase (PR #33; not live)
+- New **one-purpose** `candidate_profiles` table holds permanent person identity only; 2,201 existing cases each received its own Candidate ID (no passport/name auto-merges). `recruitment_cases` has a generated FK from `candidateProfileId`. All 2,201 historical processes and 1,216 prior verified visa links remain intact.
+- Same verified identity can link multiple distinct recruitment processes, each with its own visa, documents and milestones. Normal saves reject removal/reassignment of an existing Candidate ID; an approved admin-only revision-checked RPC handles explicit identity corrections with reason and audit entry.
+- R-05 adds Candidate History timeline and a **staged, Supabase-only** Start New Process action. The current R-02 editor copies only name, nationality, passport, birth date and client for review, retaining the permanent ID but no old visa/process status. Same-candidate passport repeats are expected in the duplicate UI; other identities still warn.
+- Server history RPC respects existing RLS client scopes; R-05 before Supabase activation remains client-scoped. Pure tests and Chromium synthetic acceptance added to GitHub CI. No public uploads, no extra document/history table.
+- Live Firebase site is **not** cut over: Supabase still lacks production Auth users/approved staff and actual referenced PDFs; complete account transition, authenticated UI/storage acceptance, final Firebase delta reconciliation and green GitHub CI before release. See `docs/CANDIDATE_HISTORY.md`.
+
+
 ### 2026-12-17 — Safwat normalized Supabase relational backend implemented (website cutover pending)
 - Target: **Safwat Al Khaleej Company** Supabase project `vmpgfvudnkuxqqwgyorh` (`ap-south-1`); Firebase **Hosting only after** full vetted cutover. Do not use StarApple accounts or a second storage provider.
 - R-00 JSON was imported, integrity checked and **losslessly normalized into seven distinct RLS-enabled tables**: staff_profiles (0), recruitment_cases (2,201), visa_records (2,671), campaigns (5), ceo_cases (22), audit_events (2,000) and workspace_state (1 with 3 custom stages). The original `workspace_snapshots` table was **dropped after exact JSONB roundtrip parity**, preventing duplicate storage.
