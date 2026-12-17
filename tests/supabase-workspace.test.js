@@ -35,3 +35,14 @@ test('account approval writes through audited server RPC only',()=>{
  assert.match(js,/await api\.updateStaff\(p\.user_id,/);
  assert.doesNotMatch(js,/\.from\(['"]staff_profiles['"]\).*\.update/);
 });
+
+test('read-only permanent Candidate History uses authorized RPC and exact process identity',()=>{
+ assert.match(html,/id="historyDialog"/);
+ assert.match(js,/await api\.candidateHistory\(candidateId\)/);
+ assert.match(js,/rec\.candidateProfileId===candidateId/);
+ assert.match(js,/rec\.id===process\.caseId&&rec\.client===process\.client/);
+ assert.match(js,/text\(rec\.createdAt\)===text\(process\.createdAt\)/);
+ assert.match(js,/originalEnvelope!==state\.envelope/);
+ assert.match(js,/node\('p',label\+'/);
+ assert.doesNotMatch(js,/historyContent\.innerHTML/);
+});
