@@ -19,7 +19,7 @@ const markup=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<
    const profile={...user,user_id:user.id,role:'super_admin',approval_status:'approved',email_verified:true,disabled:false,client_scopes:null};
    let authorized=false;
    let doc={version:1,data:{
-    recruitmentCases:[{id:'RC-001',name:'SYNTHETIC PERSON',client:'DEMO CLIENT',passportNumber:'SYN-PASSPORT',recruitmentStage:'MEDICAL',position:'TECHNICIAN'}],
+    recruitmentCases:[{id:'RC-001',name:'SYNTHETIC PERSON',client:'DEMO CLIENT',passportNumber:'SYN-PASSPORT',recruitmentStage:'MEDICAL',position:'TECHNICIAN',createdAt:'2026-12-17T00:00:00.000Z',candidateProfileId:'22222222-2222-4222-8222-222222222222'}],
     visaRecords:[{id:'VR-001',client:'DEMO CLIENT',visaDocumentNumber:'SYN-VISA-1',status:'UNUSED',linkedRecruitmentCaseId:'RC-001'}],
     campaigns:[],ceoCases:[],customStages:[],meta:{audit:[]}
    }};
@@ -38,6 +38,13 @@ const markup=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<
       doc={version:doc.version+1,data:JSON.parse(JSON.stringify(incoming))};
       return {version:doc.version};
     },
+    candidateHistory:async(candidateId)=>{
+      window.__historyCalls=(window.__historyCalls||0)+1;
+      return {candidateId,candidateReference:'CAN-000001',processes:[{
+        caseId:'RC-001',client:'DEMO CLIENT',name:'SYNTHETIC PERSON',
+        position:'TECHNICIAN',createdAt:'2026-12-17T00:00:00.000Z',stage:'MEDICAL'
+      }]};
+    },
     pendingStaff:async()=>[],
     updateStaff:async()=>({}),
     viewVisaPdf:async()=>new Blob(['%PDF-1.4'],{type:'application/pdf'}),
@@ -52,6 +59,15 @@ const markup=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<
   assert.equal(await page.locator('#nCases').textContent(),'1');
   assert.equal(await page.locator('#nVisas').textContent(),'1');
   assert.match(await page.locator('#tbody').innerText(),/SYNTHETIC PERSON/);
+  await page.locator('#tbody button').filter({hasText:'Candidate History'}).click();
+  assert.equal(await page.locator('#historyDialog').isVisible(),true);
+  await page.waitForFunction(()=>document.getElementById('historyContent').textContent.includes('CAN')===false &&
+    document.getElementById('historyTitle').textContent.includes('CAN-000001'));
+  assert.match(await page.locator('#historyContent').innerText(),/RC-001/);
+  assert.equal(await page.evaluate(()=>window.__historyCalls),1);
+  assert.equal(await page.locator('#historyContent button').count(),1);
+  await page.locator('#historyClose').click();
+  assert.equal(await page.locator('#historyDialog').isVisible(),false);
   await page.locator('#tbody button').first().click();
   await page.locator('#editDialog [name="position"]').fill('ENGINEER');
   await page.locator('#saveEdit').click();
@@ -66,9 +82,11 @@ const markup=raw.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<
   await page.locator('#logout').click();
   await page.waitForFunction(()=>!document.getElementById('login').hidden);
   assert.equal(await page.locator('#tbody tr').count(),0);
+  assert.equal(await page.locator('#historyDialog').isVisible(),false);
+  assert.equal(await page.locator('#historyContent').textContent(),'');
   assert.equal(await page.evaluate(()=>document.getElementById('account').textContent),'');
   assert.deepEqual(errors,[]);
   assert.deepEqual(blocked,[]);
-  console.log('Supabase-only staff route Chromium PASS: authenticated workspace, R-02 edit CAS, R-01 records, admin view, and sign-out cleanup.');
+  console.log('Supabase-only staff route Chromium PASS: authenticated workspace, R-02 edit CAS, R-01 records, admin view, candidate history RPC, and sign-out cleanup.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
