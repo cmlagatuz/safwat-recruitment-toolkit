@@ -183,5 +183,9 @@ $('client').onchange=()=>renderRecords(false);$('search').oninput=()=>renderReco
 $('editForm').addEventListener('submit',saveEdit);$('cancelEdit').onclick=()=>{$('editDialog').close();editing=null;};
 $('editDialog').addEventListener('close',()=>{editing=null;$('editFields').replaceChildren();});
 $('closePdf').onclick=closePdf;$('pdfDialog').addEventListener('close',closePdf);
-void checkAccess().catch(e=>{clearSensitive();show('login');message('Login initialization: '+e.message,'error');});
+void checkAccess().catch(e=>{clearSensitive();show('login');
+  // No prior session is the normal signed-out state, not a sign-in failure.
+  if(!/Auth session missing|session missing/i.test(String(e?.message||'')))
+    message('Login initialization: '+e.message,'error');
+});
 })();
