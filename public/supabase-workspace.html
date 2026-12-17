@@ -15,7 +15,7 @@ button:disabled{opacity:.45;cursor:not-allowed}input,select{max-width:100%}label
 .tablebox{overflow:auto;max-height:65vh}table{border-collapse:collapse;width:100%;min-width:920px}th,td{padding:.55rem;border-bottom:1px solid #314852;text-align:left;vertical-align:top}thead{position:sticky;top:0;background:#243940}tbody tr:hover{background:#29404b}
 td{overflow-wrap:anywhere}td button{white-space:nowrap}.stats{display:flex;gap:1rem;flex-wrap:wrap}.stats b{font-size:1.45rem}dialog{background:#1b303c;color:#f3f7f5;border:1px solid #53727b;border-radius:10px;width:min(95vw,760px);max-height:88vh}dialog::backdrop{background:#000b}dialog form{display:grid;gap:.8rem}textarea{min-height:100px;width:100%}
 #notice{min-height:1.7rem;white-space:pre-wrap}#notice[data-kind="error"]{color:#ffb9ad}
-[hidden]{display:none!important}a{color:#a9d9ff}
+[hidden]{display:none!important}a{color:#a9d9ff}.history-item{border-top:1px solid #53727b;padding:.8rem 0}.history-item p{margin:.25rem 0}.history-item button{margin-top:.45rem}
 </style></head><body>
 <header><div><small>SAFWAT · AUTHENTICATED STAFF</small><h1>Supabase Recruitment Workspace</h1><small>Staged migration verification · no Firebase Auth or database SDK</small></div>
 <div class="bar"><span id="account"></span><button id="logout" hidden>Sign out</button></div></header>
@@ -34,6 +34,7 @@ td{overflow-wrap:anywhere}td button{white-space:nowrap}.stats{display:flex;gap:1
 <div id="adminArea" class="card" hidden><h2>Staff approvals</h2><p class="muted">Role changes are recorded by Supabase on the server.</p><div class="tablebox"><table><thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Disabled</th><th>Actions</th></tr></thead><tbody id="staffBody"></tbody></table></div></div>
 </main>
 <dialog id="editDialog"><form id="editForm"><h2 id="editTitle"></h2><p class="muted">Change only the fields you intend to update. All other fields remain unchanged.</p><div id="editFields"></div><p id="editError" role="alert"></p><div class="bar"><button id="saveEdit">Save to Supabase</button><button id="cancelEdit" type="button">Cancel</button></div></form></dialog>
+<dialog id="historyDialog" aria-labelledby="historyTitle"><h2 id="historyTitle">Candidate History</h2><div id="historyContent"></div><button id="historyClose" type="button">Close history</button></dialog>
 <dialog id="pdfDialog"><h2>Private visa PDF</h2><iframe id="pdfFrame" title="Private visa PDF preview" style="width:100%;height:65vh;border:none"></iframe><button id="closePdf" type="button">Close</button></dialog>
 <script src="/js/supabase-backend.js"></script><script src="/js/supabase-workspace.js"></script>
 </body></html>
