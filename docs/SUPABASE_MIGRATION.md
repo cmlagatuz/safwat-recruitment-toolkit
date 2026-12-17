@@ -1,27 +1,47 @@
-# Safwat: Firebase backend -> Supabase migration (in progress)
+# Safwat Firebase -> Supabase-only backend migration
 
-## Verified destination (2026-12-17)
-- Supabase organization **Safwat Al Khaleej Company**, organization ID `kukmqxsyxvfeewuzugkr`.
-- New Supabase project **Safwat Recruitment Toolkit**, project ref `vmpgfvudnkuxqqwgyorh`, region `ap-south-1`.
-- Private `visa-pdfs` bucket created, PDF MIME type, 15 MiB per file.
-- `workspace_snapshots` and `staff_profiles` created with RLS enabled. **There are deliberately no permissive RLS policies and no application access yet.**
-- **Initial data import completed:** One secured `workspace_snapshots` row (`main`, revision 1) now contains the provided 2026-12-17 R-00 JSON export. At verification: **2,201** recruitment cases, **2,671** visa records, **5** campaigns, **22** CEO cases, **3** custom stages, **2,000** audit entries. Case/visa totals, campaign/CEO counts and audit counts match the original; **one duplicate recruitment-case ID** is preserved; no duplicate JSON object keys detected.\n- Uploaded file integrity: **6,542,929** bytes, original SHA-256 `ec13485bdc485dfc1837b2c2177d1746ab97eba7ccc527426e869785e3f1d493`, MD5 `2ac958c1148686997b1e2d45305a9b00`. After transfer to a restricted temporary import area, assembled byte count and MD5 matched exactly before JSONB insertion. Temporary import area was **dropped** after successful database validation, avoiding a redundant Supabase storage copy.\n- **0** Supabase staff profiles and **0** stored visa PDFs. Three visa records have local PDF filename references only. Full Supabase Auth, permission/RLS, PDF-bytes migration, application refactor, and production cutover are **not complete**.
-- Reproducible foundation SQL: `supabase/migrations/20261217000000_initialize_safwat_private_backend.sql` (already applied to the project; do not apply twice via an independent migration history tool without reconciling).
+**Latest state: 2026-12-17 — relational database implemented; live cutover is NOT complete.**
+Authoritative design evidence: [SUPABASE_SCHEMA_REVIEW.md](SUPABASE_SCHEMA_REVIEW.md).
 
-## Target architecture
-Firebase Hosting **only** (existing GitHub main -> CI -> Hosting pipeline). Supabase Auth for sign-in, approval, viewer/editor/admin roles; Supabase PostgreSQL for application records; private Supabase Storage for visa PDFs. No Firebase RTDB/Auth/Storage in the final application, and no secondary document storage. **Do not switch live users until validation passes.**
+## Destination and non-overlapping service responsibilities
 
-## Source-of-truth and preservation
-Current Firebase RTDB envelope is at `safwat/databases/main`: `{version,savedAt,updatedBy,data:{meta,recruitmentCases,visaRecords,customStages,...}}`. Preserve all fields, record IDs, Arabic content, client linkage, audit history and Asia/Riyadh date behavior; never fabricate a live export. The current `visaCopyFileName`, `visaCopyOriginalName`, `visaCopyUploadedAt` fields point to browser-selected local folder files, not Firebase Storage. PDF bytes cannot be migrated from RTDB; obtain each original file from the authorized attachment folder. Avoid logging or committing any exports, passport numbers, PDFs, session tokens or credentials.
+- **Supabase organization:** Safwat Al Khaleej Company (`kukmqxsyxvfeewuzugkr`).
+- **Supabase project:** Safwat Recruitment Toolkit, ref `vmpgfvudnkuxqqwgyorh`, `ap-south-1`.
+- **Final backend:** Supabase Authentication + PostgreSQL + private Supabase Storage.
+- **Hosting only:** Firebase Hosting, deployed from tested GitHub `main`.
+- **No second database or file bucket.** The initial JSONB `workspace_snapshots` source was removed *after* an exact transactional reconstruction/validation.
 
-## Required migration gates (not yet completed)
-1. **Initial exported database supplied and imported (DONE)**. Obtain a new authenticated Firebase RTDB export only for **final change/delta reconciliation** immediately before cutover, and acquire a secure **Firebase Auth user inventory** through an authorized admin path. Merely connecting GitHub/Supabase does not grant Firebase user account access.
-2. Create and test Supabase Auth onboarding with verified email, admin-approval and disabled-user behavior. Existing Firebase password hashes cannot be assumed portable; use an approved invitation/password-reset transition. Bind privileged role decisions to server-controlled profiles; prevent self-approval.
-3. **Initial full JSON data import (DONE)**: original source byte size and MD5 matched in the temporary restricted import area, then JSONB saved under `workspace_snapshots/main`; all section counts and audit history checked, original duplicate case ID preserved. **Still pending:** original-vs-live final delta, Auth user/role mapping, authenticated end-to-end behavior and exact per-record parity checks. Keep the existing Firebase source intact until cutover; there is no secondary Supabase storage copy.
-4. Implement revision-safe atomic writes using a server-side RPC/Postgres transaction with compare-and-swap revision, no blind updates. Apply RLS after a verified role model; test cross-client isolation, denied pending users, and viewer/editor/admin paths using authenticated staging accounts. Do not publish an all-staff-readable parent blob if external client portal access is required; use separate client-scoped projections.
-5. Upload each *actual* visa PDF into the private `visa-pdfs` bucket; enforce PDF size/type, server-side authorizations and object path ownership, link files to same-client exact visa records, and support expiring signed URLs for staff viewing. Never use public PDF URLs; verify on another device.
-6. Replace all Firebase Auth and RTDB calls across the classic scripts and late legacy overlays, update manifest/hash entries and tests, remove Firebase client libraries, retain existing UI/report field semantics. GitHub must be committed before Hosting release.
-7. Run `npm run check`, `TZ=Asia/Riyadh npm test`, full Chromium staff workflows, staging security tests, schema/storage advisors and actual count/hash parity. Publish only after authenticated user acceptance, with a short coordinated write freeze and final delta reconciliation. Do not disable Firebase services until checks and successful sign-in are confirmed.
+## Completed
 
-## Status
-**Initial private Supabase data copy completed and verified, with temporary staging deleted. Live migration/cutover not completed; Firebase Hosting is unchanged.** Auth user migration, PDF bytes and live application integration remain blocked by missing Firebase Auth inventory, physical visa PDFs and the required code/security rollout. Source export contains sensitive data and was not committed to GitHub. Do not merge this branch as an assertion that the live backend has moved.
+1. Imported the user-provided 2026-12-17 R-00 database JSON, source SHA-256 `ec13485bdc485dfc1837b2c2177d1746ab97eba7ccc527426e869785e3f1d493`, size 6,542,929 bytes.
+2. Created seven distinct RLS-protected application tables: `staff_profiles`, `recruitment_cases`, `visa_records`, `campaigns`, `ceo_cases`, `audit_events`, `workspace_state`. Counts: 0, 2,201, 2,671, 5, 22, 2,000, 1 respectively.
+3. Verified byte-matched source snapshot and exact JSONB source-to-relational roundtrip in one database transaction. Preserved case and visa entry order, historical and Arabic fields, all 2,000 audit events, one duplicate case ID and three visas with blank clients. Dropped the old snapshot after passing parity.
+4. Validated and materialized 1,216 unambiguous same-client reciprocal visa→recruitment foreign keys. Kept nine broken links from each direction and one inconsistent reverse reference for manual review.
+5. Established a single private `visa-pdfs` Storage bucket (15 MiB PDF limit). File paths use **globally unique stable visa IDs** rather than array ordinals. Role/client/approval RLS controls read, upload, replacement and safe delete/rollback. No public document links, no duplicate `visa_documents` table.
+6. Configured Supabase Auth pending-profile creation on signup, server-controlled approval/roles, optional client scoping. No account self-approval. Existing Firebase credentials never copied.
+7. Implemented protected `safwat_workspace_load()` and revision-CAS atomic `safwat_workspace_save()` RPCs for the legacy data contract. SQL writers are restricted to verified, approved, unrestricted editors/admins.
+8. Added **staged** browser adapter `public/js/supabase-backend.js` for Supabase sign-in/signup, approval, full workspace RPC, private PDF upload/view, and one-time login transition. Its unit tests are in `tests/supabase-backend.test.js`. **The adapter is not yet loaded by the production HTML.**
+9. Destination audit: `get_advisors` returned no security or performance findings. Unauthenticated SQL access denied. Authenticated sessions without an approved profile saw zero operational rows. No synthetic production user created.
+
+## Outstanding production blockers
+
+- **No Supabase Auth users** (0) and no approved staff profiles (0). The uploaded R-00 database export does not contain the Firebase Authentication identity directory or the existing role/approval registry. Need secure authorized Firebase staff inventory and matching Supabase Auth onboarding/reset invitations; the account owner must activate and approve a verified administrator before cutover. Never silently promote the first signer.
+- Three historic visa records refer to files only in user-selected local folders. Actual PDF bytes are missing from the JSON. Reupload those PDFs from authorized staff folders to private Supabase Storage.
+- The classic public UI and late-loaded legacy scripts still use Firebase Auth/RTDB for live staff. Stage and verify their conversion to the Supabase adapter end-to-end (R-00 through R-05, exports, quick/bulk edits, sign-out isolation, account approval and PDF upload). Remove Firebase SDKs only when all workflows pass.
+- A new live Firebase export for final **delta reconciliation** is required, since staff could have edited Firebase after the December 17 export. Compare counts and IDs; pause writes briefly during controlled final cutover, then let Supabase be the only backend.
+- Run `npm run check`, `TZ=Asia/Riyadh npm test`, Chromium workflows, active-role RLS/Storage tests, then merge after CI and verify exact Firebase Hosting deployment. **No manual Firebase-only Hosting change.**
+
+## Safety and operating rules
+
+Do not claim the live website uses Supabase yet. Preserve current Firebase data/accounts until a verified live session demonstrates data parity. Do not put source JSON, passports, credentials or PDFs into the Git repository. No StarApple account/project access is involved. Do not create redundant data tables or introduce an additional document storage service.
+
+## Migration SQL
+
+1. `supabase/migrations/20261217000000_initialize_safwat_private_backend.sql`: destination foundation.
+2. `supabase/migrations/20261217010000_normalize_safwat_business_relations.sql`: **live-source-specific**, exact verified data conversion and removal of the old snapshot.
+3. `supabase/migrations/20261217020000_visa_pdf_storage_policies.sql`: initial path policies (superseded by item 5).
+4. `supabase/migrations/20261217030000_workspace_rpc_cas.sql`: protected RPCs.
+5. `supabase/migrations/20261217040000_stable_visa_pdf_paths.sql`: stable globally unique visa ID paths and policies.
+6. `supabase/migrations/20261217050000_pdf_upload_rollback.sql`: editor own-object cleanup on failed record commit.
+
+**Important:** These migrations have already been applied to the Safwat Supabase project. The conversion migration expects the original imported snapshot and is not a blank-project seed script. Do not replay it against the already-normalized live project.
