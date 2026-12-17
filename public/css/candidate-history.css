@@ -1,0 +1,27 @@
+/* R-05 candidate history layout; scoped to staff-only applicant profile. */
+#panel-client-status .ct-candidate-history{grid-column:1/-1}
+#panel-client-status .ct-candidate-id{
+  font-size:.8rem;overflow-wrap:anywhere;opacity:.76;margin:.3rem 0;
+}
+#panel-client-status .ct-history-summary{font-size:.88rem;opacity:.82;margin:.4rem 0 1rem}
+#panel-client-status .ct-history-list{display:grid;gap:.7rem;list-style:none;margin:0;padding:0}
+#panel-client-status .ct-history-item{
+  border:1px solid var(--rule,#d5dbe0);border-inline-start:3px solid var(--accent,#438369);
+  border-radius:10px;padding:.85rem 1rem;min-width:0;
+}
+#panel-client-status .ct-history-head{
+  display:flex;justify-content:space-between;align-items:center;gap:.7rem;flex-wrap:wrap;
+}
+#panel-client-status .ct-history-stage{
+  border-radius:999px;background:var(--surface-2,#e8ece9);
+  padding:.2rem .65rem;font-size:.76rem;font-weight:600;
+}
+#panel-client-status .ct-history-meta{
+  font-size:.85rem;line-height:1.6;overflow-wrap:anywhere;margin:.3rem 0;
+}
+#panel-client-status .ct-history-open{margin-top:.4rem;min-height:36px}
+#panel-client-status .ct-new-process{margin-top:1rem;min-height:40px}
+@media(max-width:620px){
+  #panel-client-status .ct-history-item{padding:.75rem}
+  #panel-client-status .ct-history-head{align-items:flex-start;flex-direction:column}
+}

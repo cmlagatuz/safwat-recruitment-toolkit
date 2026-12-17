@@ -568,6 +568,88 @@
     section.append(dl);profileBody.append(section);
     return section;
   }
+  function renderCandidateHistory(source){
+    const section=node('section',undefined,'ct-detail-card ct-candidate-history');
+    section.append(node('h3','Candidate History & Reprocessing'));
+    const engine=window.SafwatCandidateHistoryCore;
+    if(!source||!engine){
+      section.append(node('p','Candidate history is not available.','ct-missing'));
+      profileBody.append(section);return;
+    }
+    try {
+      // Before the Supabase cutover the legacy source may contain unrelated
+      // clients; retain R-05 same-client isolation. After cutover, Supabase
+      // RLS has already scoped the cases loaded into window.DB.
+      const supabaseActive=window.SafwatBackendMode==='supabase'&&!!window.SafwatSupabase;
+      const allowedClients=supabaseActive
+        ? [...new Set(window.DB.recruitmentCases.filter(Boolean).map(c=>String(c.client||'')))]
+        : [state.client];
+      const result=engine.history(window.DB,source,{allowedClients});
+      if(!result.available){
+        section.append(node('p','History will be available when this record receives its permanent Candidate ID during the Supabase migration. No passport or name matching is performed.','ct-missing'));
+        profileBody.append(section);return;
+      }
+      const identity=node('p','Permanent Candidate ID: '+result.candidateProfileId,'ct-candidate-id');
+      section.append(identity);
+      section.append(node('p',result.processCount+' recorded process'+(result.processCount===1?'':'es')+
+        ' · '+result.previousCount+' previous · History is kept separate from current milestones.','ct-history-summary'));
+      const list=node('ol',undefined,'ct-history-list');
+      result.processes.forEach((entry,i)=>{
+        const item=node('li',undefined,'ct-history-item');
+        const head=node('div',undefined,'ct-history-head');
+        head.append(node('strong',entry.current?'Current process':'Previous process '+(i+1)));
+        head.append(node('span',entry.stage||'Stage not recorded','ct-history-stage'));
+        item.append(head);
+        item.append(node('p',
+          'Reference: '+(entry.caseId||'Not recorded')+' · Client: '+entry.client+
+          ' · Started: '+(entry.date||'Not recorded'),'ct-history-meta'));
+        item.append(node('p',
+          'Visa: '+(entry.visa?.id||'Not linked')+' · Position: '+(entry.position||'Not recorded'),
+          'ct-history-meta'));
+        if(!entry.current){
+          const open=node('button','View this process','ct-history-open');
+          open.type='button';
+          open.addEventListener('click',()=>{
+            if(!authenticated()||!result.candidateProfileId)return scrub();
+            const rows=window.DB.recruitmentCases.filter(c=>c&&String(c.client||'').trim()===entry.client)
+              .sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''),'en',{sensitivity:'base'}));
+            const position=rows.findIndex(rec=>rec===entry.row&&
+              engine.identity(rec)===result.candidateProfileId);
+            if(position<0)return announceEdit('The historical process changed. Refresh and reopen the applicant.');
+            if(entry.client!==state.client)goProject(entry.client,false,false);
+            if(state.client===entry.client)goApplicant(position,true);
+          });
+          item.append(open);
+        }
+        list.append(item);
+      });
+      section.append(list);
+      if(supabaseActive&&editable()&&typeof window._entStartNewProcess==='function'){
+        const start=node('button','Start New Process','ct-manage-action ct-new-process');
+        start.type='button';
+        start.addEventListener('click',()=>{
+          if(!authenticated()||sourceRecord()!==source)return announceEdit('Reopen the candidate before starting a new process.');
+          if(window._entStartNewProcess(source)!==true)
+            announceEdit('Unable to open the new-process form. Try again from R-02.');
+        });
+        section.append(start);
+        section.append(node('p','Only personal identifiers are prefilled. The new visa, dates, stages and documents are recorded separately.','ct-footnote'));
+      }
+      if(supabaseActive&&typeof window.SafwatSupabase.candidateHistory==='function'){
+        // A second, server-side check supplies the canonical CAN- reference;
+        // never use a name/passport search to infer cross-client history.
+        window.SafwatSupabase.candidateHistory(result.candidateProfileId).then(info=>{
+          if(info?.candidateId===result.candidateProfileId&&
+            section.isConnected&&sourceRecord()===source&&authenticated()){
+            identity.textContent='Permanent Candidate ID: '+info.candidateReference;
+          }
+        }).catch(()=>{ /* identity UUID remains available without an RPC response */ });
+      }
+    }catch(error){
+      section.append(node('p','Candidate history unavailable: '+error.message,'ct-missing'));
+    }
+    profileBody.append(section);
+  }
   function goApplicant(index,push){
     if(!authenticated()||!state.client)return scrub();
     if(inlineActive()&&index!==state.ordinal)closeInlineEditor();
@@ -647,6 +729,7 @@
     remark.append(node('p',text||'No internal remarks recorded.','ct-remark-copy'));
     remark.append(node('p','Authorized editors may update internal remarks from Edit Applicant. Downloaded client reports do not include case notes.','ct-footnote'));
     profileBody.append(remark);
+    renderCandidateHistory(source);
     const audit=core.profile(window.DB,{client:state.client,ordinal:index,
       includeNames:true,revealIdentifiers:true});
     const timeline=node('section',undefined,'ct-detail-card ct-timeline');
