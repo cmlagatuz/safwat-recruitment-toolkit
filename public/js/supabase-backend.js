@@ -46,6 +46,9 @@
   async function currentUser(){
     const db=await instance();
     const res=await db.auth.getUser();
+    // No browser session is an expected signed-out state, not an Auth outage.
+    if(res.error && (res.error.name==='AuthSessionMissingError' ||
+       /Auth session missing|session missing/i.test(res.error.message||'')))return null;
     unwrap(res,'Cannot verify session');
     return res.data?.user||null;
   }
