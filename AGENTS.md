@@ -18,6 +18,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-17 — Safwat Supabase data import completed (backend cutover pending)
+- Approved target: Safwat Al Khaleej Company Supabase project `vmpgfvudnkuxqqwgyorh` (ap-south-1), Firebase for Hosting only after full application migration. Do not use StarApple credentials/projects.
+- User supplied R-00 JSON export, validated original 6,542,929-byte source and transferred it to the private Supabase project. Full source/temporary-transfer MD5 matched; `workspace_snapshots/main` revision 1 now holds **2,201 recruitment cases, 2,671 visa records, 5 campaigns, 22 CEO cases, 3 custom stages, 2,000 audit entries**. One duplicate case ID was intentionally retained; no JSON duplicate keys. Private temporary import staging was deleted after validation; no production data committed to GitHub.
+- `workspace_snapshots` and `staff_profiles` have RLS on, **no public policies**; 0 staff profiles. `visa-pdfs` is private with 15 MiB limit, **0 actual PDFs**; 3 visa records carry local-only PDF metadata. No Firebase Auth migration or live Hosting switch happened.
+- Complete Auth inventory and account transitions, staff roles/RLS, revision-CAS writes, cross-client verified PDF access, full classic-script migration and tests, GitHub CI, final live data delta reconciliation before cutover. Details: `docs/SUPABASE_MIGRATION.md`. Never claim Supabase is serving live users until production is observed.
+
+
 ### 2026-12-16 — R-05 visa PDF candidate upload and view (local-only integration)
 - R-01 visa copies are stored in a browser-selected local File System Access folder. The Firebase RTDB record stores only `visaCopyFileName`, `visaCopyOriginalName` and `visaCopyUploadedAt`; there is no configured cloud upload/backend or Storage rules. R-05 now reuses those existing fields to upload one <=15 MB verified PDF from a linked same-client visa, to preview it in-browser, and to display its staff-only link in the live list and the offline HTML report immediately before Last Record Activity.
 - The offline HTML **does not include PDF bytes or download tokens**. Its link opens the authenticated R-05 candidate profile; staff must select the same original attachments folder. This is not a working link for outside clients or different computers without shared folder access; describe this honestly and do not invent public access.
