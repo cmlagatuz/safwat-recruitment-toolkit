@@ -17,7 +17,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install read-only Firebase Admin SDK
-        run: npm install --no-save --ignore-scripts --no-audit --no-fund firebase-admin@13.2.0
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund firebase-admin@13.2.0 google-auth-library@10.9.1
       - name: Compare live Firebase source with imported Supabase baseline
         env:
           SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
