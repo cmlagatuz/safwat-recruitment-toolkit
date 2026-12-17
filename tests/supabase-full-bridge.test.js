@@ -27,7 +27,7 @@ function fixture(){
  const root={SafwatSupabase:backend,document:{body:{classList:classes}},console:{warn:()=>{}},crypto:{randomUUID:()=>String(Date.now())},location:{origin:'https://safwat.test'},DB:{old:true}};
  const context=vm.createContext({window:root,console,Date,Promise,setInterval:()=>0});
  vm.runInContext(bridge,context,{filename:'supabase-firebase-bridge.js'});
- return{root,backend,user,staff,saved,allow:v=>allowed=v,login:async()=>root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic'),getData:()=>data};
+ return{root,backend,user,staff,saved,allow:v=>allowed=v,login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
  assert.match(html,/<script src="\/js\/supabase-backend\.js"/);
