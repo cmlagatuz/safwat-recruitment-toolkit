@@ -23,7 +23,8 @@ function summary(snapshot,registered,authCount,authState){
   const activeAccounts=accounts.filter(v=>v&&typeof v==='object'&&v.disabled!==true);
   const roleCounts={};
   for(const account of activeAccounts){
-    const role=String(account.role||'unspecified').toLowerCase();
+    const claimed=String(account.role||'').toLowerCase();
+    const role=['viewer','editor','admin'].includes(claimed)?claimed:'other';
     roleCounts[role]=(roleCounts[role]||0)+1;
   }
   const head=digest(db);
