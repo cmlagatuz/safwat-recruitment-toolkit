@@ -73,9 +73,9 @@ test('verified approved staff can load a workspace through protected RPC',async(
  assert.deepEqual(calls.filter(x=>x.method==='rpc').map(x=>x.name),['safwat_workspace_load']);
 });
 test('saves require an approved editor and confirmed revision',async()=>{
- const viewer=mockRuntime({profile:{user_id:verifiedUser.id,role:'viewer',approval_status:'approved',disabled:false}});
+ const viewer=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'viewer',approval_status:'approved',disabled:false}});
  await assert.rejects(viewer.api.saveWorkspace({},1),/Editor or administrator access/);
- const editor=mockRuntime({profile:{user_id:verifiedUser.id,role:'editor',approval_status:'approved',disabled:false}});
+ const editor=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'editor',approval_status:'approved',disabled:false}});
  await assert.rejects(editor.api.saveWorkspace({},0),/confirmed cloud revision/);
 });
 test('PDF upload validates signature and uses stable visa ID path',async()=>{
