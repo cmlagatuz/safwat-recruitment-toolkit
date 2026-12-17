@@ -1,6 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script data-safwat-supabase-callback>
+/* Supabase email verification must be consumed by the Supabase workspace.
+ * Never let confirmation tokens remain in the legacy Firebase application's URL. */
+(function(){
+  'use strict';
+  var hash=window.location.hash;
+  if(!hash||hash.indexOf('access_token=')===-1)return;
+  var params=new URLSearchParams(hash.slice(1));
+  var type=params.get('type');
+  if(params.has('access_token')&&params.has('refresh_token')&&
+     /^(signup|invite|recovery|magiclink|email)$/.test(type||'')){
+    window.location.replace('/supabase-workspace.html'+hash);
+  }
+})();
+</script>
 <link rel="stylesheet" href="/css/operations.css">
 <script src="/js/legacy/001-safwatperfgovernorv601.js"></script>
 <script src="/js/toolkit-core.js"></script>
