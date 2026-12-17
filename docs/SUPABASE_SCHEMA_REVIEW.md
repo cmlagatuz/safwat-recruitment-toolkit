@@ -68,3 +68,7 @@ Verified on destination database: case/visa/campaign/CEO/audit row counts, 3 cus
 
 ## 2026-12-17 Addendum — Candidate History (one new responsibility)
 The schema now contains **8 application tables**. A new `candidate_profiles` table stores only permanent Candidate IDs and sequential references; it does not duplicate applicant or visa data. The 2,201 existing cases each received a unique Candidate ID, with zero automatic matches by passport or name. Historical cases now have a generated, indexed `candidate_profile_id` foreign key and normal saves cannot silently change existing Candidate IDs. Repeat applications can deliberately reuse a verified Candidate ID while keeping independent recruitment and visa rows. Details and the staged R-05 interface are documented in [CANDIDATE_HISTORY.md](CANDIDATE_HISTORY.md).
+
+
+## Initial Staff Leadership authorization (2026-12-17)
+Safwat application roles now include **super_admin**, strictly reserved for the verified main owner email. Bryan's verified email receives **admin**, with privileges for ordinary viewer/editor account approvals only; administration of admin-level accounts and the owner is restricted to the sole super admin. This extends the existing single `staff_profiles` role table — **no redundant roles table added**. Direct table writes are removed in favor of an audited role-management RPC. See [SUPABASE_ADMIN_ACTIVATION.md](SUPABASE_ADMIN_ACTIVATION.md). Activation requires a genuine Supabase email confirmation, not a generic signup request.
