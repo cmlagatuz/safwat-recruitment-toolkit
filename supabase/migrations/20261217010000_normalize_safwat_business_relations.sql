@@ -21,8 +21,7 @@ create table public.visa_records (
   visa_id text generated always as (data ->> 'id') stored,
   client text generated always as (data ->> 'client') stored,
   linked_case_row_no integer references public.recruitment_cases(row_no) on delete set null,
-  constraint visa_identity check (
-    nullif(data ->> 'id', '') is not null and nullif(data ->> 'client', '') is not null)
+  constraint visa_identity check (nullif(data ->> 'id', '') is not null)
 );
 create unique index visa_records_client_id_idx on public.visa_records(client, visa_id);
 create unique index visa_records_verified_link_idx
