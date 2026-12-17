@@ -6,8 +6,8 @@ const vm=require('node:vm');
 const path=require('node:path');
 
 const source=fs.readFileSync(path.join(__dirname,'../public/js/supabase-backend.js'),'utf8');
-const verifiedUser={id:'11111111-1111-4111-8111-111111111111',email_confirmed_at:'2026-12-17T00:00:00Z'};
-function mockRuntime({profile={user_id:verifiedUser.id,role:'admin',approval_status:'approved',disabled:false},
+const verifiedUser={id:'11111111-1111-4111-8111-111111111111',email:'supervisor@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
+function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,role:'admin',approval_status:'approved',disabled:false},
   user=verifiedUser,rpcResult={version:1,data:{recruitmentCases:[],visaRecords:[]}}}={}){
   const calls=[];
   const fake={
@@ -92,4 +92,38 @@ test('PDF preview checks private path format without generating public URLs',asy
  const result=await api.viewVisaPdf('visas/VR-000291/visa-12345-deadbeef.pdf');
  assert.equal(result,'pdf-blob');
  assert.equal(calls.find(x=>x.method==='download').bucket,'visa-pdfs');
+});
+
+test('Super Administrator can use all regular editor and administrator operations',async()=>{
+  const {api,calls}=mockRuntime({profile:{
+    user_id:verifiedUser.id,email:verifiedUser.email,
+    role:'super_admin',approval_status:'approved',disabled:false}});
+  await api.loadWorkspace();
+  await api.saveWorkspace({recruitmentCases:[],visaRecords:[]},1);
+  await api.updateStaff('22222222-2222-4222-8222-222222222222',{
+    role:'admin',approval_status:'approved',disabled:false,client_scopes:null});
+  assert.deepEqual(calls.filter(x=>x.method==='rpc').map(x=>x.name),[
+    'safwat_workspace_load','safwat_workspace_save','safwat_manage_staff']);
+  const staffCall=calls.find(x=>x.name==='safwat_manage_staff');
+  assert.equal(staffCall.args.p_changes.role,'admin');
+  assert.equal(staffCall.args.p_changes.approval_status,'approved');
+  assert.equal(staffCall.args.p_changes.client_scopes,null);
+  assert.equal(calls.filter(x=>x.method==='from'&&x.table==='staff_profiles').length,3,
+    'only read own profile; staff writes must use RPC');
+});
+
+test('Staff manager never exposes a client-side super_admin promotion',async()=>{
+  const {api,calls}=mockRuntime({profile:{
+    user_id:verifiedUser.id,email:verifiedUser.email,
+    role:'super_admin',approval_status:'approved',disabled:false}});
+  await assert.rejects(api.updateStaff('22222222-2222-4222-8222-222222222222',{
+    role:'super_admin'}),/cannot be assigned/);
+  assert.equal(calls.some(x=>x.name==='safwat_manage_staff'),false);
+});
+
+test('Email-account mismatch is not treated as approved staff',async()=>{
+  const {api}=mockRuntime({profile:{
+    user_id:verifiedUser.id,email:'another-user@example.invalid',
+    role:'super_admin',approval_status:'approved',disabled:false}});
+  await assert.rejects(api.loadWorkspace(),/verified email and administrator approval/);
 });
