@@ -779,8 +779,16 @@
       const row = caseRow(target.id);
       if (!row) {
         if (target.id) announce(target.id + ' is not in the current filtered list. Clear or change filters to see it.', target.context);
-        const heading = document.querySelector('#panel-pipeline h2');
-        if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+        // A filtered-out row is detached after save. Focus an actually visible
+        // control rather than the hidden legacy panel heading or stale row.
+        const fallback = [
+          document.querySelector('#pipelineFilterClient'),
+          document.querySelector('#panel-pipeline .filter-bar select'),
+          document.querySelector('#panel-pipeline .filter-bar input'),
+          document.querySelector('#panel-pipeline h2'),
+          document.querySelector('[data-tab="pipeline"]')
+        ].find(el => el && el.isConnected && !el.disabled && el.offsetParent !== null);
+        if (fallback) { if (fallback.matches('h2')) fallback.tabIndex = -1; fallback.focus({ preventScroll: true }); }
         return;
       }
       const box = row.getBoundingClientRect(), frame = listScrollers()[0]?.getBoundingClientRect();

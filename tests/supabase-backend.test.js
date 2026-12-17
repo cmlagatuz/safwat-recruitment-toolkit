@@ -1,0 +1,129 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+
+const source=fs.readFileSync(path.join(__dirname,'../public/js/supabase-backend.js'),'utf8');
+const verifiedUser={id:'11111111-1111-4111-8111-111111111111',email:'supervisor@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
+function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,role:'admin',approval_status:'approved',disabled:false},
+  user=verifiedUser,rpcResult={version:1,data:{recruitmentCases:[],visaRecords:[]}}}={}){
+  const calls=[];
+  const fake={
+    auth:{
+      getUser:async()=>({data:{user},error:null}),
+      signInWithPassword:async()=>({data:{user},error:null}),
+      signUp:async()=>({data:{user},error:null}),
+      signOut:async()=>({error:null}),
+      resetPasswordForEmail:async()=>({error:null})
+    },
+    from(table){
+      calls.push({method:'from',table});
+      return {
+        select(){return this},
+        eq(){return this},
+        order(){return this},
+        maybeSingle:async()=>({data:profile,error:null}),
+        single:async()=>({data:profile,error:null}),
+        update(){return this}
+      };
+    },
+    rpc:async(name,args)=>{calls.push({method:'rpc',name,args});return {data:rpcResult,error:null};},
+    storage:{from(bucket){return {
+      upload:async(p)=>{calls.push({method:'upload',bucket,path:p});return {data:{path:p},error:null};},
+      download:async(p)=>{calls.push({method:'download',bucket,path:p});return {data:'pdf-blob',error:null};},
+      remove:async(p)=>{calls.push({method:'remove',bucket,path:p});return {data:p,error:null};}
+    };}}
+  };
+  const root={
+    supabase:{createClient:()=>fake},
+    document:{head:{appendChild:()=>{throw Error('Unexpected dynamic SDK download');}}},
+    location:{origin:'https://safwat-recruitment-toolkit.web.app',pathname:'/'},
+    crypto:{getRandomValues(array){array.fill(42);return array;}}
+  };
+  const context=vm.createContext({window:root,Uint8Array,Promise,Date,Error});
+  new vm.Script(source).runInContext(context);
+  return {api:root.SafwatSupabase,calls};
+}
+function pdf(content=[37,80,68,70,45]){
+ return {
+  name:'candidate.pdf',size:10,type:'application/pdf',
+  slice(){return {arrayBuffer:async()=>Uint8Array.from(content).buffer};}
+ };
+}
+test('Supabase backend exposes only Safwat non-secret public project config',()=>{
+ const {api}=mockRuntime();
+ assert.equal(api.config.url,'https://vmpgfvudnkuxqqwgyorh.supabase.co');
+ assert.equal(api.config.bucket,'visa-pdfs');
+ assert.equal(api.config.maxPdfBytes,15*1024*1024);
+ assert.doesNotMatch(source,/sb_secret_|SUPABASE_SERVICE_ROLE_KEY/i);
+});
+test('pending and unverified users cannot request full workspace',async()=>{
+ const a=mockRuntime({profile:{user_id:verifiedUser.id,role:'viewer',approval_status:'pending',disabled:false}});
+ await assert.rejects(a.api.loadWorkspace(),/verified email and administrator approval/);
+ assert.equal(a.calls.some(x=>x.method==='rpc'),false);
+ const b=mockRuntime({user:{id:verifiedUser.id,email_confirmed_at:null}});
+ await assert.rejects(b.api.loadWorkspace(),/verified email and administrator approval/);
+});
+test('verified approved staff can load a workspace through protected RPC',async()=>{
+ const {api,calls}=mockRuntime();
+ const data=await api.loadWorkspace();
+ assert.equal(data.version,1);
+ assert.deepEqual(calls.filter(x=>x.method==='rpc').map(x=>x.name),['safwat_workspace_load']);
+});
+test('saves require an approved editor and confirmed revision',async()=>{
+ const viewer=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'viewer',approval_status:'approved',disabled:false}});
+ await assert.rejects(viewer.api.saveWorkspace({},1),/Editor or administrator access/);
+ const editor=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'editor',approval_status:'approved',disabled:false}});
+ await assert.rejects(editor.api.saveWorkspace({},0),/confirmed cloud revision/);
+});
+test('PDF upload validates signature and uses stable visa ID path',async()=>{
+ const {api,calls}=mockRuntime();
+ await assert.rejects(api.validatePdf(pdf([0,0,0,0,0])),/valid PDF header/);
+ await api.validatePdf(pdf());
+ const result=await api.uploadVisaPdf('VR-000291',pdf());
+ assert.match(result.path,/^visas\/VR-000291\/visa-[0-9]+-[a-f0-9]{32}\.pdf$/);
+ assert.ok(calls.some(x=>x.method==='upload'&&x.bucket==='visa-pdfs'));
+});
+test('PDF preview checks private path format without generating public URLs',async()=>{
+ const {api,calls}=mockRuntime();
+ await assert.rejects(api.viewVisaPdf('https://example.com/public.pdf'),/Invalid visa PDF/);
+ const result=await api.viewVisaPdf('visas/VR-000291/visa-12345-deadbeef.pdf');
+ assert.equal(result,'pdf-blob');
+ assert.equal(calls.find(x=>x.method==='download').bucket,'visa-pdfs');
+});
+
+test('Super Administrator can use all regular editor and administrator operations',async()=>{
+  const {api,calls}=mockRuntime({profile:{
+    user_id:verifiedUser.id,email:verifiedUser.email,
+    role:'super_admin',approval_status:'approved',disabled:false}});
+  await api.loadWorkspace();
+  await api.saveWorkspace({recruitmentCases:[],visaRecords:[]},1);
+  await api.updateStaff('22222222-2222-4222-8222-222222222222',{
+    role:'admin',approval_status:'approved',disabled:false,client_scopes:null});
+  assert.deepEqual(calls.filter(x=>x.method==='rpc').map(x=>x.name),[
+    'safwat_workspace_load','safwat_workspace_save','safwat_manage_staff']);
+  const staffCall=calls.find(x=>x.name==='safwat_manage_staff');
+  assert.equal(staffCall.args.p_changes.role,'admin');
+  assert.equal(staffCall.args.p_changes.approval_status,'approved');
+  assert.equal(staffCall.args.p_changes.client_scopes,null);
+  assert.equal(calls.filter(x=>x.method==='from'&&x.table==='staff_profiles').length,3,
+    'only read own profile; staff writes must use RPC');
+});
+
+test('Staff manager never exposes a client-side super_admin promotion',async()=>{
+  const {api,calls}=mockRuntime({profile:{
+    user_id:verifiedUser.id,email:verifiedUser.email,
+    role:'super_admin',approval_status:'approved',disabled:false}});
+  await assert.rejects(api.updateStaff('22222222-2222-4222-8222-222222222222',{
+    role:'super_admin'}),/cannot be assigned/);
+  assert.equal(calls.some(x=>x.name==='safwat_manage_staff'),false);
+});
+
+test('Email-account mismatch is not treated as approved staff',async()=>{
+  const {api}=mockRuntime({profile:{
+    user_id:verifiedUser.id,email:'another-user@example.invalid',
+    role:'super_admin',approval_status:'approved',disabled:false}});
+  await assert.rejects(api.loadWorkspace(),/verified email and administrator approval/);
+});
