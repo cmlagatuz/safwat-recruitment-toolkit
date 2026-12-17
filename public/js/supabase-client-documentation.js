@@ -377,7 +377,7 @@
   function scrub(){
     closePdf();
     // Revoke folder authority at session loss; R-01 also uses this handle.
-    if(!authenticated())window.ATTACHMENTS_DIR_HANDLE=null;
+    // There are no browser-held attachment folder permissions in Supabase mode.
     closeInlineEditor();
     revoke();state.client='';state.ordinal=null;state.model=null;state.page=0;
     $('ctRows').replaceChildren();$('ctSearch').value='';criteriaFilters.setRows([],true);
