@@ -369,6 +369,9 @@
     rec.updatedAt=nowIso();
 
     if(isNew){
+      // Repeat processing shares only the server-generated permanent identity.
+      // The new process never inherits prior dates, visa links or statuses.
+      if(editor.candidateProfileId)rec.candidateProfileId=editor.candidateProfileId;
       rec.id=genCaseId(); rec.createdAt=nowIso();
       window.DB.recruitmentCases=window.DB.recruitmentCases||[]; window.DB.recruitmentCases.push(rec);
     }
@@ -447,6 +450,27 @@
     open(id);
   }, true);
 
+  function startNewProcess(prior){
+    if(!prior||!Array.isArray(window.DB?.recruitmentCases)||
+      !window.DB.recruitmentCases.includes(prior)||
+      !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(prior.candidateProfileId||''))) return false;
+    if(window.SafwatBackendMode!=='supabase')return false;
+    if(open(null)!==true||!EDITOR)return false;
+    // Only portable personal data is prefilled. Staff must review the new
+    // passport and client, and enter all new recruitment milestones.
+    EDITOR.candidateProfileId=prior.candidateProfileId;
+    for(const [id,value] of [
+      ['rc_name',prior.name],['rc_nationality',prior.nationality],
+      ['rc_passport',prior.passport],['rc_client',prior.client],
+      ['rc_birthDate',prior.birthDate||prior.dateOfBirth]
+    ]){
+      const el=$(id);
+      if(el){el.value=String(value||'').slice(0,500);el.dispatchEvent(new Event('input',{bubbles:true}));}
+    }
+    $('rcIdTag').textContent='· NEW PROCESS';
+    return true;
+  }
+  window._entStartNewProcess=startNewProcess;
   window._entEditCase=open;
   console.log('%c📝 R-02 single Recruitment Case edit form v'+V+' active — window._entEditCase(id) to open','color:#2F5A3B;font-weight:bold;');
 })();
