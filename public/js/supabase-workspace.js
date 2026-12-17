@@ -12,7 +12,7 @@ function show(name){for(const id of ['login','pending','workspace'])$(id).hidden
 function clearSensitive(){
   state.envelope=null;state.profile=null;state.mode='cases';
   $('password').value='';$('tbody').replaceChildren();$('staffBody').replaceChildren();
-  $('editFields').replaceChildren();closePdf();if($('editDialog').open)$('editDialog').close();
+  $('editFields').replaceChildren();closePdf();closeHistory();if($('editDialog').open)$('editDialog').close();
   $('account').textContent='';
 }
 function text(value){return String(value==null?'':value);}
@@ -53,6 +53,11 @@ function renderRecords(resetClient){
     const tr=node('tr');for(const [, ,aliases] of cols[state.mode])tr.append(node('td',valueOf(r,aliases)||'—'));
     const td=node('td');const inspect=node('button','Details');inspect.type='button';
     inspect.addEventListener('click',()=>openEditor(i));td.append(inspect);
+    if(state.mode==='cases'&&r.candidateProfileId){
+      const history=node('button','Candidate History');history.type='button';
+      history.addEventListener('click',()=>void openCandidateHistory(r.candidateProfileId));
+      td.append(' ',history);
+    }
     if(state.mode==='visas'&&r.visaCopyStoragePath){const pdf=node('button','View PDF');pdf.type='button';pdf.addEventListener('click',()=>viewPdf(r.visaCopyStoragePath));td.append(' ',pdf);}
     tr.append(td);tbody.append(tr);
   }
@@ -147,6 +152,64 @@ async function saveEdit(event){
   }catch(e){$('editError').textContent=e.message;message('Save not completed: '+e.message,'error');}
   finally{state.busy=false;$('saveEdit').disabled=false;}
 }
+// Permanent Candidate ID, process history, and client scope are verified in the RPC.
+// Never match a historical case by the old business case ID alone.
+async function openCandidateHistory(candidateId){
+  if(!state.profile||!state.envelope)return;
+  const originalEnvelope=state.envelope,originalProfile=state.profile;
+  $('historyTitle').textContent='Candidate History';
+  $('historyContent').replaceChildren(node('p','Loading authorized processes…'));
+  $('historyDialog').showModal();
+  try{
+    const history=await api.candidateHistory(candidateId);
+    if(originalEnvelope!==state.envelope||originalProfile!==state.profile){
+      closeHistory();return;
+    }
+    if(!history||history.candidateId!==candidateId||!Array.isArray(history.processes)){
+      throw Error('Candidate process history is not available.');
+    }
+    $('historyTitle').textContent='Candidate '+text(history.candidateReference||'History');
+    const body=document.createDocumentFragment();
+    body.append(node('p',history.processes.length+' authorized process(es). Each process keeps its own dates, stage and visa.'));
+    for(const process of history.processes){
+      const item=node('section');item.className='history-item';
+      item.append(node('strong',text(process.caseId||'Case not recorded')));
+      const detail=[
+        ['Client',process.client],['Name',process.name],['Position',process.position],
+        ['Created',process.createdAt],['Stage',process.stage],
+        ['Linked visa',process.visaId],['Visa status',process.visaStatus]
+      ];
+      for(const [label,value] of detail){
+        item.append(node('p',label+': '+(value==null||value===''?'Not recorded':text(value))));
+      }
+      // Strict client + case + created time + permanent identity prevents
+      // mistakenly opening duplicate historic business case IDs.
+      const matches=(state.envelope?.data?.recruitmentCases||[]).map((rec,i)=>({rec,i}))
+        .filter(({rec})=>rec&&rec.candidateProfileId===candidateId&&
+          rec.id===process.caseId&&rec.client===process.client&&
+          text(rec.createdAt)===text(process.createdAt));
+      if(matches.length===1){
+        const view=node('button','View this process');view.type='button';
+        const index=matches[0].i;
+        view.addEventListener('click',()=>{
+          if(!state.profile||originalEnvelope!==state.envelope)return;
+          closeHistory();state.mode='cases';openEditor(index);
+        });
+        item.append(view);
+      }
+      body.append(item);
+    }
+    $('historyContent').replaceChildren(body);
+  }catch(e){
+    if(originalProfile===state.profile&&originalEnvelope===state.envelope){
+      $('historyContent').replaceChildren(node('p','Unable to load candidate history: '+e.message));
+    }
+  }
+}
+function closeHistory(){
+  if($('historyDialog').open)$('historyDialog').close();
+  $('historyContent').replaceChildren();
+}
 async function viewPdf(path){
   closePdf();try{
     const bytes=await api.viewVisaPdf(path);state.renderedPdfUrl=URL.createObjectURL(bytes);
@@ -183,6 +246,7 @@ $('client').onchange=()=>renderRecords(false);$('search').oninput=()=>renderReco
 $('editForm').addEventListener('submit',saveEdit);$('cancelEdit').onclick=()=>{$('editDialog').close();editing=null;};
 $('editDialog').addEventListener('close',()=>{editing=null;$('editFields').replaceChildren();});
 $('closePdf').onclick=closePdf;$('pdfDialog').addEventListener('close',closePdf);
+$('historyClose').onclick=closeHistory;$('historyDialog').addEventListener('close',()=>$('historyContent').replaceChildren());
 void checkAccess().catch(e=>{clearSensitive();show('login');
   // No prior session is the normal signed-out state, not a sign-in failure.
   if(!/Auth session missing|session missing/i.test(String(e?.message||'')))
