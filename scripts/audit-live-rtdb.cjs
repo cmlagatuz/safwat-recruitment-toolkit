@@ -43,6 +43,8 @@ function fingerprintSections(db){
     metaWithoutAuditSha256:metaWithoutAudit===null?null:digest(metaWithoutAudit),
     metaFieldSha256,
     auditSha256:Array.isArray(meta?.audit)?digest(meta.audit):null,
+    auditUnorderedSha256:Array.isArray(meta?.audit)?
+      digest(meta.audit.map(event=>digest(event)).sort()):null,
     auditChunkSha256:Array.isArray(meta?.audit)?
       Array.from({length:Math.ceil(meta.audit.length/CHUNK_SIZE)},(_,i)=>
         digest(meta.audit.slice(i*CHUNK_SIZE,(i+1)*CHUNK_SIZE))):[]};
