@@ -12,7 +12,7 @@ const scope='safwat/databases/main';
 let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainReadAt=0,mainPending=null,revision=null,poll=null;
 const now=()=>new Date().toISOString();
 const clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
-function cleanPath(p){return String(p||'').replace(/^\\/+|\\/+$/g,'');}
+function cleanPath(p){return String(p||'').replace(/^\/+|\/+$/g,'');}
 function snapshot(value,key){return Object.freeze({key:key||null,val:()=>clone(value),exists:()=>value!==null&&value!==undefined,forEach:fn=>{if(!value||typeof value!=='object')return false;for(const [k,v]of Object.entries(value))if(fn(snapshot(v,k))===true)return true;return false;}});}
 function deny(message){const e=new Error(message);e.code='PERMISSION_DENIED';return e;}
 function authorized(){return !!signedIn&&root.document?.body?.classList.contains('ent-authenticated');}
