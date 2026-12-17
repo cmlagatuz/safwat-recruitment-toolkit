@@ -54,11 +54,11 @@ const auth={
  get currentUser(){return signedIn;},
  setPersistence:async()=>{},
  onAuthStateChanged(fn){if(typeof fn!=='function')throw Error('Auth listener required');authListeners.add(fn);if(initialized)Promise.resolve().then(()=>{if(authListeners.has(fn))fn(signedIn);});else void initAuth();return()=>authListeners.delete(fn);},
- async signInWithEmailAndPassword(email,password){const backend=await sdk();await backend.signIn(email,password);const u=await readAuth();if(!u)throw deny('Verified sign-in required');await setCurrent(u);return{user:u};},
- async createUserWithEmailAndPassword(email,password){const backend=await sdk();await backend.signUp(email,password,''); // Confirmation email is sent by Supabase.
+ async signInWithEmailAndPassword(email,password){await initAuth();const backend=await sdk();await backend.signIn(email,password);const u=await readAuth();if(!u)throw deny('Verified sign-in required');await setCurrent(u);return{user:u};},
+ async createUserWithEmailAndPassword(email,password){await initAuth();const backend=await sdk();await backend.signUp(email,password,''); // Confirmation email is sent by Supabase.
  await setCurrent(null);return{user:null};},
  async sendPasswordResetEmail(email){const backend=await sdk();return backend.resetPassword(email);},
- async signOut(){const backend=await sdk();await backend.signOut();await setCurrent(null);}
+ async signOut(){await initAuth();const backend=await sdk();await backend.signOut();await setCurrent(null);}
 };
 function authFactory(){return auth;}
 authFactory.Auth={Persistence:{LOCAL:'local'}};
