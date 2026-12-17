@@ -57,16 +57,20 @@
       .select('user_id,email,display_name,role,approval_status,disabled,client_scopes')
       .eq('user_id',user.id).maybeSingle();
     const data=unwrap(res,'Cannot retrieve staff approval');
-    return data?Object.freeze({...data,email_verified:!!user.email_confirmed_at}):null;
+    const emailMatches=String(user.email||'').trim().toLowerCase()===
+      String(data?.email||'').trim().toLowerCase();
+    return data?Object.freeze({...data,email_verified:!!user.email_confirmed_at&&emailMatches}):null;
   }
   async function requireStaff(role){
     const p=await profile();
     if(!p||!p.email_verified||p.disabled||p.approval_status!=='approved')
       error('Your account requires verified email and administrator approval.');
-    if(role==='edit'&&!['editor','admin'].includes(p.role))
+    if(role==='edit'&&!['editor','admin','super_admin'].includes(p.role))
       error('Editor or administrator access required.');
-    if(role==='admin'&&p.role!=='admin')
+    if(role==='admin'&&!['admin','super_admin'].includes(p.role))
       error('Administrator access required.');
+    if(role==='super_admin'&&p.role!=='super_admin')
+      error('Super Administrator access required.');
     return p;
   }
   function validEmail(v){return typeof v==='string'&&/^\S+@\S+\.\S+$/.test(v)&&v.length<=254;}
@@ -213,7 +217,11 @@
     await requireStaff('admin');
     if(!/^[0-9a-f-]{36}$/i.test(String(userId||'')))error('Invalid staff account.');
     const allowed={};
-    if(change&&['viewer','editor','admin'].includes(change.role))allowed.role=change.role;
+    if(change&&Object.prototype.hasOwnProperty.call(change,'role')){
+      if(!['viewer','editor','admin'].includes(change.role))
+        error('This role cannot be assigned using the staff manager.');
+      allowed.role=change.role;
+    }
     if(change&&['pending','approved','rejected'].includes(change.approval_status))
       allowed.approval_status=change.approval_status;
     if(change&&typeof change.disabled==='boolean')allowed.disabled=change.disabled;
@@ -225,8 +233,11 @@
     }
     if(!Object.keys(allowed).length)error('No approved staff setting to change.');
     const db=await instance();
-    const res=await db.from('staff_profiles').update(allowed)
-      .eq('user_id',userId).select('user_id,role,approval_status,disabled,client_scopes').single();
+    // All changes go through the server-side audited, privilege-checked RPC.
+    // A client can never directly modify staff_profiles, promote itself,
+    // grant another Super Administrator or edit the protected owner account.
+    const res=await db.rpc('safwat_manage_staff',
+      {p_user_id:userId,p_changes:allowed});
     return unwrap(res,'Staff update failed');
   }
   root.SafwatSupabase=Object.freeze({
