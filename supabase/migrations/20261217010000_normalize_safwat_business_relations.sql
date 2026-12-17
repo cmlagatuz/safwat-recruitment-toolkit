@@ -90,7 +90,7 @@ select ord::integer,value from public.workspace_snapshots s,
 where s.workspace_key='main';
 
 insert into public.workspace_state(id,revision,meta,custom_stages)
-select 1,s.revision,s.payload->'meta' - 'audit',s.payload->'customStages'
+select 1,s.revision,(s.payload->'meta') - 'audit',s.payload->'customStages'
 from public.workspace_snapshots s where s.workspace_key='main';
 
 -- Materialize only unambiguous, explicitly reciprocal, same-client links.
