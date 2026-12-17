@@ -604,11 +604,7 @@
         uploadBtn.type='button';
         uploadBtn.addEventListener('click',async()=>{
           if(!editable()||!linkedVisaForCurrent())return;
-          if(!window.ATTACHMENTS_DIR_HANDLE){
-            const folder=typeof window.ensureAttachmentsDir==='function'&&
-              await window.ensureAttachmentsDir();
-            if(!folder){pdfMessage('Select an attachments folder before uploading.');return;}
-          }
+          // Supabase Storage needs no local folder selection or filesystem permission.
           pdfFileInput.click();
         });
         pdfTools.append(uploadBtn);
