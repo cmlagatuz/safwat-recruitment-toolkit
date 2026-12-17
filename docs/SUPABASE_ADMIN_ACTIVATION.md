@@ -1,6 +1,6 @@
 # Safwat Supabase staff authorization — approved initial leadership
 
-**Configured on 2026-12-17 in the Safwat Al Khaleej Company Supabase project** `vmpgfvudnkuxqqwgyorh`. **Application roles are not Supabase Dashboard organization membership.** The final website is still on Firebase Auth until the cutover gates pass.
+**Role rules configured on 2026-12-17 in the Safwat Al Khaleej Company Supabase project** `vmpgfvudnkuxqqwgyorh`. Supabase Auth was configured in the connected Edge session with the production Site URL and redirect allowlist, email provider/signups enabled, email confirmation ON, and anonymous sign-ins/manual linking OFF. **Application roles are not Supabase Dashboard organization membership.** The final website is still on Firebase Auth until the cutover gates pass.
 
 ## Approved designated accounts
 
@@ -49,7 +49,6 @@ All synthetic tests ran inside SQL transactions ending in `ROLLBACK`, leaving **
 
 ## Pending before live activation
 
-- Supabase Auth confirmation setting and production URL verified.
 - New Supabase sign-in/approval UI integrated with the 2026-12-17 React/classic JS workspace.
 - **Real** email verification for these two accounts (no Auth users exist yet).
 - Existing Firebase user account inventory and role migration, plus original visa PDFs.
