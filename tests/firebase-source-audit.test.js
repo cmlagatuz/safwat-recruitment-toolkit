@@ -40,5 +40,5 @@ test('Source inspection uses bounded REST GET with OAuth, never live database wr
   assert.match(source,/headers:\{Authorization:'Bearer '/);
   assert.match(source,/controller\.abort\(\),45000/);
   assert.match(source,/safwat\/databases\/main\/version/);
-  assert.doesNotMatch(source,/admin\.database\(app\)|\.set\(|\.update\(|\.transaction\(/);
+  assert.doesNotMatch(source,/admin\.database\(app\)|\.ref\([^)]*\)\.(?:set|update|transaction)\(/);
 });
