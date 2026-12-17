@@ -4,7 +4,7 @@
 (function(){
 'use strict';
 const $=id=>document.getElementById(id), api=window.SafwatSupabase;
-const state={envelope:null,profile:null,mode:'cases',busy:false,renderedPdfUrl:null};
+const state={envelope:null,profile:null,mode:'cases',busy:false,renderedPdfUrl:null,reprocessContext:null};
 const readOnly=p=>!['editor','admin','super_admin'].includes(p?.role)||Array.isArray(p?.client_scopes);
 const auditId=()=>window.crypto.randomUUID();
 function message(text,kind='info'){$('notice').textContent=text||'';$('notice').dataset.kind=kind;}
@@ -12,7 +12,7 @@ function show(name){for(const id of ['login','pending','workspace'])$(id).hidden
 function clearSensitive(){
   state.envelope=null;state.profile=null;state.mode='cases';
   $('password').value='';$('tbody').replaceChildren();$('staffBody').replaceChildren();
-  $('editFields').replaceChildren();closePdf();closeHistory();if($('editDialog').open)$('editDialog').close();
+  $('editFields').replaceChildren();closePdf();closeHistory();closeReprocess();if($('editDialog').open)$('editDialog').close();
   $('account').textContent='';
 }
 function text(value){return String(value==null?'':value);}
@@ -55,7 +55,7 @@ function renderRecords(resetClient){
     inspect.addEventListener('click',()=>openEditor(i));td.append(inspect);
     if(state.mode==='cases'&&r.candidateProfileId){
       const history=node('button','Candidate History');history.type='button';
-      history.addEventListener('click',()=>void openCandidateHistory(r.candidateProfileId));
+      history.addEventListener('click',()=>void openCandidateHistory(r.candidateProfileId,i));
       td.append(' ',history);
     }
     if(state.mode==='visas'&&r.visaCopyStoragePath){const pdf=node('button','View PDF');pdf.type='button';pdf.addEventListener('click',()=>viewPdf(r.visaCopyStoragePath));td.append(' ',pdf);}
@@ -154,7 +154,7 @@ async function saveEdit(event){
 }
 // Permanent Candidate ID, process history, and client scope are verified in the RPC.
 // Never match a historical case by the old business case ID alone.
-async function openCandidateHistory(candidateId){
+async function openCandidateHistory(candidateId,sourceIndex){
   if(!state.profile||!state.envelope)return;
   const originalEnvelope=state.envelope,originalProfile=state.profile;
   $('historyTitle').textContent='Candidate History';
@@ -199,6 +199,17 @@ async function openCandidateHistory(candidateId){
       }
       body.append(item);
     }
+    if(!readOnly(state.profile)){
+      const source=state.envelope?.data?.recruitmentCases?.[sourceIndex];
+      if(source?.candidateProfileId===candidateId){
+        const start=node('button','Start new process');start.type='button';
+        start.addEventListener('click',()=>{
+          if(originalProfile!==state.profile||originalEnvelope!==state.envelope)return;
+          closeHistory();openReprocess(source,sourceIndex,candidateId);
+        });
+        body.prepend(start);
+      }
+    }
     $('historyContent').replaceChildren(body);
   }catch(e){
     if(originalProfile===state.profile&&originalEnvelope===state.envelope){
@@ -209,6 +220,80 @@ async function openCandidateHistory(candidateId){
 function closeHistory(){
   if($('historyDialog').open)$('historyDialog').close();
   $('historyContent').replaceChildren();
+}
+// This is a new processing attempt, not an overwrite of the candidate.
+function nextProcessId(cases){
+  const used=new Set(cases.filter(Boolean).map(c=>text(c.id)));
+  let max=0;
+  for(const id of used){const m=/^RC-(\\d+)$/.exec(id);if(m)max=Math.max(max,Number(m[1]));}
+  let candidate;
+  do{max++;candidate='RC-'+String(max).padStart(6,'0');}while(used.has(candidate));
+  return candidate;
+}
+function closeReprocess(){
+  state.reprocessContext=null;
+  if($('reprocessDialog').open)$('reprocessDialog').close();
+  $('reprocessError').textContent='';
+  $('newName').value='';$('newPassport').value='';$('newNationality').value='';
+  $('newBirthDate').value='';$('newPosition').value='';$('newClient').value='';
+}
+function openReprocess(source,sourceIndex,candidateId){
+  if(readOnly(state.profile)||state.busy||!state.envelope||
+    source?.candidateProfileId!==candidateId)return;
+  const cases=state.envelope.data.recruitmentCases||[];
+  if(cases[sourceIndex]!==source)return;
+  state.reprocessContext={source,sourceIndex,candidateId,
+    envelope:state.envelope,profile:state.profile,revision:state.envelope.version};
+  $('reprocessError').textContent='';
+  $('reprocessCandidate').textContent='Permanent Candidate ID: '+candidateId;
+  // Only personal identity may be suggested from the old case.
+  // Do not copy old medical, visa, stage, documents, dates or salary.
+  $('newName').value=text(source.name||'');
+  $('newPassport').value=text(source.passportNumber||'');
+  $('newNationality').value=text(source.nationality||'');
+  $('newBirthDate').value=text(source.birthDate||'');
+  $('newClient').value=text(source.client||'');
+  $('newPosition').value='';
+  $('reprocessDialog').showModal();
+}
+async function saveReprocess(e){
+  e.preventDefault();
+  const context=state.reprocessContext;
+  if(!context||state.busy||readOnly(state.profile))return;
+  if(context.envelope!==state.envelope||context.profile!==state.profile||
+    context.revision!==state.envelope.version||
+    state.envelope.data.recruitmentCases[context.sourceIndex]!==context.source){
+    $('reprocessError').textContent='Records changed. Close and refresh before creating a new process.';return;
+  }
+  const name=$('newName').value.trim(),client=$('newClient').value.trim();
+  if(!name||!client||client!==text(context.source.client||'').trim()){
+    $('reprocessError').textContent='A name and the original authorized client are required.';return;
+  }
+  if(!window.confirm('Create a separate recruitment process for this candidate? No old visa, stage, medical or deployment information will be copied.'))return;
+  const now=new Date().toISOString(),incoming=JSON.parse(JSON.stringify(state.envelope.data));
+  const id=nextProcessId(incoming.recruitmentCases);
+  const newCase={
+    id,candidateProfileId:context.candidateId,
+    name,client,passportNumber:$('newPassport').value.trim(),
+    nationality:$('newNationality').value.trim(),
+    birthDate:$('newBirthDate').value.trim(),
+    position:$('newPosition').value.trim(),
+    createdAt:now,updatedAt:now
+  };
+  incoming.recruitmentCases.push(newCase);
+  incoming.meta.audit=Array.isArray(incoming.meta.audit)?incoming.meta.audit:[];
+  incoming.meta.audit.push({
+    id:auditId(),action:'create',entity:'recruitmentCase',entityId:id,
+    at:now,source:'supabase-staff-reprocessing'
+  });
+  state.busy=true;$('createProcess').disabled=true;
+  try{
+    await api.saveWorkspace(incoming,context.revision);
+    closeReprocess();await load();
+    message('New recruitment process '+id+' created for the existing permanent Candidate ID.');
+  }catch(error){
+    $('reprocessError').textContent='New process was not saved: '+error.message;
+  }finally{state.busy=false;$('createProcess').disabled=false;}
 }
 async function viewPdf(path){
   closePdf();try{
@@ -247,6 +332,8 @@ $('editForm').addEventListener('submit',saveEdit);$('cancelEdit').onclick=()=>{$
 $('editDialog').addEventListener('close',()=>{editing=null;$('editFields').replaceChildren();});
 $('closePdf').onclick=closePdf;$('pdfDialog').addEventListener('close',closePdf);
 $('historyClose').onclick=closeHistory;$('historyDialog').addEventListener('close',()=>$('historyContent').replaceChildren());
+$('reprocessForm').addEventListener('submit',saveReprocess);
+$('cancelProcess').onclick=closeReprocess;$('reprocessDialog').addEventListener('close',()=>{state.reprocessContext=null;});
 void checkAccess().catch(e=>{clearSensitive();show('login');
   // No prior session is the normal signed-out state, not a sign-in failure.
   if(!/Auth session missing|session missing/i.test(String(e?.message||'')))
