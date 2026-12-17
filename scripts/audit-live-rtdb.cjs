@@ -19,6 +19,17 @@ function digest(data){
 // passport numbers, names, IDs, or document values may enter GitHub logs.
 const SECTION_NAMES=Object.freeze(['recruitmentCases','visaRecords','campaigns','ceoCases','customStages','meta']);
 const CHUNK_SIZE=250;
+const AUDIT_SAFE_FIELDS=Object.freeze(['id','at','actor','role','entity','action','extra','before','after']);
+function auditFingerprint(audit){
+  if(!Array.isArray(audit))return null;
+  const ids=audit.map(ev=>String(ev?.id||''));
+  const fieldCounts=Object.fromEntries(AUDIT_SAFE_FIELDS.map(key=>
+    [key,audit.filter(ev=>ev&&Object.prototype.hasOwnProperty.call(ev,key)).length]));
+  const times=audit.map(ev=>typeof ev?.at==='string'?ev.at:null).filter(Boolean).sort();
+  return {uniqueIds:new Set(ids).size,
+    idSetSha256:digest(ids.map(id=>digest(id)).sort()),
+    fieldCounts,earliestAt:times[0]||null,latestAt:times[times.length-1]||null};
+}
 function fingerprintSections(db){
   const sectionSha256={};
   for(const name of SECTION_NAMES){
@@ -45,6 +56,7 @@ function fingerprintSections(db){
     auditSha256:Array.isArray(meta?.audit)?digest(meta.audit):null,
     auditUnorderedSha256:Array.isArray(meta?.audit)?
       digest(meta.audit.map(event=>digest(event)).sort()):null,
+    auditStatistics:auditFingerprint(meta?.audit),
     auditChunkSha256:Array.isArray(meta?.audit)?
       Array.from({length:Math.ceil(meta.audit.length/CHUNK_SIZE)},(_,i)=>
         digest(meta.audit.slice(i*CHUNK_SIZE,(i+1)*CHUNK_SIZE))):[]};
