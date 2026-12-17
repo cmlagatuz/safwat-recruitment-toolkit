@@ -1,0 +1,249 @@
+/* Safwat Supabase-only backend client (staged; NOT wired into live UI).
+ * Uses publishable key, Supabase Auth, Postgres RPC, and private Storage.
+ * No Firebase database/Auth dependencies, service-role keys, or public PDF URLs.
+ * Load only after full legacy-auth migration and authenticated staff tests.
+ */
+(function(root){
+  'use strict';
+  const URL='https://vmpgfvudnkuxqqwgyorh.supabase.co';
+  const PUBLISHABLE='sb_publishable_8XEq1QobT0FUVcgVOg8HiQ_duBZMcSC';
+  const SDK='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js';
+  const PDF_BUCKET='visa-pdfs';
+  const MAX_PDF_BYTES=15*1024*1024;
+  let sdkLoad=null,client=null;
+  function error(message){throw new Error(message);}
+  async function sdk(){
+    if(root.supabase && typeof root.supabase.createClient==='function')return root.supabase;
+    if(!sdkLoad){
+      sdkLoad=new Promise((resolve,reject)=>{
+        const s=root.document.createElement('script');
+        s.src=SDK;
+        s.async=true;
+        s.onload=()=>{
+          if(root.supabase && typeof root.supabase.createClient==='function')resolve(root.supabase);
+          else reject(new Error('Supabase client SDK unavailable'));
+        };
+        s.onerror=()=>reject(new Error('Unable to load the Supabase SDK'));
+        root.document.head.appendChild(s);
+      }).catch(e=>{sdkLoad=null;throw e;});
+    }
+    return sdkLoad;
+  }
+  async function instance(){
+    if(client)return client;
+    const api=await sdk();
+    if(!client){
+      client=api.createClient(URL,PUBLISHABLE,{
+        auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}
+      });
+    }
+    return client;
+  }
+  function unwrap(result,message){
+    if(result.error)throw new Error((message?message+': ':'')+result.error.message);
+    return result.data;
+  }
+  async function currentUser(){
+    const db=await instance();
+    const res=await db.auth.getUser();
+    unwrap(res,'Cannot verify session');
+    return res.data?.user||null;
+  }
+  async function profile(){
+    const user=await currentUser();
+    if(!user)return null;
+    const db=await instance();
+    const res=await db.from('staff_profiles')
+      .select('user_id,email,display_name,role,approval_status,disabled,client_scopes')
+      .eq('user_id',user.id).maybeSingle();
+    const data=unwrap(res,'Cannot retrieve staff approval');
+    const emailMatches=String(user.email||'').trim().toLowerCase()===
+      String(data?.email||'').trim().toLowerCase();
+    return data?Object.freeze({...data,email_verified:!!user.email_confirmed_at&&emailMatches}):null;
+  }
+  async function requireStaff(role){
+    const p=await profile();
+    if(!p||!p.email_verified||p.disabled||p.approval_status!=='approved')
+      error('Your account requires verified email and administrator approval.');
+    if(role==='edit'&&!['editor','admin','super_admin'].includes(p.role))
+      error('Editor or administrator access required.');
+    if(role==='admin'&&!['admin','super_admin'].includes(p.role))
+      error('Administrator access required.');
+    if(role==='super_admin'&&p.role!=='super_admin')
+      error('Super Administrator access required.');
+    return p;
+  }
+  function validEmail(v){return typeof v==='string'&&/^\S+@\S+\.\S+$/.test(v)&&v.length<=254;}
+  async function signIn(email,password){
+    if(!validEmail(email)||!password)error('Enter your work email and password.');
+    const db=await instance();
+    unwrap(await db.auth.signInWithPassword({email:email.trim(),password}),'Sign in failed');
+    return profile();
+  }
+  async function signUp(email,password,fullName){
+    if(!validEmail(email)||!password||password.length<8)
+      error('A valid email and at least eight password characters are required.');
+    const db=await instance();
+    const result=await db.auth.signUp({email:email.trim(),password,
+      options:{data:{full_name:String(fullName||'').trim().slice(0,120)}}});
+    unwrap(result,'Account creation failed');
+    return {message:'Check your email, verify your account, then await staff approval.'};
+  }
+  async function resetPassword(email){
+    if(!validEmail(email))error('Enter a valid email.');
+    const db=await instance();
+    unwrap(await db.auth.resetPasswordForEmail(email.trim(),
+      {redirectTo:root.location.origin+root.location.pathname}),'Reset email failed');
+    return true;
+  }
+  async function signOut(){
+    const db=await instance();
+    unwrap(await db.auth.signOut(),'Sign out failed');
+    return true;
+  }
+  async function loadWorkspace(){
+    await requireStaff('read');
+    const db=await instance();
+    const result=unwrap(await db.rpc('safwat_workspace_load'),'Database load failed');
+    if(!result||!Number.isSafeInteger(Number(result.version))||!result.data)
+      error('Supabase returned an invalid workspace envelope.');
+    return result;
+  }
+  async function saveWorkspace(data,expectedRevision){
+    await requireStaff('edit');
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1)
+      error('A confirmed cloud revision is required before saving.');
+    const db=await instance();
+    return unwrap(await db.rpc('safwat_workspace_save',
+      {expected_revision:expectedRevision,incoming:data}),'Database save failed');
+  }
+  function randomToken(){
+    if(!root.crypto?.getRandomValues)error('Secure random generation is unavailable.');
+    const bytes=new Uint8Array(16);root.crypto.getRandomValues(bytes);
+    return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  function validVisaId(id){return typeof id==='string'&&/^[a-z0-9_-]{3,64}$/i.test(id);}
+  async function validatePdf(file){
+    if(!file||!/\.pdf$/i.test(file.name||'')||!file.size||file.size>MAX_PDF_BYTES)
+      error('Select a nonempty PDF not larger than 15 MB.');
+    if(file.type&&!['application/pdf','application/x-pdf'].includes(file.type))
+      error('Only PDF documents are allowed.');
+    const header=new Uint8Array(await file.slice(0,5).arrayBuffer());
+    if(header.length!==5||header[0]!==37||header[1]!==80||
+      header[2]!==68||header[3]!==70||header[4]!==45)
+      error('The selected file does not have a valid PDF header.');
+    return true;
+  }
+  async function uploadVisaPdf(visaId,file){
+    await requireStaff('edit');
+    if(!validVisaId(visaId))error('Invalid visa record identifier.');
+    await validatePdf(file);
+    const db=await instance();
+    const path='visas/'+visaId+'/visa-'+Date.now()+'-'+randomToken()+'.pdf';
+    const res=await db.storage.from(PDF_BUCKET).upload(path,file,
+      {contentType:'application/pdf',upsert:false,cacheControl:'0'});
+    unwrap(res,'Visa PDF upload failed');
+    return Object.freeze({path,originalName:file.name,uploadedAt:new Date().toISOString()});
+  }
+  async function viewVisaPdf(path){
+    await requireStaff('read');
+    if(typeof path!=='string'||
+      !/^visas\/[A-Za-z0-9_-]{3,64}\/[A-Za-z0-9._-]{1,160}\.pdf$/i.test(path))
+      error('Invalid visa PDF reference.');
+    const db=await instance();
+    return unwrap(await db.storage.from(PDF_BUCKET).download(path),
+      'Visa PDF download failed');
+  }
+  async function uploadAndLinkVisa(dbData,expectedRevision,visaId,file){
+    await requireStaff('edit');
+    if(!dbData||!Array.isArray(dbData.visaRecords))error('No current visa records.');
+    const matches=dbData.visaRecords.filter(v=>v&&v.id===visaId);
+    if(matches.length!==1)error('Visa record is missing or ambiguous.');
+    const uploaded=await uploadVisaPdf(visaId,file);
+    const copy=JSON.parse(JSON.stringify(dbData));
+    const visa=copy.visaRecords.find(v=>v&&v.id===visaId);
+    visa.visaCopyStoragePath=uploaded.path;
+    visa.visaCopyFileName=uploaded.path.split('/').pop();
+    visa.visaCopyOriginalName=uploaded.originalName;
+    visa.visaCopyUploadedAt=uploaded.uploadedAt;
+    try{
+      const commit=await saveWorkspace(copy,expectedRevision);
+      return {commit,storagePath:uploaded.path};
+    }catch(e){
+      // Editors can remove only their own still-unreferenced upload.
+      // A failed removal is surfaced without claiming a complete rollback.
+      const db=await instance();
+      const cleanup=await db.storage.from(PDF_BUCKET).remove([uploaded.path]);
+      if(cleanup.error)e.message+=' (orphan upload cleanup failed: '+cleanup.error.message+')';
+      throw e;
+    }
+  }
+  async function candidateHistory(candidateId){
+    await requireStaff('read');
+    if(typeof candidateId!=='string'||!
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidateId))
+      error('Invalid permanent Candidate ID.');
+    const db=await instance();
+    const result=unwrap(await db.rpc('safwat_candidate_history',
+      {p_candidate_id:candidateId}),'Candidate history unavailable');
+    if(!result)error('Candidate history is not available for this account.');
+    return result;
+  }
+  async function relinkCandidateProcess({expectedRevision,client,caseId,createdAt,targetCandidateId,reason}){
+    await requireStaff('admin');
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
+       typeof client!=='string'||!client.trim()||
+       typeof caseId!=='string'||!caseId.trim()||
+       typeof createdAt!=='string'||!createdAt||
+       typeof reason!=='string'||reason.trim().length<10)
+      error('An exact process, current revision and documented correction reason are required.');
+    const id=targetCandidateId==null?null:String(targetCandidateId);
+    if(id&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+      error('Invalid target Candidate ID.');
+    const db=await instance();
+    return unwrap(await db.rpc('safwat_relink_candidate_process',{
+      expected_revision:expectedRevision,p_client:client,p_case_id:caseId,
+      p_created_at:createdAt,p_target_id:id,p_reason:reason.trim()
+    }),'Candidate identity correction failed');
+  }
+  async function pendingStaff(){
+    await requireStaff('admin');
+    const db=await instance();
+    return unwrap(await db.from('staff_profiles')
+      .select('user_id,email,display_name,role,approval_status,disabled,created_at')
+      .order('created_at',{ascending:true}),'Cannot list staff');
+  }
+  async function updateStaff(userId,change){
+    await requireStaff('admin');
+    if(!/^[0-9a-f-]{36}$/i.test(String(userId||'')))error('Invalid staff account.');
+    const allowed={};
+    if(change&&Object.prototype.hasOwnProperty.call(change,'role')){
+      if(!['viewer','editor','admin'].includes(change.role))
+        error('This role cannot be assigned using the staff manager.');
+      allowed.role=change.role;
+    }
+    if(change&&['pending','approved','rejected'].includes(change.approval_status))
+      allowed.approval_status=change.approval_status;
+    if(change&&typeof change.disabled==='boolean')allowed.disabled=change.disabled;
+    if(change&&Object.prototype.hasOwnProperty.call(change,'client_scopes')){
+      if(change.client_scopes!==null&&
+        (!Array.isArray(change.client_scopes)||change.client_scopes.some(v=>typeof v!=='string'||!v.trim())))
+        error('Invalid client scope.');
+      allowed.client_scopes=change.client_scopes;
+    }
+    if(!Object.keys(allowed).length)error('No approved staff setting to change.');
+    const db=await instance();
+    // All changes go through the server-side audited, privilege-checked RPC.
+    // A client can never directly modify staff_profiles, promote itself,
+    // grant another Super Administrator or edit the protected owner account.
+    const res=await db.rpc('safwat_manage_staff',
+      {p_user_id:userId,p_changes:allowed});
+    return unwrap(res,'Staff update failed');
+  }
+  root.SafwatSupabase=Object.freeze({
+    config:Object.freeze({url:URL,bucket:PDF_BUCKET,maxPdfBytes:MAX_PDF_BYTES}),
+    client:instance,currentUser,profile,signIn,signUp,signOut,resetPassword,
+    loadWorkspace,saveWorkspace,candidateHistory,relinkCandidateProcess,
+    validatePdf,uploadVisaPdf,viewVisaPdf,uploadAndLinkVisa,pendingStaff,updateStaff
+  });
+})(typeof window!=='undefined'?window:globalThis);
