@@ -9,7 +9,7 @@
 const api=()=>root.SafwatSupabase;
 const authListeners=new Set(), subscriptions=new Set(), transient=new Map();
 const scope='safwat/databases/main';
-let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainReadAt=0,mainPending=null,revision=null,poll=null;
+let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainReadAt=0,mainPending=null,revision=null,poll=null,authEpoch=0;
 const now=()=>new Date().toISOString();
 const clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
 function cleanPath(p){return String(p||'').replace(/^\/+|\/+$/g,'');}
@@ -41,7 +41,7 @@ async function readAuth(){
   updateProfile:async(changes)=>{const client=await backend.client();const r=await client.auth.updateUser({data:{full_name:changes?.displayName||''}});if(r.error)throw r.error;}
  });
 }
-async function setCurrent(user){signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;
+async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;
  if(!user){if(root.DB)root.DB=null;root._entCloudMode=false;root._entCloudOffline=false;root.document?.body?.classList.remove('ent-authenticated');}
  for(const fn of [...authListeners])try{fn(user);}catch(e){root.console?.warn('Auth listener:',e?.message);}
 }
@@ -79,8 +79,9 @@ async function readMain(force){
  if(!signedIn)throw deny('Supabase session required.');
  if(!force&&mainEnvelope&&Date.now()-mainReadAt<3000)return mainEnvelope;
  if(mainPending)return mainPending;
- const backend=await sdk();
+ const backend=await sdk(),epoch=authEpoch,uid=signedIn.uid;
  mainPending=backend.loadWorkspace().then(x=>{
+  if(epoch!==authEpoch||!signedIn||signedIn.uid!==uid)throw deny('Session changed during database load.');
   if(!x?.data||!Number.isSafeInteger(Number(x.version)))throw Error('Invalid Supabase workspace response');
   const env={version:Number(x.version),savedAt:x.savedAt||now(),updatedBy:'supabase-rpc',updatedByName:'Supabase',data:x.data};
   mainEnvelope=env;mainReadAt=Date.now();revision=env.version;return env;
@@ -152,7 +153,8 @@ async function notifyScope(){
 }
 async function emitSubscription(x){
  if(!subscriptions.has(x)||!signedIn)return;
- try{const value=await read(x.path, x.path===scope);if(subscriptions.has(x))x.fn(snapshot(value));}
+ const epoch=authEpoch;
+ try{const value=await read(x.path, x.path===scope);if(subscriptions.has(x)&&epoch===authEpoch&&signedIn)x.fn(snapshot(value));}
  catch(e){if(x.error)try{x.error(e)}catch{}}
 }
 function startPoll(){
