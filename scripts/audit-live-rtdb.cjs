@@ -34,9 +34,18 @@ function fingerprintSections(db){
   const meta=db.meta;
   const metaWithoutAudit=meta&&typeof meta==='object'&&!Array.isArray(meta)?
     Object.fromEntries(Object.entries(meta).filter(([k])=>k!=='audit')):null;
+  // Per-field hashes reveal metadata drift without writing any metadata values.
+  const metaFieldSha256={};
+  if(meta&&typeof meta==='object'&&!Array.isArray(meta)){
+    for(const key of Object.keys(meta).sort())metaFieldSha256[key]=digest(meta[key]);
+  }
   return {sectionSha256,chunkSize:CHUNK_SIZE,chunkSha256:chunks,
     metaWithoutAuditSha256:metaWithoutAudit===null?null:digest(metaWithoutAudit),
-    auditSha256:Array.isArray(meta?.audit)?digest(meta.audit):null};
+    metaFieldSha256,
+    auditSha256:Array.isArray(meta?.audit)?digest(meta.audit):null,
+    auditChunkSha256:Array.isArray(meta?.audit)?
+      Array.from({length:Math.ceil(meta.audit.length/CHUNK_SIZE)},(_,i)=>
+        digest(meta.audit.slice(i*CHUNK_SIZE,(i+1)*CHUNK_SIZE))):[]};
 }
 function summary(snapshot,registered,authCount,authState){
   if(!snapshot||typeof snapshot!=='object'||!snapshot.data||!Array.isArray(snapshot.data.recruitmentCases)||!Array.isArray(snapshot.data.visaRecords))
