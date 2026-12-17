@@ -174,6 +174,34 @@
       throw e;
     }
   }
+  async function candidateHistory(candidateId){
+    await requireStaff('read');
+    if(typeof candidateId!=='string'||!
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(candidateId))
+      error('Invalid permanent Candidate ID.');
+    const db=await instance();
+    const result=unwrap(await db.rpc('safwat_candidate_history',
+      {p_candidate_id:candidateId}),'Candidate history unavailable');
+    if(!result)error('Candidate history is not available for this account.');
+    return result;
+  }
+  async function relinkCandidateProcess({expectedRevision,client,caseId,createdAt,targetCandidateId,reason}){
+    await requireStaff('admin');
+    if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1||
+       typeof client!=='string'||!client.trim()||
+       typeof caseId!=='string'||!caseId.trim()||
+       typeof createdAt!=='string'||!createdAt||
+       typeof reason!=='string'||reason.trim().length<10)
+      error('An exact process, current revision and documented correction reason are required.');
+    const id=targetCandidateId==null?null:String(targetCandidateId);
+    if(id&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+      error('Invalid target Candidate ID.');
+    const db=await instance();
+    return unwrap(await db.rpc('safwat_relink_candidate_process',{
+      expected_revision:expectedRevision,p_client:client,p_case_id:caseId,
+      p_created_at:createdAt,p_target_id:id,p_reason:reason.trim()
+    }),'Candidate identity correction failed');
+  }
   async function pendingStaff(){
     await requireStaff('admin');
     const db=await instance();
@@ -204,7 +232,7 @@
   root.SafwatSupabase=Object.freeze({
     config:Object.freeze({url:URL,bucket:PDF_BUCKET,maxPdfBytes:MAX_PDF_BYTES}),
     client:instance,currentUser,profile,signIn,signUp,signOut,resetPassword,
-    loadWorkspace,saveWorkspace,validatePdf,uploadVisaPdf,viewVisaPdf,
-    uploadAndLinkVisa,pendingStaff,updateStaff
+    loadWorkspace,saveWorkspace,candidateHistory,relinkCandidateProcess,
+    validatePdf,uploadVisaPdf,viewVisaPdf,uploadAndLinkVisa,pendingStaff,updateStaff
   });
 })(typeof window!=='undefined'?window:globalThis);
