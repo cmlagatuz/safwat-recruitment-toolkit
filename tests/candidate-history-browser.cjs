@@ -54,7 +54,8 @@ const records={
   assert.equal(await card.locator('.ct-new-process').count(),0,
     'pre-cutover interface may not create a Supabase process through Firebase');
   await card.locator('.ct-history-open').click();
-  assert.match(await page.locator('#ctProfileSubtitle').innerText(),/RC-002/);
+  assert.match(await page.locator('#ctProfileSubtitle').innerText(),/Applicant 002/);
+  assert.match(await page.locator('.ct-candidate-history').innerText(),/RC-002/);
   await page.evaluate(()=>{
     window.DB.recruitmentCases=window.DB.recruitmentCases.filter(x=>x.client==='DEMO ALPHA');
     window.SafwatBackendMode='supabase';
