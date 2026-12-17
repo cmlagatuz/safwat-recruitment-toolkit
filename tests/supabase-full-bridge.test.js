@@ -1,0 +1,70 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const html=fs.readFileSync('public/supabase-full.html','utf8');
+const bridge=fs.readFileSync('public/js/supabase-firebase-bridge.js','utf8');
+const loader=fs.readFileSync('public/js/legacy/011-cloudfirstv250.js','utf8');
+function fixture(){
+ let signedIn=false, revision=1, saved=[], listeners=[];
+ const user={id:'11111111-1111-4111-8111-111111111111',email:'owner@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
+ const staff={user_id:user.id,email:user.email,role:'super_admin',approval_status:'approved',disabled:false,client_scopes:null,email_verified:true};
+ let data={meta:{audit:[]},recruitmentCases:[{id:'RC-000001',client:'DEMO CLIENT',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z',name:'TEST'}],visaRecords:[{id:'VR-000001',client:'DEMO CLIENT'}],campaigns:[],ceoCases:[],customStages:[]};
+ let allowed=true;
+ const classes={contains:x=>x==='ent-authenticated'&&allowed,remove:()=>{allowed=false}};
+ const backend={
+  currentUser:async()=>signedIn?user:null,
+  profile:async()=>signedIn?staff:null,
+  client:async()=>({auth:{getSession:async()=>({data:{session:{access_token:'synthetic'}}})}}),
+  signIn:async()=>{signedIn=true;return staff;},
+  signOut:async()=>{signedIn=false;},
+  signUp:async()=>({}),resetPassword:async()=>true,
+  loadWorkspace:async()=>{if(!signedIn||staff.approval_status!=='approved')throw Error('not approved');return{version:revision,data:JSON.parse(JSON.stringify(data))};},
+  saveWorkspace:async(value,expected)=>{if(expected!==revision)throw Error('Another staff member saved first; reload');saved.push(JSON.parse(JSON.stringify(value)));data=JSON.parse(JSON.stringify(value));revision++;return{version:revision};},
+  pendingStaff:async()=>[],updateStaff:async()=>true
+ };
+ const root={SafwatSupabase:backend,document:{body:{classList:classes}},console:{warn:()=>{}},crypto:{randomUUID:()=>String(Date.now())},location:{origin:'https://safwat.test'},DB:{old:true}};
+ const context=vm.createContext({window:root,console,Date,Promise,setInterval:()=>0});
+ vm.runInContext(bridge,context,{filename:'supabase-firebase-bridge.js'});
+ return{root,backend,user,staff,saved,allow:v=>allowed=v,login:async()=>root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic'),getData:()=>data};
+}
+test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
+ assert.match(html,/<script src="\\/js\\/supabase-backend\\.js"/);
+ assert.match(html,/<script src="\\/js\\/supabase-firebase-bridge\\.js"/);
+ assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
+ assert.doesNotMatch(bridge,/https:\\/\\/[^\s'"]*firebasedatabase/);
+ assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
+ assert.match(loader,/if \(window\.SafwatSupabaseBridge\) return null;/);
+ assert.match(loader,/if \(window\.SafwatSupabaseBridge\) return;/);
+});
+test('approved Supabase staff sees existing records through same R-00/ R-01/ R-02 cloud path',async()=>{
+ const f=fixture();await f.login();
+ const auth=f.root.firebase.auth();
+ assert.equal(auth.currentUser.emailVerified,true);
+ assert.equal((await f.root.firebase.database().ref('safwat/users/'+f.user.id).once('value')).val().role,'admin');
+ const s=(await f.root.firebase.database().ref('safwat/databases/main').once('value')).val();
+ assert.equal(s.version,1);
+ assert.equal(s.data.recruitmentCases.length,1);
+ assert.equal(s.data.recruitmentCases[0].candidateProfileId,'22222222-2222-4222-8222-222222222222');
+});
+test('optimistic Supabase save retains permanent identity; rejects stale revision and unauthorized writes',async()=>{
+ const f=fixture();await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ let current=(await ref.once('value')).val();
+ const result=await ref.transaction(e=>{e.version++;e.data.recruitmentCases[0].name='NEW NAME';return e;});
+ assert.equal(result.committed,true);
+ assert.equal(f.saved.length,1);
+ assert.equal(f.saved[0].recruitmentCases[0].candidateProfileId,'22222222-2222-4222-8222-222222222222');
+ assert.equal((await ref.once('value')).val().version,2);
+ f.allow(false);
+ await assert.rejects(()=>ref.transaction(e=>{e.version++;return e;}),/approved Supabase account/);
+ await f.root.firebase.auth().signOut();
+ assert.equal(f.root.DB,null);
+ await assert.rejects(()=>ref.once('value'),/Supabase session required/);
+});
+test('unapproved staff cannot load operational data despite valid sign-in',async()=>{
+ const f=fixture();f.staff.approval_status='pending';await f.login();
+ assert.equal((await f.root.firebase.database().ref('safwat/users/'+f.user.id).once('value')).val(),null);
+ await assert.rejects(()=>f.root.firebase.database().ref('safwat/databases/main').once('value'),/not approved/);
+});
