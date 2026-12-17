@@ -261,6 +261,7 @@
   }
 
   function open(recOrId){
+    window.SafwatConfirmedReprocess=null;
     if(!window.DB||!Array.isArray(window.DB.recruitmentCases)){
       Toast().err('Database not open','Load the shared database before editing.');return false;
     }
@@ -312,6 +313,7 @@
     }
   }
   function close(){
+    window.SafwatConfirmedReprocess=null;
     EDITOR=null;
     $('rcOverlay').classList.remove('open'); $('rcBody').replaceChildren(); $('rcIdTag').textContent='';
   }
@@ -453,12 +455,13 @@
   function startNewProcess(prior){
     if(!prior||!Array.isArray(window.DB?.recruitmentCases)||
       !window.DB.recruitmentCases.includes(prior)||
-      !/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(prior.candidateProfileId||''))) return false;
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(prior.candidateProfileId||''))) return false;
     if(window.SafwatBackendMode!=='supabase')return false;
     if(open(null)!==true||!EDITOR)return false;
     // Only portable personal data is prefilled. Staff must review the new
     // passport and client, and enter all new recruitment milestones.
     EDITOR.candidateProfileId=prior.candidateProfileId;
+    window.SafwatConfirmedReprocess={candidateProfileId:prior.candidateProfileId,source:prior};
     for(const [id,value] of [
       ['rc_name',prior.name],['rc_nationality',prior.nationality],
       ['rc_passport',prior.passport],['rc_client',prior.client],
