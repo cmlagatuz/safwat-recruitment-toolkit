@@ -143,7 +143,7 @@ test('Missing Supabase session is normal signed out; other API failures are repo
 });
 test('Legacy index redirects only Supabase verification hashes to the authenticated staff route',()=>{
   const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8');
-  const code=html.match(/<script data-safwat-supabase-callback>([\\s\\S]*?)<\\/script>/);
+  const code=html.match(/<script data-safwat-supabase-callback>([\s\S]*?)<\/script>/);
   assert.ok(code,'missing early Supabase callback redirect');
   function destination(hash){
     const state={hash,redirect:null,replace(to){this.redirect=to;}};
