@@ -55,3 +55,11 @@ The normalization migration populated all seven tables **inside one transaction*
 Verified on destination database: case/visa/campaign/CEO/audit row counts, 3 custom stages, 1,216 verified FKs, one duplicate case ID preserved, three blank-client visas preserved, snapshot removed, RLS enabled and restricted access. Simulated unauthenticated access was rejected and an authenticated session without an approved profile saw zero operational records. Supabase security and performance advisors: **no findings** at this checkpoint.
 
 **Blocked for live cutover:** Supabase project has **zero Auth users** and zero staff profiles. The uploaded JSON does **not** include the Firebase Auth user directory or approval role mappings. There are no physical visa PDF files. A verified migration of staff account approvals and new login flow, real-browser workflow testing, re-export/final delta reconciliation, and main-branch GitHub CI + Firebase Hosting release remain required. Keep the existing Firebase live backend unchanged until all these gates pass.
+
+
+### Additional transactional acceptance (no permanent test users)
+
+- An approved synthetic editor was created **inside a SQL transaction**, then used the RLS-protected `safwat_workspace_load()` and `safwat_workspace_save(1,...)` entry points. Load succeeded; atomic save returned next revision `2`. The test transaction was **rolled back**, and a subsequent query confirmed revision `1`, 0 Auth users, 0 staff profiles, and the original 2,201/2,671/2,000 counts.
+- A synthetic viewer restricted to the **AMERICANA** client was also tested inside a rolled-back transaction: exactly **1,359** recruitment records, **781** visa records and **3** campaign records were visible; 0 audit events, only the test user's own staff profile. These counts matched privileged same-client counts, proving other clients were excluded by actual PostgreSQL RLS.
+- An authenticated session with no approved profile was denied both the read RPC and write RPC with `42501`. Anonymous access to tables was rejected by SQL grants.
+- These are database-level acceptance tests, **not** a substitute for the real user/login, browser/UI and PDF bytes tests required before live cutover.
