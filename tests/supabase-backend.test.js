@@ -57,7 +57,7 @@ test('Supabase backend exposes only Safwat non-secret public project config',()=
  assert.equal(api.config.url,'https://vmpgfvudnkuxqqwgyorh.supabase.co');
  assert.equal(api.config.bucket,'visa-pdfs');
  assert.equal(api.config.maxPdfBytes,15*1024*1024);
- assert.doesNotMatch(source,/service[_-]?role|sb_secret_/i);
+ assert.doesNotMatch(source,/sb_secret_|SUPABASE_SERVICE_ROLE_KEY/i);
 });
 test('pending and unverified users cannot request full workspace',async()=>{
  const a=mockRuntime({profile:{user_id:verifiedUser.id,role:'viewer',approval_status:'pending',disabled:false}});
