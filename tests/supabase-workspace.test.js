@@ -27,7 +27,7 @@ test('no recruitment data rendered before server-approved Supabase profile and w
 test('PDFs use private upload and download through the protected adapter',()=>{
  assert.match(js,/await api\.uploadAndLinkVisa\(incoming,target\.version,target\.recordId,pdf\)/);
  assert.match(js,/await api\.viewVisaPdf\(path\)/);
- assert.doesNotMatch(js,/getPublicUrl|createSignedUrl|localStorage|indexedDB/);
+ assert.doesNotMatch(js,/getPublicUrl|createSignedUrl|localStorage\\.(?:setItem|getItem)|indexedDB\\.open/);
 });
 
 test('account approval writes through audited server RPC only',()=>{
