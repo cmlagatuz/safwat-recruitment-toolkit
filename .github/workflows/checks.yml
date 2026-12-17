@@ -50,6 +50,7 @@ jobs:
       - run: node tests/client-documentation-browser.cjs
       - run: node tests/supabase-workspace-browser.cjs
       - run: node tests/supabase-full-browser.cjs
+      - run: node tests/safwat-reconcile-browser.cjs
       - run: node tests/client-theme-browser.cjs
       - run: node tests/client-status-browser.cjs
       - run: node tests/applicant-package-browser.cjs

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Safwat — Controlled final data reconciliation</title>
+<style>
+:root{color-scheme:light;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#f5f7fa;color:#243044}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:36px 16px}
+main{max-width:770px;margin:auto;background:#fff;border:1px solid #dce3ee;border-radius:18px;box-shadow:0 15px 55px #17233816;padding:32px}
+h1{font-size:1.5rem;margin:0 0 10px}h2{font-size:1.03rem;margin:0 0 10px}p{line-height:1.65}
+.muted{color:#586879}.status{border:1px solid #dbe2ea;border-radius:12px;background:#f8fafc;padding:16px;margin:18px 0;white-space:pre-wrap;overflow-wrap:break-word}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}
+button{font:inherit;cursor:pointer;border:0;padding:12px 17px;border-radius:9px;background:#174a91;color:#fff;font-weight:650}
+button:disabled{opacity:.48;cursor:not-allowed}button.secondary{background:#e6edf7;color:#233d60}
+a{color:#1550a0}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.card{border:1px solid #dce3ee;padding:14px;border-radius:10px}.card strong{display:block;font-size:1.25rem}
+.small{font-size:.88rem}.note{border-left:3px solid #b38b2c;padding-left:12px}
+@media(max-width:540px){main{padding:20px}.details{grid-template-columns:1fr}}
+</style></head><body>
+<main><div class="muted small">SAFWAT RECRUITMENT TOOLKIT · SUPER ADMINISTRATOR</div>
+<h1>Final database reconciliation</h1>
+<p class="muted">This controlled utility compares the authenticated legacy Firebase source against the protected Supabase database, preserving the permanent Candidate IDs. It never exports passports, names, or applicant data into GitHub logs.</p>
+<div id="state" role="status" class="status" aria-live="polite">Checking your administrator sessions…</div>
+<section id="instructions" hidden><h2>Account access</h2>
+<p>Sign in with your approved administrator access in both systems, then reopen this page. The legacy Firebase email may differ from your Supabase Super Administrator email. Passwords are never entered or stored here.</p>
+<p><a href="/" target="_blank" rel="noopener">Open original Firebase toolkit</a> · <a href="/supabase-workspace.html" target="_blank" rel="noopener">Sign in to Supabase staff workspace</a></p></section>
+<div class="actions"><button type="button" id="inspect" disabled>Compare source records</button>
+<button type="button" id="apply" disabled>Apply verified changes to Supabase</button>
+<button type="button" id="verify" class="secondary" disabled>Verify counts</button></div>
+<div id="metrics" class="details" aria-live="polite"></div>
+<p class="note small">Safeguards: only the verified Super Administrator can run this; original process identity and Candidate IDs cannot change; source and destination revisions are rechecked before saving; unexpected record edits stop the migration. The original Firebase database is not modified by this utility.</p>
+<p class="small muted"><a href="/supabase-full.html">Open the full Supabase workspace</a> after successful verification.</p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-database-compat.js"></script>
+<script src="/js/supabase-backend.js"></script>
+<script src="/js/safwat-delta-planner.js"></script>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const state=$('state'),steps=$('instructions'),inspect=$('inspect'),apply=$('apply'),verify=$('verify'),metrics=$('metrics');
+const SOURCE_PATH='safwat/databases/main';
+const ADMIN_EMAIL='c.lagatuz@safwahr.com';
+let sessions=null,plan=null,busy=false;
+const config={
+  apiKey:'AIzaSyA5q8qi2CuvXID-Yl8up16i9OLh0xp8Gv4',
+  authDomain:'safwat-recruitment-toolkit.firebaseapp.com',
+  databaseURL:'https://safwat-recruitment-toolkit-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId:'safwat-recruitment-toolkit',
+  appId:'1:147799261926:web:be92952754c35e180af127'
+};
+function say(value){state.textContent=String(value);}
+function enable(){inspect.disabled=busy||!sessions;apply.disabled=busy||!plan||plan.touched===0;verify.disabled=busy||!sessions;}
+function lock(value){busy=value;enable();}
+function card(title,value){const el=document.createElement('div');el.className='card';const label=document.createElement('div');label.className='small muted';label.textContent=title;const strong=document.createElement('strong');strong.textContent=String(value);el.append(label,strong);return el;}
+function summary(x){metrics.replaceChildren(card('New cases',x.newCases),card('Updated cases',x.updatedCases),card('New visas',x.newVisas),card('Updated visas',x.updatedVisas));}
+const onFirebaseAuth=()=>new Promise((resolve,reject)=>{
+  let done=false;const timer=setTimeout(()=>{if(!done){done=true;reject(Error('Firebase sign-in check timed out'));}},15000);
+  const unsubscribe=firebase.auth().onAuthStateChanged(user=>{
+    if(done)return;done=true;clearTimeout(timer);unsubscribe();resolve(user);
+  },e=>{if(done)return;done=true;clearTimeout(timer);reject(e);});
+});
+async function authorize(){
+  const supabase=window.SafwatSupabase;
+  if(!supabase)throw Error('Supabase is unavailable. Reload the page.');
+  const fbUser=await onFirebaseAuth(),sbUser=await supabase.currentUser();
+  if(!fbUser||!sbUser)throw Error('Please sign in to BOTH the original toolkit and Supabase with your approved account.');
+  if(!fbUser.emailVerified||!sbUser.email_confirmed_at)throw Error('Both administrator email addresses must be verified.');
+  // The original Firebase owner may have used a different verified work email.
+  // The Supabase identity must still be the single reserved Super Administrator,
+  // and the source identity must separately be an approved Firebase administrator.
+  if(sbUser.email?.toLowerCase()!==ADMIN_EMAIL)
+    throw Error('Only the registered Supabase Super Administrator may reconcile the production data.');
+  await fbUser.getIdToken(true); // Verify valid, current Firebase session.
+  const sourceRecord=(await firebase.database().ref('safwat/users/'+fbUser.uid).once('value')).val();
+  if(!sourceRecord||sourceRecord.role!=='admin'||sourceRecord.disabled)
+    throw Error('Current Firebase administrator permission is not valid.');
+  const sbProfile=await supabase.profile();
+  if(!sbProfile||sbProfile.user_id!==sbUser.id||sbProfile.role!=='super_admin'||
+    sbProfile.approval_status!=='approved'||sbProfile.disabled||!sbProfile.email_verified||
+    sbProfile.client_scopes!==null)
+    throw Error('Approved, unrestricted Supabase Super Administrator required.');
+  sessions={firebaseUid:fbUser.uid,supabaseUid:sbUser.id};
+}
+function sessionSame(){
+  const current=firebase.auth().currentUser;
+  return !!sessions&&!!current&&current.uid===sessions.firebaseUid;
+}
+async function getSource(){
+  if(!sessionSame())throw Error('Firebase administrator session changed.');
+  const env=(await firebase.database().ref(SOURCE_PATH).once('value')).val();
+  if(!env||!Number.isSafeInteger(env.version)||!env.data)throw Error('No complete versioned Firebase source.');
+  return env;
+}
+async function sourceVersion(){
+  if(!sessionSame())throw Error('Administrator session changed.');
+  return (await firebase.database().ref(SOURCE_PATH+'/version').once('value')).val();
+}
+async function build(){
+  const src=await getSource();
+  const dst=await window.SafwatSupabase.loadWorkspace();
+  if(!sessionSame())throw Error('Administrator session changed.');
+  const compare=window.SafwatDeltaPlanner.prepare(src,dst);
+  const after=await sourceVersion();
+  if(after!==src.version)throw Error('The Firebase source changed during comparison. Compare again.');
+  return compare;
+}
+async function run(action){
+  if(busy)return;lock(true);
+  try{
+    if(!sessionSame())throw Error('Sign in again to both administrator accounts.');
+    const user=await window.SafwatSupabase.currentUser();
+    if(!user||user.id!==sessions.supabaseUid)throw Error('Supabase session changed.');
+    if(action==='inspect'){
+      plan=null;const candidate=await build();plan=candidate;
+      summary(plan.counts);
+      say(plan.touched?'Comparison complete. Source revision '+plan.sourceVersion+', destination revision '+plan.targetVersion+'. Review the change counts and apply only when Firebase users have stopped editing.':'All business records match; no import is required. Source revision '+plan.sourceVersion+'.');
+    }else if(action==='apply'){
+      if(!plan||!plan.touched)throw Error('Inspect the database first.');
+      if(!window.confirm('Sync '+plan.touched+' verified changes from Firebase into Supabase? Existing Candidate IDs remain unchanged. Do this only when staff are no longer saving in the original app.'))return;
+      const prior=plan;plan=null;
+      const sourceNow=await sourceVersion();
+      const targetNow=await window.SafwatSupabase.loadWorkspace();
+      if(sourceNow!==prior.sourceVersion||Number(targetNow.version)!==prior.targetVersion)
+        throw Error('Source or destination changed. Compare again before writing.');
+      await window.SafwatSupabase.saveWorkspace(prior.merged,prior.targetVersion);
+      const sourceAfter=await sourceVersion(),after=await window.SafwatSupabase.loadWorkspace();
+      if(after.data.recruitmentCases.length!==prior.merged.recruitmentCases.length||
+         after.data.visaRecords.length!==prior.merged.visaRecords.length)
+        throw Error('Data was saved but counts do not match the expected import; do not switch the homepage.');
+      if(after.data.recruitmentCases.some(c=>!c.candidateProfileId))
+        throw Error('Data was saved, but a permanent Candidate ID is missing. Do not cut over.');
+      summary({newCases:0,updatedCases:0,newVisas:0,updatedVisas:0});
+      say(sourceAfter===prior.sourceVersion
+        ?'Supabase reconciliation completed. '+after.data.recruitmentCases.length+' recruitment cases, '+after.data.visaRecords.length+' visas; every candidate has a permanent Candidate ID. Source revision '+sourceAfter+'. Verify the owner workflows before cutover.'
+        :'Supabase changes saved, but Firebase received new edits (revision '+sourceAfter+'). Do not cut over; compare again.');
+    }else if(action==='verify'){
+      const candidate=await build();
+      summary(candidate.counts);
+      say(candidate.touched?'Source and destination still differ. Re-run Compare then Apply.':'Source and destination match for recruitment and visas. Verify owner acceptance and coordinate Firebase write freeze before changing the homepage.');
+      plan=candidate;
+    }
+  }catch(error){plan=null;say('Stopped without importing further data: '+String(error?.message||error).slice(0,250));}
+  finally{lock(false);}
+}
+async function boot(){
+  inspect.disabled=true;apply.disabled=true;verify.disabled=true;
+  try{
+    firebase.initializeApp(config);
+    await authorize();steps.hidden=true;
+    say('Both administrator accounts verified. Ready to compare source and destination without modifying any records.');
+    enable();
+  }catch(e){sessions=null;steps.hidden=false;say('Sign-in required: '+String(e?.message||e).slice(0,240));enable();}
+}
+inspect.addEventListener('click',()=>void run('inspect'));
+apply.addEventListener('click',()=>void run('apply'));
+verify.addEventListener('click',()=>void run('verify'));
+void boot();
+})();
+</script>
+</body></html>
