@@ -68,3 +68,17 @@ test('unapproved staff cannot load operational data despite valid sign-in',async
  assert.equal((await f.root.firebase.database().ref('safwat/users/'+f.user.id).once('value')).val(),null);
  await assert.rejects(()=>f.root.firebase.database().ref('safwat/databases/main').once('value'),/not approved/);
 });
+
+test('Supabase R-05 uses private cloud PDFs and preserves exact linked visa identity',()=>{
+ const ui=fs.readFileSync('public/js/supabase-client-documentation.js','utf8');
+ const core=fs.readFileSync('public/js/supabase-client-documentation-core.js','utf8');
+ assert.match(html,/\/js\/supabase-client-documentation\.js/);
+ assert.match(html,/\/js\/supabase-client-documentation-core\.js/);
+ assert.match(ui,/await window\.SafwatSupabase\.viewVisaPdf\(visa\.visaCopyStoragePath\)/);
+ assert.match(ui,/await window\.SafwatSupabase\.uploadAndLinkVisa\(data,version,visa\.id,file\)/);
+ assert.match(ui,/window\.EntCloud\._activate\(remote\.data,false,remote\.version\)/);
+ assert.match(core,/visaPdfAvailable: !!\(v && trim\(v\.visaCopyStoragePath\)/);
+ assert.doesNotMatch(ui,/getFileHandle\(/);
+ assert.doesNotMatch(ui,/ATTACHMENTS_DIR_HANDLE/);
+ assert.doesNotMatch(ui,/getPublicUrl\(/);
+});
