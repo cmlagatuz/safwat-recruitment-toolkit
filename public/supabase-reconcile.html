@@ -20,7 +20,7 @@ a{color:#1550a0}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1f
 <p class="muted">This controlled utility compares the authenticated legacy Firebase source against the protected Supabase database, preserving the permanent Candidate IDs. It never exports passports, names, or applicant data into GitHub logs.</p>
 <div id="state" role="status" class="status" aria-live="polite">Checking your administrator sessions…</div>
 <section id="instructions" hidden><h2>Account access</h2>
-<p>Use your same approved administrator account in the two systems, then reopen this page. Passwords are never entered or stored here.</p>
+<p>Sign in with your approved administrator access in both systems, then reopen this page. The legacy Firebase email may differ from your Supabase Super Administrator email. Passwords are never entered or stored here.</p>
 <p><a href="/" target="_blank" rel="noopener">Open original Firebase toolkit</a> · <a href="/supabase-workspace.html" target="_blank" rel="noopener">Sign in to Supabase staff workspace</a></p></section>
 <div class="actions"><button type="button" id="inspect" disabled>Compare source records</button>
 <button type="button" id="apply" disabled>Apply verified changes to Supabase</button>
@@ -66,8 +66,11 @@ async function authorize(){
   const fbUser=await onFirebaseAuth(),sbUser=await supabase.currentUser();
   if(!fbUser||!sbUser)throw Error('Please sign in to BOTH the original toolkit and Supabase with your approved account.');
   if(!fbUser.emailVerified||!sbUser.email_confirmed_at)throw Error('Both administrator email addresses must be verified.');
-  if(fbUser.email?.toLowerCase()!==ADMIN_EMAIL||sbUser.email?.toLowerCase()!==ADMIN_EMAIL)
-    throw Error('Only the registered Super Administrator may reconcile the production data.');
+  // The original Firebase owner may have used a different verified work email.
+  // The Supabase identity must still be the single reserved Super Administrator,
+  // and the source identity must separately be an approved Firebase administrator.
+  if(sbUser.email?.toLowerCase()!==ADMIN_EMAIL)
+    throw Error('Only the registered Supabase Super Administrator may reconcile the production data.');
   await fbUser.getIdToken(true); // Verify valid, current Firebase session.
   const sourceRecord=(await firebase.database().ref('safwat/users/'+fbUser.uid).once('value')).val();
   if(!sourceRecord||sourceRecord.role!=='admin'||sourceRecord.disabled)
