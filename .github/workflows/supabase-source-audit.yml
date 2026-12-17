@@ -1,0 +1,24 @@
+name: Verify Firebase source for Supabase cutover (read-only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/audit-live-rtdb.cjs
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install read-only Firebase Admin SDK
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund firebase-admin@13.2.0
+      - name: Compare live Firebase source with imported Supabase baseline
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: node scripts/audit-live-rtdb.cjs

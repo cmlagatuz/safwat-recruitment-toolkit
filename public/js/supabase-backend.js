@@ -46,6 +46,9 @@
   async function currentUser(){
     const db=await instance();
     const res=await db.auth.getUser();
+    // No browser session is an expected signed-out state, not an Auth outage.
+    if(res.error && (res.error.name==='AuthSessionMissingError' ||
+       /Auth session missing|session missing/i.test(res.error.message||'')))return null;
     unwrap(res,'Cannot verify session');
     return res.data?.user||null;
   }
@@ -85,7 +88,12 @@
       error('A valid email and at least eight password characters are required.');
     const db=await instance();
     const result=await db.auth.signUp({email:email.trim(),password,
-      options:{data:{full_name:String(fullName||'').trim().slice(0,120)}}});
+      options:{
+        // Confirmation must return to the Supabase app, not the Firebase root.
+        // The Supabase SDK consumes and removes one-time auth callback tokens.
+        emailRedirectTo:root.location.origin+'/supabase-workspace.html',
+        data:{full_name:String(fullName||'').trim().slice(0,120)}
+      }});
     unwrap(result,'Account creation failed');
     return {message:'Check your email, verify your account, then await staff approval.'};
   }

@@ -8,13 +8,13 @@ const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../public/js/supabase-backend.js'),'utf8');
 const verifiedUser={id:'11111111-1111-4111-8111-111111111111',email:'supervisor@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
 function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,role:'admin',approval_status:'approved',disabled:false},
-  user=verifiedUser,rpcResult={version:1,data:{recruitmentCases:[],visaRecords:[]}}}={}){
+  user=verifiedUser,sessionError=null,rpcResult={version:1,data:{recruitmentCases:[],visaRecords:[]}}}={}){
   const calls=[];
   const fake={
     auth:{
-      getUser:async()=>({data:{user},error:null}),
+      getUser:async()=>({data:{user},error:sessionError}),
       signInWithPassword:async()=>({data:{user},error:null}),
-      signUp:async()=>({data:{user},error:null}),
+      signUp:async(options)=>{calls.push({method:'signUp',options});return {data:{user},error:null};},
       signOut:async()=>({error:null}),
       resetPasswordForEmail:async()=>({error:null})
     },
@@ -126,4 +126,32 @@ test('Email-account mismatch is not treated as approved staff',async()=>{
     user_id:verifiedUser.id,email:'another-user@example.invalid',
     role:'super_admin',approval_status:'approved',disabled:false}});
   await assert.rejects(api.loadWorkspace(),/verified email and administrator approval/);
+});
+
+test('Staff verification returns to the Supabase workspace instead of legacy Firebase root',async()=>{
+  const {api,calls}=mockRuntime();
+  await api.signUp('supervisor@example.invalid','example-password','Test User');
+  const signup=calls.find(x=>x.method==='signUp');
+  assert.equal(signup.options.options.emailRedirectTo,
+    'https://safwat-recruitment-toolkit.web.app/supabase-workspace.html');
+});
+test('Missing Supabase session is normal signed out; other API failures are reported',async()=>{
+  const missing=mockRuntime({user:null,sessionError:{name:'AuthSessionMissingError',message:'Auth session missing!'}});
+  assert.equal(await missing.api.currentUser(),null);
+  const failed=mockRuntime({sessionError:{name:'AuthApiError',message:'temporary outage'}});
+  await assert.rejects(failed.api.currentUser(),/temporary outage/);
+});
+test('Legacy index redirects only Supabase verification hashes to the authenticated staff route',()=>{
+  const html=fs.readFileSync(path.join(__dirname,'../public/index.html'),'utf8');
+  const code=html.match(/<script data-safwat-supabase-callback>([\s\S]*?)<\/script>/);
+  assert.ok(code,'missing early Supabase callback redirect');
+  function destination(hash){
+    const state={hash,redirect:null,replace(to){this.redirect=to;}};
+    new vm.Script(code[1]).runInNewContext({window:{location:state},URLSearchParams});
+    return state.redirect;
+  }
+  const auth='#access_token=synthetic&refresh_token=synthetic-2&type=signup';
+  assert.equal(destination(auth),'/supabase-workspace.html'+auth);
+  assert.equal(destination('#r05/project/AMERICANA'),null);
+  assert.equal(destination('#access_token=synthetic&type=other'),null);
 });
