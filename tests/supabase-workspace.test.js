@@ -46,3 +46,14 @@ test('read-only permanent Candidate History uses authorized RPC and exact proces
  assert.match(js,/node\('p',label\+'/);
  assert.doesNotMatch(js,/historyContent\.innerHTML/);
 });
+
+test('new process retains Candidate ID but not old process milestones or visa',()=>{
+ assert.match(html,/id="reprocessForm"/);
+ assert.match(js,/candidateProfileId:context\.candidateId/);
+ assert.match(js,/await api\.saveWorkspace\(incoming,context\.revision\)/);
+ assert.match(js,/context\.revision!==state\.envelope\.version/);
+ assert.match(js,/client!==text\(context\.source\.client/);
+ const creation=js.slice(js.indexOf('const newCase={'),js.indexOf('incoming.recruitmentCases.push(newCase)'));
+ for(const key of ['visaCopyStoragePath','linkedVisaId','medicalStatus','dateMedicalResult','deploymentDate','confirmedFlightDate','salary','stage'])
+  assert.equal(creation.includes(key),false,'New process must not clone '+key);
+});
