@@ -57,3 +57,16 @@ test('new process retains Candidate ID but not old process milestones or visa',(
  for(const key of ['visaCopyStoragePath','linkedVisaId','medicalStatus','dateMedicalResult','deploymentDate','confirmedFlightDate','salary','stage'])
   assert.equal(creation.includes(key),false,'New process must not clone '+key);
 });
+
+test('canonical recruitment and visa field mappings never introduce redundant aliases',()=>{
+ assert.match(js,/\['passport','Passport Number'\]/);
+ assert.match(js,/\['stage','Recruitment Stage'\]/);
+ assert.match(js,/\['visaCategory','Visa Category'\]/);
+ assert.match(js,/\['statusVisa','Status'\]/);
+ assert.match(js,/\['expirationDate','Expiry Date'\]/);
+ assert.match(js,/\['notes','Remarks'\]/);
+ assert.doesNotMatch(js,/\['recruitmentStage','Recruitment Stage'\]/);
+ assert.doesNotMatch(js,/\['passportNumber','Passport Number'\]/);
+ assert.doesNotMatch(js,/\['category','Visa Category'\]/);
+ assert.doesNotMatch(js,/\['expiry','Expiry Date'\]/);
+});
