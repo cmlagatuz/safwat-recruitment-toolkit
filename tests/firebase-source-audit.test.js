@@ -42,3 +42,11 @@ test('Source inspection uses bounded REST GET with OAuth, never live database wr
   assert.match(source,/safwat\/databases\/main\/version/);
   assert.doesNotMatch(source,/admin\.database\(app\)|\.ref\([^)]*\)\.(?:set|update|transaction)\(/);
 });
+
+test('Firebase REST audit requests both documented OAuth scopes without logging tokens',()=>{
+ const source=require('node:fs').readFileSync(require('node:path').join(__dirname,'../scripts/audit-live-rtdb.cjs'),'utf8');
+ assert.match(source,/https:\/\/www\.googleapis\.com\/auth\/userinfo\.email/);
+ assert.match(source,/https:\/\/www\.googleapis\.com\/auth\/firebase\.database/);
+ assert.match(source,/new JWT\(/);
+ assert.doesNotMatch(source,/console\.log\([^\n]*token|console\.warn\([^\n]*access_token/);
+});
