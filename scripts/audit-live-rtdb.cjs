@@ -1,0 +1,91 @@
+/* One-time read-only source audit before Safwat's Supabase cutover.
+ * Never log applicant, passport, email or document values. The Firebase
+ * service account exists ONLY in GitHub Actions secret, never this repository.
+ */
+'use strict';
+const crypto=require('node:crypto');
+const EXPECTED_SOURCE_SHA256='0e3618013897b36717d0cb7ed3a835360dd16a566cb038a03849d9e612bf2373';
+function canonical(value){
+  if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
+  if(value!==null&&typeof value==='object'){
+    return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonical(value[k])).join(',')+'}';
+  }
+  return JSON.stringify(value);
+}
+function digest(data){
+  return crypto.createHash('sha256').update(canonical(data)).digest('hex');
+}
+function summary(snapshot,registered,authCount,authState){
+  if(!snapshot||typeof snapshot!=='object'||!snapshot.data||!Array.isArray(snapshot.data.recruitmentCases)||!Array.isArray(snapshot.data.visaRecords))
+    throw Error('Firebase workspace has no complete main envelope; cannot declare parity');
+  const db=snapshot.data;
+  const accounts=registered&&typeof registered==='object'?Object.values(registered):[];
+  const activeAccounts=accounts.filter(v=>v&&typeof v==='object'&&v.disabled!==true);
+  const roleCounts={};
+  for(const account of activeAccounts){
+    const role=String(account.role||'unspecified').toLowerCase();
+    roleCounts[role]=(roleCounts[role]||0)+1;
+  }
+  const head=digest(db);
+  return {
+    baselineMatch:head===EXPECTED_SOURCE_SHA256,
+    sourceSha256:head,
+    baselineSha256:EXPECTED_SOURCE_SHA256,
+    version:Number.isFinite(Number(snapshot.version))?Number(snapshot.version):null,
+    savedAt:typeof snapshot.savedAt==='string'?snapshot.savedAt:null,
+    recruitmentCount:db.recruitmentCases.length,
+    visaCount:db.visaRecords.length,
+    campaignCount:Array.isArray(db.campaigns)?db.campaigns.length:null,
+    ceoCount:Array.isArray(db.ceoCases)?db.ceoCases.length:null,
+    sourceAuditCount:Array.isArray(db.meta?.audit)?db.meta.audit.length:null,
+    roleRegistryCount:accounts.length,
+    activeRoleCounts:roleCounts,
+    firebaseAuthCount:authCount,
+    firebaseAuthState:authState
+  };
+}
+async function main(){
+  const raw=process.env.SAFWAT_FIREBASE_SERVICE_ACCOUNT;
+  if(!raw)throw Error('Configured Firebase service-account secret is required for audit');
+  let account;
+  try{account=JSON.parse(raw);}catch{throw Error('Firebase service-account configuration is invalid');}
+  const admin=require('firebase-admin');
+  const app=admin.initializeApp({
+    credential:admin.credential.cert(account),
+    databaseURL:'https://safwat-recruitment-toolkit-default-rtdb.europe-west1.firebasedatabase.app'
+  },'read-only-supabase-migration-audit');
+  try{
+    const [dbSnap,accountsSnap]=await Promise.all([
+      admin.database(app).ref('safwat/databases/main').once('value'),
+      admin.database(app).ref('safwat/users').once('value')
+    ]);
+    let authCount=null,authState='available';
+    try{
+      let nextPageToken;
+      authCount=0;
+      do{
+        const page=await admin.auth(app).listUsers(1000,nextPageToken);
+        authCount+=page.users.length;
+        nextPageToken=page.pageToken;
+      }while(nextPageToken);
+    }catch(e){
+      authState='unavailable';
+      authCount=null;
+      console.warn('Firebase Auth account count unavailable; no account data logged.');
+    }
+    const result=summary(dbSnap.val(),accountsSnap.val(),authCount,authState);
+    console.log('SAFWAT_FIREBASE_READONLY_AUDIT '+JSON.stringify(result));
+    if(!result.baselineMatch){
+      console.warn('::warning::Firebase operational data differs from the imported Supabase snapshot. A final delta import is required before switching writes.');
+    }else{
+      console.log('Source hash matches the 2026-12-17 imported snapshot: no source changes detected in this audit.');
+    }
+  }finally{
+    await app.delete();
+  }
+}
+module.exports={canonical,digest,summary,EXPECTED_SOURCE_SHA256};
+if(require.main===module)main().catch(e=>{
+  console.error('Safwat read-only audit failed: '+String(e.message||e).slice(0,250));
+  process.exitCode=1;
+});
