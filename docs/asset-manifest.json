@@ -909,10 +909,10 @@
       "kind": "js",
       "path": "public/js/legacy/070-editcaseformv330.js",
       "sourceLine": 19615,
-      "sha256": "ed822dae9292a79e373fc927c832c14491efb4e4e92cb34a12722bfe296a4981",
-      "lines": 452,
+      "sha256": "9c244186cabd60bb407a7a8cddc10ffff99bc84e46b93fe5272d5d0c1981d00b",
+      "lines": 479,
       "title": "editcaseformv330",
-      "revisionNote": "2026-12-16: Removed duplicate Medical Fit Date control; preserved legacy-only results without modifying stored historical fields."
+      "revisionNote": "2026-12-17: Reprocessing form keeps verified permanent Candidate ID, prefills only personal identifiers and creates a fresh case."
     },
     {
       "kind": "css",
@@ -966,9 +966,10 @@
       "kind": "js",
       "path": "public/js/legacy/074-duplicateguardv367.js",
       "sourceLine": 20504,
-      "sha256": "3d8368a7c88bf8d2f83d5d49811655afcaccbc8a8a9f791a5e853f3f48a47236",
-      "lines": 131,
-      "title": "duplicateguardv367"
+      "sha256": "c76bbc17f5e09548446ddf90a8ede04bbbd245801d48bd0aa8980b07ae021e6f",
+      "lines": 142,
+      "title": "duplicateguardv367",
+      "revisionNote": "2026-12-17: Confirmed same-person reprocessing bypasses expected passport duplicate warnings, but other candidate matches stay flagged."
     },
     {
       "kind": "css",
