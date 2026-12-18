@@ -39,3 +39,30 @@ test('invalid samples are rejected instead of guessed', () => {
   assert.throws(() => review.reviewGroups([{source:'employee',label:'A'}]), TypeError);
   assert.throws(() => review.validateReviewedAssignments('mapping'), TypeError);
 });
+
+test('authorized review summary counts recurring profiles and quarantined directions without guessing clients', () => {
+  const db = {
+    recruitmentCases: [
+      { id:'RC-A',candidateProfileId:'PROFILE-1',client:'Demo Client',linkedVisaId:'[Link requires review]' },
+      { id:'RC-B',candidateProfileId:'PROFILE-1',client:' demo client ' },
+      { id:'RC-A',candidateProfileId:'PROFILE-2',client:'Another Client' },
+      { id:'RC-C',client:'Another Client' }
+    ],
+    visaRecords: [
+      { id:'VR-A',client:'Demo Client',linkedRecruitmentCaseId:'[Link requires review]' },
+      { id:'VR-B',client:'Another Client' }
+    ]
+  };
+  const before=JSON.stringify(db);
+  const result=review.analyzeWorkspace(db);
+  assert.equal(result.caseCount,4);
+  assert.equal(result.visaCount,2);
+  assert.equal(result.uniqueCandidateProfiles,2,'Repeat processes share one permanent Candidate ID');
+  assert.equal(result.missingCandidateIds,1);
+  assert.equal(result.reusedCaseIdCount,1,'Repeated business IDs remain separate rows');
+  assert.equal(result.quarantinedRawLinkDirections,2,'Protected historical references remain unaltered');
+  assert.equal(result.groups.length,2);
+  assert.deepEqual(result.groups.find(g=>g.normalizedKey==='demo client').sourceCounts,{case:2,visa:1});
+  assert.ok(result.groups.every(g=>g.status==='requires-review'));
+  assert.equal(JSON.stringify(db),before,'Review must never change source records');
+});
