@@ -102,19 +102,50 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT. See docs/DEPLOYMENT.md."
             exit 1
           fi
+      - name: Prevent Supabase cutover if Firebase source changed
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: |
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/supabase-full.html')?0:1)"; then
+            npm install --no-save --ignore-scripts --no-audit --no-fund google-auth-library@10.9.1
+            node scripts/verify-firebase-cutover-source.cjs
+          fi
       - name: Publish tested revision to Firebase Hosting live
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0
         with:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
           projectId: safwat-recruitment-toolkit
           channelId: live
-      - name: Verify the live index matches the committed source
+      - name: Verify the live Safwat entry point matches the committed source
         run: |
-          curl --fail --location --silent --show-error --retry 3 \
-            -H "Cache-Control: no-cache" \
-            "https://safwat-recruitment-toolkit.web.app/?revision=$GITHUB_SHA" \
-            --output /tmp/safwat-live-index.html
-          if ! cmp -s public/index.html /tmp/safwat-live-index.html; then
-            echo "::error::The deployed index.html does not match this commit."
-            exit 1
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/supabase-full.html')?0:1)"; then
+            curl --fail --silent --show-error --retry 3 --max-redirs 0 \
+              -D /tmp/safwat-live-redirect.headers -o /dev/null \
+              -H "Cache-Control: no-cache" \
+              "https://safwat-recruitment-toolkit.web.app/?revision=$GITHUB_SHA" || status=$?
+            if ! grep -Ei '^HTTP/[0-9.]+ 302' /tmp/safwat-live-redirect.headers >/dev/null; then
+              echo "::error::Production homepage did not issue the expected temporary Supabase redirect."
+              exit 1
+            fi
+            if ! grep -Ei '^location: (https://safwat-recruitment-toolkit.web.app)?/supabase-full.html([?]|[[:space:]]|$)' /tmp/safwat-live-redirect.headers >/dev/null; then
+              echo "::error::Production homepage redirected to the wrong destination."
+              exit 1
+            fi
+            curl --fail --location --silent --show-error --retry 3 \
+              -H "Cache-Control: no-cache" \
+              "https://safwat-recruitment-toolkit.web.app/supabase-full.html?revision=$GITHUB_SHA" \
+              --output /tmp/safwat-live-supabase.html
+            if ! cmp -s public/supabase-full.html /tmp/safwat-live-supabase.html; then
+              echo "::error::The live Supabase entrypoint does not match this commit."
+              exit 1
+            fi
+          else
+            curl --fail --location --silent --show-error --retry 3 \
+              -H "Cache-Control: no-cache" \
+              "https://safwat-recruitment-toolkit.web.app/?revision=$GITHUB_SHA" \
+              --output /tmp/safwat-live-index.html
+            if ! cmp -s public/index.html /tmp/safwat-live-index.html; then
+              echo "::error::The deployed index.html does not match this commit."
+              exit 1
+            fi
           fi
