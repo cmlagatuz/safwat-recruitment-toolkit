@@ -36,7 +36,7 @@
     if (window.EntAuth && window.EntAuth.user) window.EntAuth.user.role = null;
     try { localStorage.removeItem('safwatEnt.role'); localStorage.removeItem('safwatEnt.actor'); } catch {}
     if ($('entOpenUserMgmt')) $('entOpenUserMgmt').style.display = 'none';
-    if ($('entRolePill')) $('entRolePill').textContent = 'Role: —';
+    window.SafwatVerifiedAccess?.refresh();
     if (window.EntPendingRequests) window.EntPendingRequests.unsubscribe();
   }
 
@@ -102,7 +102,7 @@
       localStorage.setItem('safwatEnt.role', JSON.stringify(rec.role));
       localStorage.setItem('safwatEnt.actor', JSON.stringify(actor));
     } catch {}
-    if ($('entRolePill')) $('entRolePill').textContent = 'Role: ' + rec.role.charAt(0).toUpperCase() + rec.role.slice(1);
+    window.SafwatVerifiedAccess?.refresh();
     if ($('entOpenUserMgmt')) $('entOpenUserMgmt').style.display = rec.role === 'admin' ? 'inline-block' : 'none';
     if (wasAdmin && rec.role !== 'admin') {
       ['entApprovalsPanel', 'entSecurityPanel', 'entBackupPanel'].forEach(id => $(id)?.classList.remove('open'));
@@ -160,6 +160,7 @@
     syncRecord(user, rec);
     showGate(null);
     document.body.classList.add('ent-authenticated');
+    window.SafwatVerifiedAccess?.refresh();
     subscribeApproved(user, ticket);
     if (welcomedUid !== user.uid) {
       welcomedUid = user.uid;

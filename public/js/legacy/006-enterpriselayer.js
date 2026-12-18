@@ -163,7 +163,7 @@ const Session = {
   setRole(r) {
     const prev = this.role;
     this.role = r; lsSet('role', r);
-    const pill = $('entRolePill'); if (pill) pill.textContent = 'Role: ' + r.charAt(0).toUpperCase() + r.slice(1);
+    window.SafwatVerifiedAccess?.refresh();
     Audit.push('security', 'session', { role: prev }, { role: r }, 'Role changed');
   },
   bumpIdle() {
@@ -717,9 +717,8 @@ const UI = {
     // Register palette commands
     Palette.registerCommands();
 
-    // Initial pill
-    const pill = $('entRolePill');
-    if (pill) pill.textContent = 'Role: ' + Session.role.charAt(0).toUpperCase() + Session.role.slice(1);
+    // The verified-access presenter exclusively owns the role indicator.
+    window.SafwatVerifiedAccess?.refresh();
 
     Session.bumpIdle();
   },

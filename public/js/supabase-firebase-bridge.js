@@ -10,7 +10,16 @@ const api=()=>root.SafwatSupabase;
 const authListeners=new Set(), subscriptions=new Set(), transient=new Map();
 const scope='safwat/databases/main';
 let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainReadAt=0,mainPending=null,revision=null,poll=null,authEpoch=0;
+// Connection evidence is session-scoped and only successful workspace RPCs
+// update lastWorkspaceSuccess. Cached snapshots and browser network state do not.
+let lastWorkspaceSuccess=null,workspaceReadFailed=false;
 const now=()=>new Date().toISOString();
+function workspaceStatus(){
+ const state=!signedIn?'signed-out':workspaceReadFailed?'unavailable':
+   lastWorkspaceSuccess===null?'checking':
+   Date.now()-lastWorkspaceSuccess>45000?'stale':'connected';
+ return Object.freeze({state,lastSuccess:lastWorkspaceSuccess,revision});
+}
 const clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
 function cleanPath(p){return String(p||'').replace(/^\/+|\/+$/g,'');}
 function snapshot(value,key){return Object.freeze({key:key||null,val:()=>clone(value),exists:()=>value!==null&&value!==undefined,forEach:fn=>{if(!value||typeof value!=='object')return false;for(const [k,v]of Object.entries(value))if(fn(snapshot(v,k))===true)return true;return false;}});}
@@ -25,7 +34,9 @@ function normalizeProfile(p){
  // A global legacy workspace cannot safely write an incomplete client-scoped
  // snapshot. Scoped users are read only; server RLS remains authoritative.
  return {uid:p.user_id,email:p.email,displayName:p.display_name||p.email,
-  role:p.client_scopes!==null?'viewer':role,disabled:!!p.disabled,
+  role:p.client_scopes!==null?'viewer':role,
+  // Preserve the exact effective server rank alongside the legacy admin alias.
+  verifiedRole:p.client_scopes!==null?'viewer':p.role,disabled:!!p.disabled,
   clientScopes:p.client_scopes,emailVerified:!!p.email_verified,
   approvedAt:p.approved_at||now()};
 }
@@ -41,7 +52,7 @@ async function readAuth(){
   updateProfile:async(changes)=>{const client=await backend.client();const r=await client.auth.updateUser({data:{full_name:changes?.displayName||''}});if(r.error)throw r.error;}
  });
 }
-async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;
+async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
  if(!user){if(root.DB)root.DB=null;root._entCloudMode=false;root._entCloudOffline=false;root.document?.body?.classList.remove('ent-authenticated');}
  for(const fn of [...authListeners])try{fn(user);}catch(e){root.console?.warn('Auth listener:',e?.message);}
 }
@@ -77,16 +88,27 @@ async function pendingRecords(){
 }
 async function readMain(force){
  if(!signedIn)throw deny('Supabase session required.');
- if(!force&&mainEnvelope&&Date.now()-mainReadAt<3000)return mainEnvelope;
+ if(!force&&mainEnvelope&&Date.now()-mainReadAt<3000&&!workspaceReadFailed)return mainEnvelope;
  if(mainPending)return mainPending;
- const backend=await sdk(),epoch=authEpoch,uid=signedIn.uid;
- mainPending=backend.loadWorkspace().then(x=>{
-  if(epoch!==authEpoch||!signedIn||signedIn.uid!==uid)throw deny('Session changed during database load.');
-  if(!x?.data||!Number.isSafeInteger(Number(x.version)))throw Error('Invalid Supabase workspace response');
-  const env={version:Number(x.version),savedAt:x.savedAt||now(),updatedBy:'supabase-rpc',updatedByName:'Supabase',data:x.data};
-  mainEnvelope=env;mainReadAt=Date.now();revision=env.version;return env;
- }).finally(()=>{mainPending=null;});
- return mainPending;
+ const epoch=authEpoch,uid=signedIn.uid;
+ const current=()=>epoch===authEpoch&&signedIn?.uid===uid;
+ // Start in a microtask so the pending reference exists even on a synchronous failure.
+ const task=Promise.resolve().then(async()=>{
+   const backend=await sdk(),x=await backend.loadWorkspace();
+   if(!current())throw deny('Session changed during database load.');
+   if(!x?.data||!Number.isSafeInteger(Number(x.version)))throw Error('Invalid Supabase workspace response');
+   const env={version:Number(x.version),savedAt:x.savedAt||now(),updatedBy:'supabase-rpc',updatedByName:'Supabase',data:x.data};
+   mainEnvelope=env;mainReadAt=Date.now();revision=env.version;
+   lastWorkspaceSuccess=mainReadAt;workspaceReadFailed=false;
+   return env;
+ }).catch(e=>{
+   if(current())workspaceReadFailed=true;
+   throw e;
+ }).finally(()=>{
+   if(mainPending===task)mainPending=null;
+ });
+ mainPending=task;
+ return task;
 }
 function splitMain(path){return path===scope?'':path.startsWith(scope+'/')?path.slice(scope.length+1):null;}
 function propGet(object,path){for(const part of path.split('/').filter(Boolean)){if(object==null)return null;object=object[part];}return object===undefined?null:object;}
@@ -201,6 +223,8 @@ function database(){return{ref:(path)=>new Ref(path),goOnline(){},goOffline(){}}
 const app={name:'supabase-bridge'};
 const firebase={apps:[app],app:()=>app,initializeApp:()=>app,auth:authFactory,database,SDK_VERSION:'supabase-compat'};
 root.firebase=firebase;
-root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,signOut:()=>auth.signOut(),read:read,auth});
+root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,workspaceStatus,signOut:()=>auth.signOut(),read:read,auth});
+// Recovery after a network interruption requires a fresh workspace response.
+root.addEventListener?.('offline',()=>{lastWorkspaceSuccess=null;workspaceReadFailed=false;});
 void initAuth();
 })(window);
