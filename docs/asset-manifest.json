@@ -1295,10 +1295,10 @@
       "kind": "js",
       "path": "public/js/legacy/098-clairestep1.js",
       "sourceLine": 25355,
-      "sha256": "9650960bedefc8b05a28cf999eaa45e333a3248f36ba033c2686042a851fe59d",
-      "lines": 553,
+      "sha256": "983aabe8cd315f4ebcc3900b12e24ab8b04610663bfa77d908d410f78e4e36b7",
+      "lines": 598,
       "title": "clairestep1",
-      "revisionNote": "Register scoped cloud revision on load; see docs/SAVE_BASELINE_FIX.md."
+      "revisionNote": "Phase 2: track save baseline by verified actor/DB; avoid stale session CAS acknowledgements. See docs/HRMS_PHASE2_STABILIZATION.md."
     },
     {
       "kind": "js",
