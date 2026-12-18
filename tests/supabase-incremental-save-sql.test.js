@@ -2,7 +2,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const sql=fs.readFileSync('supabase/sql/20261218_incremental_workspace_save_review.sql','utf8');
+const sql=fs.readFileSync('supabase/migrations/20261218154902_safwat_incremental_workspace_save_no_bulk_delete.sql','utf8');
 test('Supabase saves never delete and rebuild all candidate or visa records',()=>{
   assert.doesNotMatch(sql,/\bdelete\s+from\s+public\.(recruitment_cases|visa_records|campaigns|ceo_cases)\b/i);
   assert.doesNotMatch(sql,/\btruncate\b|\bdrop\s+table\b/i);
