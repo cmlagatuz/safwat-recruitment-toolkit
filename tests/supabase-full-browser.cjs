@@ -33,7 +33,8 @@ const vendor=[
    }));
    const visas=[{id:'VR-000001',client:'DEMO CLIENT',visaCategory:'ENGINEER',fullName:'SYNTHETIC CANDIDATE 0',
      sponsorId:'FAKE-123',visaDocumentNumber:'FAKE-789',passport:'SYNTHETIC-0',
-     linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'}];
+     linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',expirationDate:'2025-01-01',
+     candVisaIssuance:'2026-12-01',createdAt:'2026-12-17T00:00:00Z'}];
    cases[0].linkedVisaId='VR-000001';
    cases[1].linkedVisaId='VR-000002';
    visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
@@ -105,6 +106,12 @@ const vendor=[
      'Save indicator reflects the actual authenticated RPC revision, not a hardcoded fixture number');
    assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0,
      'A current-schema authenticated workspace load and idle refresh must not perform unsolicited writes');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[0].statusVisa),'UNUSED',
+     'An expired recorded visa is not silently altered on Supabase hydration');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[0].sponsor),undefined,
+     'An absent historical sponsor is not backfilled automatically on Supabase');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[0].candidateVisaDate),undefined,
+     'A historical visa date pair must not be silently synchronized on Supabase');
    assert.equal(idleSaveStatus.baselineVerified,true,'Approved Supabase load has a verified baseline');
    assert.equal(idleSaveStatus.lastWrittenVersion,null,'A server read is not a session write');
    assert.equal(idleSaveStatus.unsavedChanges,false,'An untouched authenticated workspace should not show Unsaved changes after initial load and refresh');
