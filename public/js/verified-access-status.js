@@ -10,8 +10,6 @@ if(!doc)return;
 const $=id=>doc.getElementById(id);
 const roles=new Set(['viewer','editor','admin']);
 const cloudMode=()=>!!root.SafwatSupabaseBridge;
-const stamp=()=>Date.now();
-let verifiedUid=null,cloudRole=null,cloudRoleCheckedAt=0,profileToken=0,profilePending=false;
 function verified(){
   if(!doc.body?.classList.contains('ent-authenticated'))return null;
   let u=null;
@@ -19,7 +17,16 @@ function verified(){
   const record=root.EntRbac?.myRecord;
   if(!u||!record||record.disabled||!roles.has(record.role))return null;
   if(record.uid&&record.uid!==u.uid)return null;
-  return {uid:u.uid,record};
+  if(cloudMode()){
+    // The same approved profile used by the access gate supplies the exact rank.
+    // Never infer a Super Administrator from a name, alias, or cached privilege.
+    const rank=record.verifiedRole;
+    if(record.uid!==u.uid||u.emailVerified!==true||record.emailVerified!==true||
+        !['super_admin','admin','editor','viewer'].includes(rank)||
+        (rank==='super_admin'?'admin':rank)!==record.role)return null;
+    return {uid:u.uid,record,rank};
+  }
+  return {uid:u.uid,record,rank:record.role};
 }
 function ensureReadOnlyRole(){
   const sel=$('entRoleSelect');
@@ -53,54 +60,63 @@ function ensureReadOnlyRole(){
   }
   return display;
 }
-function restoreSignedOut(){
-  verifiedUid=null;
-  cloudRole=null;
-  cloudRoleCheckedAt=0;
-  ++profileToken;
+function setText(el,value){
+  if(el&&el.textContent!==value)el.textContent=value;
 }
-async function refreshCloudRole(uid){
-  if(!cloudMode()||!root.SafwatSupabase?.profile||profilePending||
-      cloudRoleCheckedAt+30000>stamp())return;
-  const token=++profileToken;
-  profilePending=true;
-  cloudRoleCheckedAt=stamp();
-  try{
-    const p=await root.SafwatSupabase.profile();
-    const active=verified();
-    if(token!==profileToken||!active||active.uid!==uid)return;
-    cloudRole=p&&p.user_id===uid&&p.approval_status==='approved'&&p.disabled!==true&&
-      p.client_scopes===null&&['super_admin','admin','editor','viewer'].includes(p.role)
-      ?p.role:null;
-  }catch(_){cloudRole=null;}finally{
-    profilePending=false;
-    if(token===profileToken)paint();
+function paintRole(rank,name){
+  const pill=$('entRolePill');
+  if(!pill)return;
+  const key=rank||'signed-out';
+  if(pill.dataset.safwatDisplayRole===key)return;
+  pill.dataset.safwatDisplayRole=key;
+  pill.textContent='Role: '+(name||'—');
+  if(rank==='super_admin'){
+    const badge=doc.createElement('span');
+    badge.className='ent-super-badge';
+    badge.textContent='SUPER';
+    badge.setAttribute('aria-hidden','true');
+    pill.appendChild(badge);
   }
+}
+function paintDatabase(active){
+  if(!cloudMode())return;
+  const pill=$('entSyncStatus'),txt=$('entSyncText');
+  if(!pill||!txt)return;
+  const info=root.SafwatSupabaseBridge.workspaceStatus?.();
+  const state=!active?'signed-out':root.navigator?.onLine===false?'offline':info?.state||'checking';
+  const values={
+    'signed-out':['disconnected','Supabase signed out','Sign in to connect to the Supabase workspace.'],
+    checking:['connecting','Supabase connecting','Waiting for an authenticated workspace response.'],
+    connected:['connected','Supabase connected','A recent authenticated workspace read succeeded. This reports database connectivity, not unsaved edits.'],
+    unavailable:['error','Supabase unavailable','The latest workspace request failed. A successful database response is required to restore connected status.'],
+    stale:['error','Supabase status stale','No confirmed workspace response within 45 seconds.'],
+    offline:['offline','Supabase offline','The browser reports no network connection.']
+  };
+  const [cls,label,tip]=values[state]||values.checking;
+  const className='ent-sync-status '+cls;
+  if(pill.className!==className)pill.className=className;
+  if(pill.title!==tip)pill.title=tip;
+  setText(txt,label);
 }
 function paint(){
   const status=ensureReadOnlyRole();
   const active=verified();
+  paintDatabase(active);
   if(!active){
-    if(verifiedUid!==null)restoreSignedOut();
-    if(status)status.textContent='Sign in to view your verified access level.';
+    setText(status,'Sign in to view your verified access level.');
+    paintRole(null,null);
     return;
   }
-  if(verifiedUid!==active.uid){verifiedUid=active.uid;cloudRole=null;cloudRoleCheckedAt=0;++profileToken;}
-  const record=active.record;
-  // Restore the browser-local Session mirror *from* the authoritative gate.
-  // This cannot promote a role; server RBAC and Supabase RLS remain in charge.
+  const {record,rank}=active;
+  // Restore the browser-local Session mirror from the server gate, never the reverse.
   if(root.Session&&root.Session.role!==record.role)root.Session.role=record.role;
   const sel=$('entRoleSelect');
-  if(sel)sel.value=record.role;
-  let name={viewer:'Viewer',editor:'Editor',admin:'Administrator'}[record.role];
-  if(cloudMode()&&record.role==='admin'&&cloudRole==='super_admin')name='Super Administrator';
-  if(status)status.textContent=cloudMode()
+  if(sel&&sel.value!==record.role)sel.value=record.role;
+  const name={viewer:'Viewer',editor:'Editor',admin:'Administrator',super_admin:'Super Administrator'}[rank];
+  setText(status,cloudMode()
     ?('Verified Supabase role: '+name)
-    :('Verified Firebase role: '+name+' (legacy application)');
-  const pill=$('entRolePill');
-  const label='Role: '+name;
-  if(pill&&pill.textContent!==label)pill.textContent=label;
-  if(cloudMode())void refreshCloudRole(active.uid);
+    :('Verified Firebase role: '+name+' (legacy application)'));
+  paintRole(rank,name);
 }
 function labelHealth(){
   const linked=$('entHLinks')?.closest('.ent-health-line')?.querySelector('.ent-h-label');
@@ -182,13 +198,15 @@ function init(){
   fixAuditDisplay();
   disableLegacyCloudControls();
   paint();
-  // Legacy patches update the top strip and dropdown asynchronously.
-  // Keep their *display* aligned with the verified account gate, not localStorage.
+  // Passive render check covers dynamically created settings and stale connections.
+  // No role lookups or competing role writers are scheduled here.
   const id=root.setInterval?.(()=>{
     disableLegacyCloudControls();
     paint();
   },1200);
-  root.addEventListener?.('pagehide',()=>{if(id)root.clearInterval?.(id);restoreSignedOut();},{once:true});
+  root.addEventListener?.('online',paint);
+  root.addEventListener?.('offline',paint);
+  root.addEventListener?.('pagehide',()=>{if(id)root.clearInterval?.(id);},{once:true});
 }
 if(doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',init,{once:true});
 else init();

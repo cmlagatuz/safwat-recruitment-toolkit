@@ -7,7 +7,8 @@ const html=fs.readFileSync('public/supabase-full.html','utf8');
 const bridge=fs.readFileSync('public/js/supabase-firebase-bridge.js','utf8');
 const loader=fs.readFileSync('public/js/supabase-cloudfirst.js','utf8');
 function fixture(){
- let signedIn=false, revision=1, saved=[], listeners=[];
+ let signedIn=false, revision=1, saved=[], listeners=[], time=100000, failRead=false;
+ class Clock extends Date {static now(){return time;}}
  const user={id:'11111111-1111-4111-8111-111111111111',email:'owner@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
  const staff={user_id:user.id,email:user.email,role:'super_admin',approval_status:'approved',disabled:false,client_scopes:null,email_verified:true};
  let data={meta:{audit:[]},recruitmentCases:[{id:'RC-000001',client:'DEMO CLIENT',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z',name:'TEST'}],visaRecords:[{id:'VR-000001',client:'DEMO CLIENT'}],campaigns:[],ceoCases:[],customStages:[]};
@@ -20,14 +21,14 @@ function fixture(){
   signIn:async()=>{signedIn=true;return staff;},
   signOut:async()=>{signedIn=false;},
   signUp:async()=>({}),resetPassword:async()=>true,
-  loadWorkspace:async()=>{if(!signedIn||staff.approval_status!=='approved')throw Error('not approved');return{version:revision,data:JSON.parse(JSON.stringify(data))};},
+  loadWorkspace:async()=>{if(failRead)throw Error('Synthetic workspace unavailable');if(!signedIn||staff.approval_status!=='approved')throw Error('not approved');return{version:revision,data:JSON.parse(JSON.stringify(data))};},
   saveWorkspace:async(value,expected)=>{if(expected!==revision)throw Error('Another staff member saved first; reload');saved.push(JSON.parse(JSON.stringify(value)));data=JSON.parse(JSON.stringify(value));revision++;return{version:revision};},
   pendingStaff:async()=>[],updateStaff:async()=>true
  };
  const root={SafwatSupabase:backend,document:{body:{classList:classes}},console:{warn:()=>{}},crypto:{randomUUID:()=>String(Date.now())},location:{origin:'https://safwat.test'},DB:{old:true}};
- const context=vm.createContext({window:root,console,Date,Promise,setInterval:()=>0});
+ const context=vm.createContext({window:root,console,Date:Clock,Promise,setInterval:()=>0});
  vm.runInContext(bridge,context,{filename:'supabase-firebase-bridge.js'});
- return{root,backend,user,staff,saved,allow:v=>allowed=v,login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
+ return{root,backend,user,staff,saved,advance:ms=>time+=ms,failRead:v=>failRead=v,allow:v=>allowed=v,login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
  assert.match(html,/<script src="\/js\/supabase-backend\.js"/);
@@ -42,7 +43,8 @@ test('approved Supabase staff sees existing records through same R-00/ R-01/ R-0
  const f=fixture();await f.login();
  const auth=f.root.firebase.auth();
  assert.equal(auth.currentUser.emailVerified,true);
- assert.equal((await f.root.firebase.database().ref('safwat/users/'+f.user.id).once('value')).val().role,'admin');
+ const record=(await f.root.firebase.database().ref('safwat/users/'+f.user.id).once('value')).val();
+ assert.equal(record.role,'admin');assert.equal(record.verifiedRole,'super_admin');
  const s=(await f.root.firebase.database().ref('safwat/databases/main').once('value')).val();
  assert.equal(s.version,1);
  assert.equal(s.data.recruitmentCases.length,1);
@@ -81,4 +83,34 @@ test('Supabase R-05 uses private cloud PDFs and preserves exact linked visa iden
  assert.doesNotMatch(ui,/getFileHandle\(/);
  assert.doesNotMatch(ui,/ATTACHMENTS_DIR_HANDLE/);
  assert.doesNotMatch(ui,/getPublicUrl\(/);
+});
+
+test('session-scoped workload connectivity is evidence-based and recovers after a read error',async()=>{
+ const f=fixture(),bridge=f.root.SafwatSupabaseBridge;await f.login();
+ assert.equal(bridge.workspaceStatus().state,'checking');
+ const path='safwat/databases/main';
+ await bridge.read(path,true);
+ assert.equal(bridge.workspaceStatus().state,'connected');
+ const last=bridge.workspaceStatus().lastSuccess;
+ await bridge.read(path);
+ assert.equal(bridge.workspaceStatus().lastSuccess,last,'Cache hit is not a fresh server response');
+ f.failRead(true);
+ await assert.rejects(()=>bridge.read(path,true),/workspace unavailable/);
+ assert.equal(bridge.workspaceStatus().state,'unavailable');
+ f.failRead(false);await bridge.read(path,true);
+ assert.equal(bridge.workspaceStatus().state,'connected');
+ f.advance(45001);assert.equal(bridge.workspaceStatus().state,'stale');
+ await f.root.firebase.auth().signOut();
+ assert.equal(bridge.workspaceStatus().state,'signed-out');
+ assert.equal(bridge.workspaceStatus().lastSuccess,null);
+ await f.login();assert.equal(bridge.workspaceStatus().state,'checking');
+});
+test('role alias retains effective rank for ordinary admins and scoped staff',async()=>{
+ const f=fixture();await f.login();
+ const ref=f.root.firebase.database().ref('safwat/users/'+f.user.id);
+ f.staff.role='admin';
+ assert.equal((await ref.once('value')).val().verifiedRole,'admin');
+ f.staff.role='editor';f.staff.client_scopes=['DEMO CLIENT'];
+ const scoped=(await ref.once('value')).val();
+ assert.equal(scoped.role,'viewer');assert.equal(scoped.verifiedRole,'viewer');
 });

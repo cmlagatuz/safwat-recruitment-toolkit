@@ -62,34 +62,8 @@
     log('EntSync merge dialog suppressed in cloud mode');
   }
 
-  /* =========================================================
-     FIX 2 — Super Admin badge on the Role pill
-     ========================================================= */
-  function isSuperAdmin() {
-    try {
-      const u = firebase.auth().currentUser;
-      if (!u) return false;
-      const email = (u.email || '').toLowerCase();
-      const name = (u.displayName || '').toLowerCase();
-      const rbacName = ((window.EntRbac && window.EntRbac.myRecord && window.EntRbac.myRecord.displayName) || '').toLowerCase();
-      const rbacEmail = ((window.EntRbac && window.EntRbac.myRecord && window.EntRbac.myRecord.email) || '').toLowerCase();
-      const hay = email + '|' + name + '|' + rbacName + '|' + rbacEmail;
-      return ['carl', 'lagatuz'].some(n => hay.includes(n));
-    } catch { return false; }
-  }
-
-  function updateRolePill() {
-    const pill = $('entRolePill');
-    if (!pill) return;
-    // Get current role
-    let role = 'viewer';
-    if (window.EntRbac && window.EntRbac.myRecord && window.EntRbac.myRecord.role) role = window.EntRbac.myRecord.role;
-    else if (window.Session && window.Session.role) role = window.Session.role;
-
-    const displayRole = role.charAt(0).toUpperCase() + role.slice(1);
-    const superBadge = isSuperAdmin() ? '<span class="ent-super-badge">Super</span>' : '';
-    pill.innerHTML = 'Role: ' + displayRole + superBadge;
-  }
+  // Role and SUPER badge are owned exclusively by verified-access-status.js.
+  // Never derive administrator rank from a name or email substring.
 
   /* =========================================================
      FIX 3 — Detect when top strip wraps so we can adjust
@@ -106,7 +80,6 @@
      Boot — apply everything once + on relevant events
      ========================================================= */
   function apply() {
-    updateRolePill();
     reflowTopStrip();
     suppressEntSyncMergeDialog();
   }
@@ -121,8 +94,7 @@
     }, 300);
     setTimeout(() => clearInterval(wait), 30000);
 
-    // Watch RBAC record changes so the badge updates when admin
-    // promotes/demotes someone
+    // Retain the layout/merge compatibility maintenance only.
     setInterval(apply, 3000);
 
     // Reflow on window resize
