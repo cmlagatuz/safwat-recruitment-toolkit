@@ -129,6 +129,17 @@ const vendor=[
    assert.equal(await page.evaluate(()=>window.DB.visaRecords[1].linkedRecruitmentCaseId),'[Link requires review]');
    assert.equal(await page.evaluate(()=>window.SafwatSupabaseBridge.protectedLinkCount()),2);
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
+   await page.waitForFunction(()=>!document.getElementById('wsDataQualityNav').hidden);
+   await page.locator('#wsDataQualityNav').click();
+   await page.waitForFunction(()=>document.querySelectorAll('#wsQualityMetrics strong').length===6);
+   assert.deepEqual(await page.locator('#wsQualityMetrics strong').allTextContents(),['8','2','8','2','2','0'],
+     'Admin-only HR-02 counts remain based on authorized, protected records');
+   await page.locator('#wsQualitySearch').fill('other');
+   assert.equal(await page.locator('#wsQualityRows tr').count(),1);
+   assert.match(await page.locator('#wsQualityRows').innerText(),/OTHER CLIENT/);
+   assert.doesNotMatch(await page.locator('#panel-data-quality').innerText(),/SYNTHETIC-0|SYNTHETIC-1|FAKE-123/,
+     'Data quality review does not leak passports or sponsor IDs');
+   await page.locator('#wsQualitySearch').fill('');
    const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});
    await page.locator('[data-tab="home"]').first().click();
    await page.locator('[data-appearance-picker]').first().selectOption('light');
@@ -159,6 +170,8 @@ const vendor=[
    assert.equal(await page.evaluate(()=>window.DB),null);
    assert.equal(await page.evaluate(()=>window.CLAIRE.status().dbLoaded),false,'Signed-out CLAIRE must not claim an authorized database');
    assert.equal(await page.evaluate(()=>window.CLAIRE.status().baselineVerified),false,'Sign-out invalidates the prior save baseline');
+   await page.waitForFunction(()=>document.getElementById('wsDataQualityNav').hidden && document.querySelectorAll('#wsQualityMetrics strong').length===0);
+   assert.equal(await page.locator('#wsQualitySearch').inputValue(),'','HR-02 sensitive search is cleared on signout');
    await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Sign in'));
    await page.waitForFunction(()=>document.getElementById('entRolePill')?.textContent==='Role: —'&&document.getElementById('entSyncText')?.textContent==='Supabase signed out');
 
