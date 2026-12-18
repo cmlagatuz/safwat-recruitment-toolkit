@@ -123,6 +123,65 @@ CREATE INDEX hrms_assignments_client_idx ON safwat_private.hrms_assignments(clie
 CREATE UNIQUE INDEX hrms_one_active_assignment_per_employee
  ON safwat_private.hrms_assignments(employee_id) WHERE status = 'active';
 
+-- Prevent forged employee conversion to an unrelated candidate process.
+-- Always use the already-normalized candidate UUID and row-based case identity.
+CREATE FUNCTION safwat_private.hrms_verify_employee_source()
+RETURNS trigger LANGUAGE plpgsql SET search_path TO '' AS $hrms$
+BEGIN
+ IF NEW.onboarding_case_row_no IS NOT NULL AND
+   (NEW.candidate_profile_id IS NULL OR NOT EXISTS (
+     SELECT 1 FROM public.recruitment_cases c WHERE c.row_no=NEW.onboarding_case_row_no
+       AND c.candidate_profile_id=NEW.candidate_profile_id
+   )) THEN
+   RAISE EXCEPTION 'Employee candidate identity does not match onboarding process'
+     USING ERRCODE='23514';
+ END IF;
+ IF TG_OP='UPDATE' AND (NEW.employee_number IS DISTINCT FROM OLD.employee_number
+   OR NEW.candidate_profile_id IS DISTINCT FROM OLD.candidate_profile_id
+   OR NEW.employer_code IS DISTINCT FROM OLD.employer_code) THEN
+   RAISE EXCEPTION 'Permanent employee identity cannot be changed by a general edit'
+     USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$hrms$;
+CREATE TRIGGER hrms_employee_source_guard
+BEFORE INSERT OR UPDATE ON safwat_private.hrms_employees
+FOR EACH ROW EXECUTE FUNCTION safwat_private.hrms_verify_employee_source();
+
+-- Assignment request lines are owned by a client request; a worker cannot be
+-- silently allocated to another client's approved requisition.
+CREATE FUNCTION safwat_private.hrms_verify_assignment_line()
+RETURNS trigger LANGUAGE plpgsql SET search_path TO '' AS $hrms$
+BEGIN
+ IF NEW.request_line_id IS NOT NULL AND NOT EXISTS (
+   SELECT 1 FROM safwat_private.hrms_manpower_request_lines l
+   JOIN safwat_private.hrms_manpower_requests r ON r.id=l.request_id
+   WHERE l.id=NEW.request_line_id AND r.client_id=NEW.client_id
+ ) THEN
+   RAISE EXCEPTION 'Assignment request line and client must agree'
+     USING ERRCODE='23514';
+ END IF;
+ IF TG_OP='UPDATE' AND (NEW.employee_id IS DISTINCT FROM OLD.employee_id
+   OR NEW.kind IS DISTINCT FROM OLD.kind OR NEW.client_id IS DISTINCT FROM OLD.client_id
+   OR NEW.work_unit_id IS DISTINCT FROM OLD.work_unit_id
+   OR NEW.request_line_id IS DISTINCT FROM OLD.request_line_id
+   OR NEW.position_title IS DISTINCT FROM OLD.position_title
+   OR NEW.effective_from IS DISTINCT FROM OLD.effective_from) THEN
+   RAISE EXCEPTION 'Assignments are historical episodes; create a new episode for transfers'
+     USING ERRCODE='23514';
+ END IF;
+ RETURN NEW;
+END;
+$hrms$;
+CREATE TRIGGER hrms_assignment_client_guard
+BEFORE INSERT OR UPDATE ON safwat_private.hrms_assignments
+FOR EACH ROW EXECUTE FUNCTION safwat_private.hrms_verify_assignment_line();
+
+-- Internal trigger functions have no callable API role privileges.
+REVOKE ALL ON FUNCTION safwat_private.hrms_verify_employee_source() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION safwat_private.hrms_verify_assignment_line() FROM PUBLIC, anon, authenticated;
+
 -- Zero default browser access. All HRMS tables have defense-in-depth RLS;
 -- separate, minimized RPC and verified grants are prerequisites to any launch.
 ALTER TABLE safwat_private.hrms_clients ENABLE ROW LEVEL SECURITY;
