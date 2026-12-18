@@ -6,7 +6,8 @@ The application shell loads classic scripts in the same order as before extracti
 
 | File | Responsibility |
 | --- | --- |
-| `public/index.html` | Page structure, tool panels and ordered asset references |
+| `public/supabase-full.html` | Primary Supabase workspace shell, tool panels and ordered asset references |
+| `public/index.html` | Legacy recovery shell structure, tool panels and ordered asset references |
 | `public/js/toolkit-core.js` | Pure data, dates, validation, CSV and operations calculations |
 | `public/js/persistence.js` | Immutable snapshots, revision checks and dirty-data guard |
 | `public/js/operations.js` | Read-only Operations dashboard |
@@ -16,6 +17,7 @@ The application shell loads classic scripts in the same order as before extracti
 | `public/js/client-documentation-core.js`, `public/js/client-documentation.js`, `public/js/visa-pdf-core.js`, `public/css/client-documentation.css`, `public/css/client-portal-v2.css` | R-05 client-directory → applicant tracker → full applicant profile navigation, internal history, safe dated client export |
 | `public/js/toolkit-guide.js` | Searchable permission-aware tool directory |
 | `public/js/workspace.js`, `public/css/workspace.css` | Overview, navigation, record search/scopes, Pipeline board, table controls and record inspectors |
+| `public/js/hrms-handover-core.js`, `public/css/hrms-workspace.css` | Read-only handover calculation and original HR-oriented interface theme |
 | `public/js/interface-polish.js`, `public/css/enterprise-finish.css` | Shared final styling, real-control icons, focus handling and session presentation cleanup |
 | `public/js/executive-workspace.js`, `public/css/executive-workspace.css` | Scope-aware read-only PROJECT D distribution and client register |
 | `public/js/document-workspace.js`, `public/css/document-workspace.css` | F-01 merged-text review, F-10 preview layout and file utility guidance |

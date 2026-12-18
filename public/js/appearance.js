@@ -3,7 +3,7 @@
   'use strict';
   const key = 'safwat.workspace.appearance';
   const modes = new Set(['dark', 'black', 'light']);
-  let mode = 'dark';
+  let mode = 'light';
   try { const saved = localStorage.getItem(key); if (modes.has(saved)) mode = saved; } catch (_) {}
   function apply(next) {
     if (!modes.has(next)) return;

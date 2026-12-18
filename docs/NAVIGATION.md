@@ -10,6 +10,7 @@ This is an authenticated single-page application. A search-engine sitemap would 
 | R-02 Recruitment Pipeline | `panel-pipeline` | Candidate stages and recruitment details |
 | R-03 Operations | `panel-operations` | Client summaries, follow-ups and deadlines |
 | R-05 Client Status Center | `panel-client-status` | Client directory → detailed documentation tracker → individual applicant profile; privacy-safe snapshots |
+| HR-01 Deployment Handover | `panel-handover` | Read-only deployment-stage case aggregates by client, date gaps and Pipeline drill-through |
 | R-04 Toolkit Guide | `panel-guide` | Search and open tools permitted by current navigation |
 | F-01 Offer Letter Creation | `panel-offer` | Template-driven offer letters |
 | F-10 Offer Signing | `panel-offer-signing` | Batch PDF signature/stamp placement and export |
@@ -25,7 +26,7 @@ This is an authenticated single-page application. A search-engine sitemap would 
 | F-12 Resize PDF Pages | `panel-pdf-resize` | Local A4/preset/custom PDF page resizing with scale-to-fit |
 | F-13 Applicant Package Optimizer | `panel-applicant-package` | Lossless ZIP packing, bounded email-size parts and verified reconstruction |
 
-The guide invokes existing navigation buttons, excludes hidden/disabled buttons and rechecks visibility on click. It does not assign roles or grant permissions. Firebase rules remain the cloud access boundary. Desktop File System Access restrictions still apply.
+The guide invokes existing navigation buttons, excludes hidden/disabled buttons and rechecks visibility on click. It does not assign roles or grant permissions. Supabase RLS and server-side authorized projection are the primary cloud access boundary; legacy Firebase rules are retained for recovery. Desktop File System Access restrictions still apply.
 
 The legacy layers also create auxiliary screens (account management, health, CEO reports, record editors and CLAIRE) dynamically. Their code is catalogued in [MODULE_MAP.md](MODULE_MAP.md); they are not separate URLs.
 

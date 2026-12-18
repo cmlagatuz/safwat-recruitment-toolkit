@@ -1,0 +1,72 @@
+/* SAFWAT HR Workspace. A distinct, accessible enterprise shell; keep record
+   controls, responsive breakpoints, semantic status colors and legacy tools. */
+body[data-appearance="light"] {
+  --paper: #f3f7f6; --paper-raised: #fff; --rule: #d8e3df;
+  --text: #192e2d; --text-soft: #506562; --ws-muted: #506562;
+  --ws-raised: #e9f2ef; --ws-accent: #17665f; --focus: #17665f;
+  --ws-primary-fill: #14635c; --ws-primary-text: #fff;
+  --ws-nav: #fbfdfc; --ws-nav-text: #263e3d; --ws-nav-muted: #526966;
+  --ws-nav-active: #e0efea; --hr-active-text: #155b53; --hr-nav-hover: #eef5f2;
+}
+body[data-appearance="dark"] {
+  --ws-accent: #85d4c2; --focus: #85d4c2;
+  --ws-primary-fill: #8ad3c3; --ws-primary-text: #122824;
+  --ws-nav: #171d1c; --ws-nav-text: #e1ece8; --ws-nav-muted: #9caeaa;
+  --ws-nav-active: #253d37; --hr-active-text: #b5ebdc; --hr-nav-hover: #29332f;
+}
+body[data-appearance="black"] {
+  --ws-accent: #85d4c2; --focus: #85d4c2;
+  --ws-primary-fill: #8ad3c3; --ws-primary-text: #122824;
+  --ws-nav: #101615; --ws-nav-text: #e1ece8; --ws-nav-muted: #9caeaa;
+  --ws-nav-active: #213831; --hr-active-text: #b5ebdc; --hr-nav-hover: #232c28;
+}
+body[data-appearance] .app>.sidebar { background: var(--ws-nav)!important; border-color: var(--rule)!important; }
+body[data-appearance] .sidebar .brand { border-color: var(--rule); padding-block-end: 20px; }
+body[data-appearance] .sidebar .brand .stamp { color: var(--hr-active-text); font-weight: 700; letter-spacing: .09em; }
+body[data-appearance] .sidebar .brand h1 { font-size: 20px; line-height: 1.25; letter-spacing: -.025em; }
+body[data-appearance] .sidebar .navgroup-label { font-weight: 600; font-size: 11px; }
+body[data-appearance] .sidebar .tab.active { color: var(--hr-active-text)!important; box-shadow: inset 3px 0 var(--ws-accent)!important; background: var(--ws-nav-active)!important; font-weight: 600; }
+body[data-appearance] .sidebar .tab.active .idx { color: var(--hr-active-text)!important; }
+body[data-appearance] .sidebar :is(.tab:not(.active),.ws-extra-nav):hover { background: var(--hr-nav-hover)!important; }
+body .ws-home-head h2 { font-size: clamp(25px, 3vw, 32px); font-weight: 600; letter-spacing: -.025em; }
+body .ws-toolbar { min-height: 64px; margin-bottom: 26px; }
+body .ws-metrics { background: transparent; border: 0; gap: 12px; margin-bottom: 20px; }
+body .app main button.ws-metric, body .app main button.ws-metric:last-child, body .app main button.ws-metric:nth-child(n) {
+  padding: 18px 16px; background: var(--paper-raised)!important; border: 1px solid var(--rule)!important;
+  border-radius: 10px!important; gap: 8px; min-height: 124px;
+}
+body .app main button.ws-metric:hover { border-color: var(--ws-accent)!important; background: var(--ws-raised)!important; }
+body .ws-metric span { font-size: 13px; font-weight: 500; color: var(--text); }
+body .ws-metric strong { font-weight: 600; font-size: clamp(28px, 3vw, 36px); letter-spacing: -.025em; }
+body .ws-metric small { color: var(--text-soft); font-size: 12px; }
+body .ws-surface { border-radius: 10px; padding: 18px; }
+body .ws-analysis { gap: 14px; }
+body .ws-section-head { margin: 18px 0 10px; }
+body .ws-launch-grid { gap: 10px; margin-block-end: 22px; }
+body .app main button.ws-launch { min-height: 70px; padding: 12px 14px!important; border-radius: 9px!important; }
+body .ws-launch strong { font-weight: 600; }
+.ws-handover-toolbar { display: flex; flex-wrap: wrap; gap: 10px; margin-block: 18px; }
+.ws-handover-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-block-end: 20px; }
+.ws-handover-metric { border: 1px solid var(--rule); background: var(--paper-raised); color: var(--text); border-radius: 10px; padding: 18px 16px; display: flex; flex-direction: column; gap: 8px; }
+.ws-handover-metric span { font-weight: 500; font-size: 13px; }
+.ws-handover-metric strong { font-size: clamp(28px,3vw,36px); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.ws-handover-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px; margin-block: 18px 12px; }
+.ws-handover-filters label { display: flex; flex-direction: column; gap: 5px; color: var(--text); font-size: 13px; text-transform: none; margin: 0; }
+.ws-handover-filters label:first-child { flex: 1 1 220px; }
+.ws-handover-filters :is(input[type="search"],select) { background: var(--paper-raised); color: var(--text); border: 1px solid var(--rule); padding: 9px 10px; min-height: 40px; width: 100%; }
+.ws-handover-filters .ws-handover-check { flex-direction: row; align-items: center; min-height: 40px; }
+.ws-handover-check input { width: auto; accent-color: var(--ws-accent); }
+.ws-handover-table { min-width: 620px; }
+.ws-handover-table th:first-child { min-width: 140px; }
+.ws-handover-table :is(th,td):last-child { text-align: end; }
+body .app main .ws-handover-table .ws-record-link { color: var(--ws-accent)!important; }
+@media(max-width: 1100px) { .ws-handover-metrics {grid-template-columns: repeat(2,minmax(0,1fr));} }
+@media(max-width: 520px) {
+  body .app main button.ws-metric:nth-child(n), .ws-handover-metric { padding: 14px 11px; min-height: 105px; }
+  body .ws-surface { padding: 14px; }
+  body .ws-toolbar { margin-bottom: 16px; }
+  .ws-handover-filters label:first-child { flex-basis: 100%; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .ws-metric,.ws-launch,.ws-handover-metric { transition: none!important; }
+}

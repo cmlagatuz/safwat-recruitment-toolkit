@@ -198,3 +198,8 @@ Keep this section short. After work that changes a lasting decision or resolves 
 
 - Documents contains F-10 Offer Signing, preserving all existing tool numbers. Separate authorized signature/stamp images and PDFs are handled in the browser, not intentionally sent to Firebase or committed to GitHub. The owner-approved default boxes are signature left 38%, top 68%, width 21%, height 8%; stamp left 40%, top 74%, width 28%, height 4.6%. Each matching numeric field shows (default); edits hide the marker until the value matches again. Restore default placement and Clear all files restore these values. Review the actual PDF preview before use. The sample offer and its marks are not bundled.
 - One PDF exports directly; multiple PDFs export in a ZIP with `_approved` added to every original filename. Existing sources remain untouched. Visual placement is not certificate-backed signing. See README and the dedicated synthetic regression tests. Verify the exact GitHub CI and Hosting release before claiming deployment.
+
+### 2026-12-18 — HRMS foundation (verify release)
+
+- SAFWAT is the outsourcing/manpower legal employer; the client is an assignment destination. Keep candidate history, employment and assignment concepts separate. Do not auto-convert deployments into active employee headcount. HR-01 is read-only and permission-gated, using existing Supabase recruitment-case projections. See [HRMS transformation](docs/HRMS_TRANSFORMATION.md).
+- Original light enterprise teal default for new preferences; preserve saved Graphite/Midnight/Light. No database schema, source, role, or rules changes in this phase. Verify assertions, full CI, Firebase Hosting exact HTML/assets, and live UI before reporting release.
