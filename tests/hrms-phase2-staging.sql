@@ -76,8 +76,12 @@ SELECT pg_temp.expect_failure($x$
  VALUES ('00000000-0000-4000-8000-000000000301','Impossible negative headcount',0)
 $x$,'23514');
 
-INSERT INTO public.candidate_profiles(id) VALUES ('00000000-0000-4000-8000-000000000401');
-INSERT INTO public.recruitment_cases(row_no,candidate_profile_id) VALUES(1,'00000000-0000-4000-8000-000000000401');
+INSERT INTO public.candidate_profiles(id) VALUES ('00000000-0000-4000-8000-000000000401'),('00000000-0000-4000-8000-000000000403');
+INSERT INTO public.recruitment_cases(row_no,candidate_profile_id) VALUES(1,'00000000-0000-4000-8000-000000000401'),(2,'00000000-0000-4000-8000-000000000403');
+SELECT pg_temp.expect_failure($x$
+ INSERT INTO safwat_private.hrms_employees(employee_number,candidate_profile_id,onboarding_case_row_no,employment_status,verified_by,verified_at)
+ VALUES ('EMP-DEMO-FORGED','00000000-0000-4000-8000-000000000403',1,'active','00000000-0000-4000-8000-000000000999',now())
+$x$,'23514');
 INSERT INTO safwat_private.hrms_employees(id,employee_number,candidate_profile_id,onboarding_case_row_no,employment_status,verified_by,verified_at)
  VALUES ('00000000-0000-4000-8000-000000000402','EMP-DEMO-001','00000000-0000-4000-8000-000000000401',1,'active','00000000-0000-4000-8000-000000000999',now());
 SELECT pg_temp.expect_failure($x$
@@ -93,6 +97,10 @@ SELECT pg_temp.expect_failure($x$
  VALUES ('EMP-DEMO-004','OTHER-EMPLOYER')
 $x$,'23514');
 
+SELECT pg_temp.expect_failure($x$
+ UPDATE safwat_private.hrms_employees SET employee_number='EMP-CHANGED' WHERE id='00000000-0000-4000-8000-000000000402'
+$x$,'23514');
+
 INSERT INTO safwat_private.hrms_assignments(id,employee_id,kind,client_id,work_unit_id,position_title,effective_from,status)
  VALUES ('00000000-0000-4000-8000-000000000501','00000000-0000-4000-8000-000000000402','client',
  '00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000201','Synthetic technician',current_date,'active');
@@ -105,13 +113,22 @@ SELECT pg_temp.expect_failure($x$
  VALUES ('00000000-0000-4000-8000-000000000402','client',
  '00000000-0000-4000-8000-000000000102','00000000-0000-4000-8000-000000000201','Wrong client site',current_date,'planned')
 $x$,'23503');
+SELECT pg_temp.expect_failure($x$
+ INSERT INTO safwat_private.hrms_assignments(employee_id,kind,client_id,request_line_id,position_title,effective_from,status)
+ VALUES ('00000000-0000-4000-8000-000000000402','client','00000000-0000-4000-8000-000000000102',
+ '00000000-0000-4000-8000-000000000302','Forged client request line',current_date,'planned')
+$x$,'23514');
 -- A transfer must retain the ended historical episode and create a new one.
 UPDATE safwat_private.hrms_assignments SET status='ended', effective_to=current_date
  WHERE id='00000000-0000-4000-8000-000000000501';
 INSERT INTO safwat_private.hrms_assignments(id,employee_id,kind,client_id,position_title,effective_from,status)
  VALUES ('00000000-0000-4000-8000-000000000502','00000000-0000-4000-8000-000000000402',
  'client','00000000-0000-4000-8000-000000000102','Synthetic transfer',current_date,'active');
-DO $$
+SELECT pg_temp.expect_failure($x$
+ UPDATE safwat_private.hrms_assignments SET client_id='00000000-0000-4000-8000-000000000102'
+ WHERE id='00000000-0000-4000-8000-000000000501'
+$x$,'23514');
+DO $
 BEGIN
  IF (SELECT count(*) FROM safwat_private.hrms_assignments
      WHERE employee_id='00000000-0000-4000-8000-000000000402')<>2
