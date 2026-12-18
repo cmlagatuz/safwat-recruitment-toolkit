@@ -74,7 +74,7 @@
       writer = 'legacy'; return legacy.call(window);
     }
     writer = 'cloud';
-    var u = firebase.auth().currentUser;
+    var u = firebase.auth().currentUser, sessionTicket = actionEpoch;
     if (u.isAnonymous) throw new Error('An approved account is required to save.');
     var ref = firebase.database().ref(CLOUD_PATH);
     var expected = SafwatPersistence.versionFor(liveDb, CLOUD_PATH);
@@ -84,14 +84,23 @@
     });
     // A late acknowledgement for a departed session must never paint a new
     // session as saved or touch its current in-memory database.
-    if (!authorized() || currentUid() !== u.uid || getDb() !== liveDb) {
+    // A successful Firebase/Supabase echo may legitimately replace window.DB
+    // with a fresh object before the transaction promise resolves. Accept that
+    // echo ONLY if it equals the server-acknowledged payload and the actor/epoch
+    // are unchanged. Any different replacement remains an unsafe session change.
+    var echoedDb = getDb();
+    var exactEcho = echoedDb === liveDb || (!!echoedDb &&
+      SafwatPersistence.signature(echoedDb) === SafwatPersistence.signature(committed.data));
+    if (!authorized() || currentUid() !== u.uid ||
+        sessionTicket !== actionEpoch || !exactEcho) {
       var changed = new Error('Session changed during save. Reload to confirm the final cloud revision.');
       changed.code = 'SESSION_CHANGED'; throw changed;
     }
     lastVersion = committed.version;
-    // Snapshot the sent data, never liveDb (which may have changed during the await).
-    snap = takeSnap(committed.data, committed.version); snap.db = liveDb;
-    liveDb.meta = liveDb.meta || {}; liveDb.meta.savedAt = committed.savedAt;
+    snap = takeSnap(committed.data, committed.version); snap.db = echoedDb;
+    if (echoedDb === liveDb) {
+      liveDb.meta = liveDb.meta || {}; liveDb.meta.savedAt = committed.savedAt;
+    }
     lastMode = 'revision-checked transaction';
     return true;
   }
@@ -168,8 +177,8 @@
 
   function runBatch(batch){
     var t0 = performance.now(), sig = signature();
-    var batchUid = currentUid(), batchDb = getDb();
-    function activeBatch(){ return authorized() && batchUid === currentUid() && batchDb === getDb(); }
+    var batchUid = currentUid(), batchEpoch = actionEpoch;
+    function activeBatch(){ return authorized() && batchUid === currentUid() && batchEpoch === actionEpoch; }
     if (sig !== null && lastSig !== null && sig === lastSig) {
       stats.skipped++; record(batch, 'skipped', t0); batch.resolve(true); return Promise.resolve();
     }
