@@ -25,7 +25,8 @@ const vendor=[
    const cases=Array.from({length:8},(_,i)=>({
      id:'RC-'+String(i+1).padStart(6,'0'),client:'DEMO CLIENT',
      name:'SYNTHETIC CANDIDATE '+i,position:'TEST POSITION',
-     passport:'SYNTHETIC-'+i,nationality:'FILIPINO',stage:'PENDING OFFER LETTER',
+     passport:'SYNTHETIC-'+i,nationality:'FILIPINO',stage:i===7?'DEPLOYED':'PENDING OFFER LETTER',
+     dateArrivalKsa:i===7?'2026-12-17':'',
      candidateProfileId:'22222222-2222-4222-8222-'+String(i+1).padStart(12,'0'),
      createdAt:'2026-12-17T00:00:00Z',updatedAt:'2026-12-17T00:00:00Z',
      requestDate:'2026-12-17'
@@ -118,10 +119,25 @@ const vendor=[
    assert.equal(await page.evaluate(()=>window.DB.visaRecords[1].linkedRecruitmentCaseId),'[Link requires review]');
    assert.equal(await page.evaluate(()=>window.SafwatSupabaseBridge.protectedLinkCount()),2);
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
-   for(const tab of ['home','pipeline','visa','operations','client-status']){
+   const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});
+   await page.locator('[data-tab="home"]').first().click();
+   await page.locator('[data-appearance-picker]').first().selectOption('light');
+   assert.equal(await page.locator('#entRolePill').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Verified role is fully visible');
+   await page.screenshot({path:path.join(previewDir,'overview-light-desktop.png')});
+   for(const tab of ['home','pipeline','visa','operations','client-status','handover']){
      await page.locator('[data-tab="'+tab+'"]').first().click();
      assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),true,'Authorization remained active: '+tab);
    }
+   assert.deepEqual(await page.locator('#wsHandoverMetrics strong').allTextContents(),['1','1','0','1']);
+   await page.screenshot({path:path.join(previewDir,'handover-light-desktop.png')});
+   await page.setViewportSize({width:390,height:844});
+   await page.waitForFunction(()=>document.getElementById('wsSidebar').getBoundingClientRect().right<=1);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Handover mobile page contains its table');
+   await page.screenshot({path:path.join(previewDir,'handover-light-mobile.png')});
+   await page.setViewportSize({width:1366,height:900});
+   await page.locator('#wsHandoverRows button').click();
+   assert.equal(await page.evaluate(()=>getPipelineFiltered().length),1);
+   await page.locator('#wsPipelineScope button').click();
    // R-00 is deliberately hidden by an existing navigation patch on some viewports.
    const r00=page.locator('[data-tab="database"]').first();
    if(await r00.isVisible())await r00.click();

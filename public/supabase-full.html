@@ -50,7 +50,7 @@
 <div id="entAuthGate" class="open" role="dialog" aria-modal="true" aria-label="Sign in">
   <div class="ent-auth-card">
     <div class="ent-auth-head">
-      <span class="ent-auth-stamp">Safwat Recruitment Toolkit</span>
+      <span class="ent-auth-stamp">Safwat HR Workspace</span>
       <h2 id="entAuthTitle">Sign in</h2>
       <p class="ent-auth-sub" id="entAuthSub">Enter your work email and password to continue.</p>
     </div>
@@ -82,8 +82,8 @@
   <aside class="sidebar" id="wsSidebar">
     <div class="brand">
       <span class="stamp">SAFWAT</span>
-      <h1>Recruitment Toolkit</h1>
-      <p>Recruitment operations</p>
+      <h1>HR Workspace</h1>
+      <p>Recruitment &amp; workforce</p>
     </div>
     <nav aria-label="Workspace navigation">
       <div class="navgroup-label">Workspace</div>
@@ -93,9 +93,15 @@
       <button class="tab" data-tab="visa"><span class="idx">R-01</span> Visa Report</button>
       <button class="tab" data-tab="operations"><span class="idx">R-03</span> Operations</button>
       <button class="tab" data-tab="client-status"><span class="idx">R-05</span> Client Status Center</button>
+      <div class="navgroup-label" id="wsWorkforceLabel" hidden>Workforce</div>
+      <button class="tab" id="wsHandoverNav" data-tab="handover" hidden><span class="idx">HR-01</span> Deployment Handover</button>
       <div class="navgroup-label">Documents</div>
       <button class="tab" data-tab="offer"><span class="idx">F-01</span> Offer Letter Creation</button>
       <button class="tab" data-tab="offer-signing"><span class="idx">F-10</span> Offer Signing</button>
+      <div class="navgroup-label">Administration</div>
+      <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
+      <div class="navgroup-label">Resources</div>
+      <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
       <div class="navgroup-label">File utilities</div>
       <button class="tab" data-tab="extract"><span class="idx">F-02</span> Extract Files by Type</button>
       <button class="tab" data-tab="sort"><span class="idx">F-03</span> Sort Files into Folders</button>
@@ -108,10 +114,6 @@
       <button class="tab" data-tab="pdf-resize"><span class="idx">F-12</span> Resize PDF Pages</button>
       <button class="tab" data-tab="applicant-package"><span class="idx">F-13</span> Applicant Package Optimizer</button>
       <button class="tab danger" data-tab="delete"><span class="idx">F-09</span> Delete Word Files</button>
-      <div class="navgroup-label">Administration</div>
-      <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
-      <div class="navgroup-label">Resources</div>
-      <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
     </nav>
     <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account approvals</button><button type="button" id="wsHealth" hidden>Data health &amp; security</button><button type="button" id="wsBackups" hidden>Backups</button><button type="button" id="wsHelp" hidden>Help &amp; shortcuts</button><button type="button" id="wsSignOut" hidden>Sign out</button></div>
   </aside>
@@ -129,19 +131,20 @@
       <div class="ws-home-head"><div><h2>Recruitment overview</h2><p>Review candidate progress, visa inventory and operational priorities.</p></div><time id="wsDate" class="ws-date"></time></div>
       <div class="ws-overview-toolbar"><button type="button" id="wsAddCandidate" hidden>Add candidate</button><p id="wsOverviewStatus" role="status">Load a database to view recruitment metrics.</p><button type="button" id="wsOverviewRefresh" class="secondary">Refresh overview</button></div>
       <div id="wsOverviewMetrics" class="ws-metrics" aria-label="Recruitment metrics"></div>
-      <div class="ws-analysis">
-        <section class="ws-surface"><h3>Recruitment lifecycle</h3><p class="ws-note">Current candidate distribution by recorded stage</p><div id="wsStages"></div></section>
-        <section class="ws-surface"><h3>Priority actions</h3><p class="ws-note">Recorded deadlines within 30 days and follow-ups after 14 days without an update.</p><div id="wsPriorities"></div><button type="button" data-ws-open="operations" class="secondary">Review Operations</button></section>
-      </div>
-      <section class="ws-surface ws-register"><h3>Client delivery register</h3><p class="ws-note">Current records, not vacancy fulfillment or historical activity.</p><div class="ws-table-scroll"><table class="ws-table"><thead><tr><th scope="col">Client</th><th scope="col">Active</th><th scope="col">Deployed</th><th scope="col">Available visas</th><th scope="col">Follow-ups</th></tr></thead><tbody id="wsClients"></tbody></table></div></section>
       <div class="ws-section-head"><h3>Quick actions</h3><button type="button" data-ws-open="guide">All tools</button></div>
       <div class="ws-launch-grid">
         <button class="ws-launch" data-ws-open="pipeline"><strong>Recruitment pipeline</strong><small>Review and update candidate records</small></button>
         <button class="ws-launch" data-ws-open="visa"><strong>Visa inventory</strong><small>Review slots, assignments and expiry dates</small></button>
         <button class="ws-launch" data-ws-open="operations"><strong>Operations</strong><small>Review follow-ups and deadlines</small></button>
+        <button class="ws-launch" data-ws-open="handover" hidden><strong>Deployment handover</strong><small>Review client assignment and recorded start dates</small></button>
         <button class="ws-launch" data-ws-open="offer"><strong>Create offer letter</strong><small>Prepare employment offers</small></button>
         <button class="ws-launch" data-ws-open="offer-signing"><strong>Sign offers</strong><small>Apply local signature and stamp images</small></button>
       </div>
+      <div class="ws-analysis">
+        <section class="ws-surface"><h3>Recruitment lifecycle</h3><p class="ws-note">Current candidate distribution by recorded stage</p><div id="wsStages"></div></section>
+        <section class="ws-surface"><h3>Priority actions</h3><p class="ws-note">Recorded deadlines within 30 days and follow-ups after 14 days without an update.</p><div id="wsPriorities"></div><button type="button" data-ws-open="operations" class="secondary">Review Operations</button></section>
+      </div>
+      <section class="ws-surface ws-register"><h3>Client delivery register</h3><p class="ws-note">Current records, not vacancy fulfillment or historical activity.</p><div class="ws-table-scroll"><table class="ws-table"><thead><tr><th scope="col">Client</th><th scope="col">Active</th><th scope="col">Deployed</th><th scope="col">Available visas</th><th scope="col">Follow-ups</th></tr></thead><tbody id="wsClients"></tbody></table></div></section>
       <section class="ws-surface ws-register"><h3>Recent work</h3><p id="wsRecentEmpty" class="ws-note">Recently opened tools appear here during this session.</p><div id="wsRecent"></div></section>
       <p class="ws-footer">Asia/Riyadh · Check your save confirmation before leaving.</p>
     </section>
@@ -158,6 +161,26 @@
 
     <section class="panel" id="panel-operations" aria-label="Recruitment operations"></section>
     <section class="panel" id="panel-client-status" aria-label="Client recruitment and visa status reports"></section>
+
+    <section class="panel" id="panel-handover" aria-label="Deployment handover">
+      <div class="ws-home-head"><div><h2>Deployment handover</h2><p>Review recorded deployment-stage recruitment cases by client. SAFWAT is the employer; clients are assignment destinations.</p></div></div>
+      <div class="ws-handover-toolbar">
+        <button type="button" id="wsHandoverOpen" disabled>Open deployment-stage cases</button>
+        <button type="button" id="wsHandoverRefresh" class="secondary" disabled>Refresh records</button>
+      </div>
+      <div class="ws-handover-metrics" id="wsHandoverMetrics" aria-label="Deployment handover metrics"></div>
+      <section class="ws-surface ws-handover-register">
+        <h3>Client assignment handover</h3>
+        <p class="ws-note">Counts are recruitment cases, not unique employees or verified active assignments. Dates come from candidate records; missing dates require review.</p>
+        <div class="ws-handover-filters">
+          <label for="wsHandoverSearch">Find client<input id="wsHandoverSearch" type="search" placeholder="Search client name" autocomplete="off" disabled></label>
+          <label for="wsHandoverSort">Sort by<select id="wsHandoverSort" disabled><option value="cases">Most cases</option><option value="missing">Most missing dates</option><option value="client">Client name</option></select></label>
+          <label class="ws-handover-check"><input id="wsHandoverMissing" type="checkbox" disabled> Only clients with missing dates</label>
+        </div>
+        <p id="wsHandoverStatus" class="ws-note" role="status">Load authorized recruitment records to view handover.</p>
+        <div class="ws-table-scroll"><table class="ws-table ws-handover-table"><thead><tr><th scope="col">Client</th><th scope="col">Deployment-stage cases</th><th scope="col">KSA arrival recorded</th><th scope="col">Work start recorded</th><th scope="col">Action</th></tr></thead><tbody id="wsHandoverRows"></tbody></table></div>
+      </section>
+    </section>
 
     <section class="panel active" id="panel-database">
       <div class="panel-head">
@@ -1585,14 +1608,15 @@
 <link rel="stylesheet" href="/css/client-quick.css">
 <script src="/js/client-quick-core.js"></script>
 <script src="/js/client-quick.js"></script>
-<script src="/js/toolkit-guide.js"></script>
+<script src="/js/toolkit-guide.js?v=20261218-hrms1"></script>
 <link rel="stylesheet" href="/css/workspace.css">
 <button id="wsDismiss" class="ws-dismiss" aria-label="Close navigation" hidden></button>
 <dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search workspaces and records</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces and records</label><input id="wsSearch" type="search" placeholder="Search tools, candidate names, clients or IDs" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
 <link rel="stylesheet" href="/css/appearance.css">
-<script src="/js/appearance.js"></script>
+<script src="/js/appearance.js?v=20261218-hrms1"></script>
 <dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button><button type="button" id="wsRecordEdit" hidden>Edit using existing form</button></dialog>
-<script src="/js/workspace.js"></script>
+<script src="/js/hrms-handover-core.js?v=20261218-hrms1"></script>
+<script src="/js/workspace.js?v=20261218-hrms1"></script>
 <link rel="stylesheet" href="/css/offer-signing.css">
 <link rel="stylesheet" href="/css/document-workspace.css">
 <script src="/js/offer-signing-core.js"></script>
@@ -1607,7 +1631,8 @@
 <link rel="stylesheet" href="/css/executive-workspace.css">
 <script src="/js/executive-workspace.js"></script>
 <link rel="stylesheet" href="/css/enterprise-finish.css">
-<script src="/js/interface-polish.js"></script>
+<link rel="stylesheet" href="/css/hrms-workspace.css?v=20261218-hrms1">
+<script src="/js/interface-polish.js?v=20261218-hrms1"></script>
 <script src="/js/verified-access-status.js?v=20261218-cutover1"></script>
 </body>
 </html>

@@ -74,12 +74,28 @@ function between(text, start, end) {
     ].join('\n') });
     await page.addScriptTag({ path: 'public/js/operations.js' });
     await page.addScriptTag({ path: 'public/js/appearance.js' });
+    await page.addScriptTag({ path: 'public/js/hrms-handover-core.js' });
     await page.addScriptTag({ path: 'public/js/workspace.js' });
 
     // Counts are normalized, preserve custom/unknown stages, and route to exact
     // filtered records through the legacy render and export getters.
     assert.deepEqual(await page.locator('#wsOverviewMetrics strong').allTextContents(), ['38', '2', '1', '38']);
     assert.equal(await page.locator('#wsStages [data-ws-stage="(Unspecified)"]').count(), 1);
+    assert.equal(await page.locator('body').getAttribute('data-appearance'), 'light');
+    const hrScreens = process.env.SAFWAT_SCREENSHOT_DIR || '/tmp/safwat-redesign'; fs.mkdirSync(hrScreens, { recursive: true });
+    await page.screenshot({path: path.join(hrScreens,'hr-overview-light.png')});
+    await page.locator('#wsHandoverNav').click();
+    await page.screenshot({path: path.join(hrScreens,'hr-handover-light.png')});
+    assert.deepEqual(await page.locator('#wsHandoverMetrics strong').allTextContents(), ['1','1','1','1']);
+    await page.locator('#wsHandoverSearch').fill('no match');
+    assert.match(await page.locator('#wsHandoverRows').innerText(), /No clients match/);
+    await page.locator('#wsHandoverSearch').fill('synthetic');
+    await page.locator('#wsHandoverMissing').check();
+    await page.locator('#wsHandoverRows button').click();
+    assert.deepEqual(await page.evaluate(() => getPipelineFiltered().map(r => r.id)), ['RC-002']);
+    await page.locator('#wsPipelineScope button').click();
+    await page.locator('[data-tab="home"]').click();
+
     await page.locator('#wsOverviewMetrics button').filter({ hasText: 'Active candidates' }).click();
     assert.equal(await page.evaluate(() => getPipelineFiltered().length), 38);
     assert.equal(await page.locator('#pipelineMainTable tbody tr').count(), 38);
@@ -148,6 +164,8 @@ function between(text, start, end) {
     assert.doesNotMatch(await page.locator('#wsRecordBody').innerText(), /Food allowance|2300/i);
     await page.evaluate(() => { document.querySelector('[data-tab="pipeline"]').hidden = true; });
     await page.waitForFunction(() => !document.getElementById('wsRecordDialog').open);
+    await page.waitForFunction(() => document.getElementById('wsHandoverNav').hidden);
+    assert.equal(await page.locator('#wsHandoverRows').textContent(), '');
     await page.locator('#wsFind').click();
     await page.locator('#wsSearch').fill('RC-001');
     assert.equal(await page.locator('#wsResults [data-ws-result-kind="pipeline"]').count(), 0);
@@ -244,6 +262,8 @@ function between(text, start, end) {
     await page.waitForFunction(() => !document.getElementById('wsSearchDialog').open);
     assert.equal(await page.locator('#wsResults button').count(), 0);
     assert.equal(await page.locator('#wsStages').textContent(), '');
+    assert.equal(await page.locator('#wsHandoverRows').textContent(), '');
+    assert.equal(await page.locator('#wsHandoverSearch').inputValue(), '');
     assert.equal(await page.locator('#wsClients').textContent(), '');
     assert.equal(await page.locator('#wsRecordBody').textContent(), '');
     assert.equal(await page.locator('#wsPipelineScope').textContent(), '');

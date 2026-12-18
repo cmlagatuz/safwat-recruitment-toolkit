@@ -10,7 +10,7 @@ const assert = require('node:assert/strict');
     const errors = []; page.on('pageerror', e => errors.push(e.message));
     const source = fs.readFileSync('public/index.html', 'utf8');
     await page.setContent(source.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ''));
-    for (const [, href] of source.matchAll(/<link[^>]*href="(\/css\/[^"]+)"/g)) await page.addStyleTag({ path: 'public' + href });
+    for (const [, href] of source.matchAll(/<link[^>]*href="(\/css\/[^"]+)"/g)) await page.addStyleTag({ path: 'public' + href.split('?')[0] });
     await page.addScriptTag({ path: 'public/js/toolkit-core.js' });
     await page.addScriptTag({ path: 'public/js/appearance.js' });
     await page.evaluate(() => {

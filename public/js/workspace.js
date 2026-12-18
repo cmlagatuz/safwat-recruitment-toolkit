@@ -9,8 +9,8 @@
   const normalize = value => String(value == null ? '' : value).trim().toUpperCase().replace(/\s+/g, ' ');
   const role = () => window.EntRbac?.myRecord?.role || 'viewer';
   const canEdit = () => signedIn() && ['editor', 'admin'].includes(role());
-  const labels = { home: 'Recruitment overview', visa: 'Visa inventory', pipeline: 'Recruitment pipeline', operations: 'Operations', 'client-status': 'Client status', offer: 'Offer creation', 'offer-signing': 'Offer signing', guide: 'Toolkit guide', database: 'Database' };
-  const descriptions = { visa: 'Visa slots, assignments and recorded deadlines', pipeline: 'Candidates, recruitment stages and employment details', operations: 'Client delivery, follow-ups and visa deadlines', 'client-status': 'Read-only client status snapshots and report exports', offer: 'Create employment offers from a template', 'offer-signing': 'Apply signature and stamp images to local PDF offers', 'applicant-package': 'Lossless applicant ZIP packaging and verified multipart restoration', guide: 'Find a tool and its workflow', database: 'Database, imports, data health and backups' };
+  const labels = { home: 'Recruitment overview', handover: 'Deployment handover', visa: 'Visa inventory', pipeline: 'Recruitment pipeline', operations: 'Operations', 'client-status': 'Client status', offer: 'Offer creation', 'offer-signing': 'Offer signing', guide: 'Toolkit guide', database: 'Database' };
+  const descriptions = { handover: 'Client assignment handover and missing arrival or work start dates', visa: 'Visa slots, assignments and recorded deadlines', pipeline: 'Candidates, recruitment stages and employment details', operations: 'Client delivery, follow-ups and visa deadlines', 'client-status': 'Read-only client status snapshots and report exports', offer: 'Create employment offers from a template', 'offer-signing': 'Apply signature and stamp images to local PDF offers', 'applicant-package': 'Lossless applicant ZIP packaging and verified multipart restoration', guide: 'Find a tool and its workflow', database: 'Database, imports, data health and backups' };
   const scopeIds = { pipeline: 'wsPipelineScope', visa: 'wsVisaScope' };
   const scopes = { pipeline: null, visa: null };
   const wrappedGetters = new Set();
@@ -39,7 +39,7 @@
     return true;
   }
   const tabs = () => [...nav.querySelectorAll('.tab[data-tab]')].filter(navVisible);
-  const permitted = key => signedIn() && tabs().some(t => t.dataset.tab === key);
+  const permitted = key => signedIn() && tabs().some(t => t.dataset.tab === key) && (key !== 'handover' || tabs().some(t => t.dataset.tab === 'pipeline'));
   // Legacy controls can live in the old chrome hidden by the new shell. Their
   // own disabled/hidden state and role rules remain authoritative for proxies.
   const controlAvailable = el => !!el && !el.disabled && !el.hidden && el.getAttribute('aria-disabled') !== 'true' && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden';
@@ -71,6 +71,7 @@
     if (scope.type === 'stage') return (String(row.stage || '').trim() || '(Unspecified)') === scope.value;
     if (scope.type === 'status') return normalize(row.statusVisa) === normalize(scope.value);
     if (scope.type === 'client') return clientName(row) === scope.value;
+    if (scope.type === 'deployed-client') return window.SafwatCore?.state(row.stage) === 'deployed' && clientName(row) === scope.value;
     if (scope.type === 'id') return String(row.id) === scope.value;
     return false;
   }
@@ -209,6 +210,56 @@
     $('wsOverviewStatus').textContent = 'Loaded-record snapshot · ' + new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh' }) + ' Riyadh · Refresh after edits or cloud updates.';
   }
   $('wsOverviewRefresh').addEventListener('click', refreshOverview);
+  // Only aggregates from the currently authorized projected DB. Never retain
+  // employee identity, salary, or overlapping case groups outside that snapshot.
+  const handoverInputs = ['wsHandoverSearch', 'wsHandoverSort', 'wsHandoverMissing', 'wsHandoverOpen', 'wsHandoverRefresh'];
+  function clearHandover(reset = false) {
+    $('wsHandoverMetrics').replaceChildren();
+    $('wsHandoverRows').replaceChildren();
+    $('wsHandoverStatus').textContent = 'Load authorized recruitment records to view handover.';
+    handoverInputs.forEach(id => { $(id).disabled = true; });
+    if (reset) { $('wsHandoverSearch').value = ''; $('wsHandoverSort').value = 'cases'; $('wsHandoverMissing').checked = false; }
+  }
+  function refreshHandover() {
+    if (!permitted('handover') || !window.SafwatCore || !window.SafwatHandoverCore || !Array.isArray(window.DB?.recruitmentCases)) { clearHandover(); return; }
+    $('wsHandoverMetrics').replaceChildren(); $('wsHandoverRows').replaceChildren();
+    const core = window.SafwatHandoverCore;
+    const model = core.summarize(records('pipeline'), window.SafwatCore);
+    const fmt = n => n.toLocaleString('en');
+    const metrics = [
+      ['Deployment-stage cases', model.totals.cases], ['Assigned clients', model.totals.clients],
+      ['Arrival date missing', model.totals.arrivalMissing], ['Work start missing', model.totals.workStartMissing]
+    ];
+    for (const [label, count] of metrics) {
+      const card = element('div', undefined, 'ws-handover-metric');
+      card.append(element('span', label), element('strong', fmt(count)));
+      $('wsHandoverMetrics').append(card);
+    }
+    const rows = core.selectRows(model, { query: $('wsHandoverSearch').value, sort: $('wsHandoverSort').value, missingOnly: $('wsHandoverMissing').checked });
+    for (const row of rows) {
+      const tr = element('tr'), name = element('th', row.client); name.scope = 'row'; name.dir = 'auto'; tr.append(name);
+      for (const n of [row.cases, row.arrivalRecorded, row.workStartRecorded]) tr.append(element('td', fmt(n)));
+      const action = element('td');
+      const link = button('View cases', () => { if (permitted('handover')) setScope('pipeline', { type: 'deployed-client', value: row.client, label: 'Deployment-stage cases · ' + row.client }); }, 'ws-record-link');
+      link.setAttribute('aria-label', 'View deployment-stage cases for ' + row.client); action.append(link); tr.append(action);
+      $('wsHandoverRows').append(tr);
+    }
+    if (!rows.length) {
+      const tr = element('tr'), td = element('td', model.rows.length ? 'No clients match the filters.' : 'No deployment-stage cases in your current records.');
+      td.colSpan = 5; tr.append(td); $('wsHandoverRows').append(tr);
+    }
+    $('wsHandoverStatus').textContent = fmt(rows.length) + ' of ' + fmt(model.rows.length) + ' client groups shown.';
+    handoverInputs.forEach(id => { $(id).disabled = false; });
+    $('wsHandoverOpen').disabled = !model.totals.cases;
+  }
+  $('wsHandoverRefresh').addEventListener('click', refreshHandover);
+  $('wsHandoverSearch').addEventListener('input', refreshHandover);
+  $('wsHandoverSort').addEventListener('change', refreshHandover);
+  $('wsHandoverMissing').addEventListener('change', refreshHandover);
+  $('wsHandoverOpen').addEventListener('click', () => {
+    if (permitted('handover')) setScope('pipeline', { type: 'state', value: 'deployed', label: 'Deployment-stage cases' });
+  });
+
 
   function resultRow(title, detail, action, kind) {
     const b = button(undefined, action, 'ws-result'); b.dataset.wsResultKind = kind;
@@ -301,6 +352,7 @@
     nav.querySelectorAll('.tab[data-tab]').forEach(t => t.setAttribute('aria-current', t === tab ? 'page' : 'false'));
     menu(false); render();
     if (key === 'home') refreshOverview();
+    if (key === 'handover') refreshHandover();
     if (key === 'pipeline' || key === 'visa') { renderScope(key); if (key === 'pipeline') updateBoard(); }
   });
 
@@ -632,6 +684,12 @@
   ];
   const adminExtras = new Set(['wsAccounts', 'wsHealth', 'wsBackups']);
   function refreshExtras() {
+    const allowHandover = permitted('pipeline');
+    for (const id of ['wsHandoverNav', 'wsWorkforceLabel']) if ($(id).hidden === allowHandover) $(id).hidden = !allowHandover;
+    if (!allowHandover) {
+      clearHandover(true);
+      if (signedIn() && $('panel-handover').classList.contains('active')) open('home');
+    }
     for (const [id, target] of extraControls) {
       const control = $(id), original = $(target); if (!control) continue;
       const allow = signedIn() && (!adminExtras.has(id) || role() === 'admin') && controlAvailable(original);
@@ -676,7 +734,7 @@
     const auth = signedIn();
     if (!auth) {
       if (previousAuth === false) return;
-      clearOverview(); recordDialog.close(); $('wsRecordBody').replaceChildren(); closeInline('pipeline'); closeInline('visa'); toggleBoard(false);
+      clearOverview(); clearHandover(true); recordDialog.close(); $('wsRecordBody').replaceChildren(); closeInline('pipeline'); closeInline('visa'); toggleBoard(false);
       recent = []; opened = false; lastDb = null; saveOutcome = '';
       $('wsRecent').replaceChildren(); $('wsResults').replaceChildren(); input.value = ''; dialog.close(); menu(false);
       for (const key of ['pipeline', 'visa']) { scopes[key] = null; $(scopeIds[key])?.replaceChildren(); if ($(scopeIds[key])) $(scopeIds[key]).hidden = true; }
@@ -693,6 +751,7 @@
   new MutationObserver(() => {
     if (!signedIn()) return;
     render(); refreshOverview(); refreshExtras();
+    if ($('panel-handover').classList.contains('active')) refreshHandover();
     if (dialog.open) results();
     for (const key of ['pipeline','visa']) if (!permitted(key)) { scopes[key] = null; renderScope(key); }
     if (!permitted('pipeline')) { $('wsBoard').replaceChildren(); }
@@ -705,6 +764,7 @@
     if (window.DB !== lastDb) {
       lastDb = window.DB;
       if ($('panel-home').classList.contains('active')) refreshOverview();
+      if ($('panel-handover').classList.contains('active')) refreshHandover();
       for (const key of ['pipeline', 'visa']) renderScope(key);
       updateBoard();
     }
