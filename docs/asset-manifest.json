@@ -1298,10 +1298,10 @@
       "kind": "js",
       "path": "public/js/legacy/098-clairestep1.js",
       "sourceLine": 25355,
-      "sha256": "f1c136364287b1648b1cceb1e5fc7d2cdaf17801fdd07985865bdddb884444c1",
-      "lines": 607,
+      "sha256": "85c603c6d196a3a463e9792dbd099d8a012290a21ad39c7deee2e8a72b510770",
+      "lines": 611,
       "title": "clairestep1",
-      "revisionNote": "Phase 2: per actor/DB save tracking; accept exact remote CAS echo but reject stale session or unrelated DB swaps."
+      "revisionNote": "Phase 2: acknowledge matching remote CAS revision despite post-load normalization while rejecting stale account and unrelated DB."
     },
     {
       "kind": "js",
