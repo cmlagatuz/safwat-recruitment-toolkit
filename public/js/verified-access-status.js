@@ -135,7 +135,9 @@ function disableLegacyCloudControls(){
   const sync=root.EntSync;
   if(sync&&!sync.__supabaseRetired){
     sync.__supabaseRetired=true;
-    const prohibited=async()=>{throw Error('Legacy Firebase synchronization is disabled in the Supabase-only workspace.');};
+    // Legacy scripts may invoke Connect during startup. Refuse silently rather
+    // than surfacing an uncaught promise rejection or opening a second backend.
+    const prohibited=async()=>false;
     sync.loadSdkIfNeeded=prohibited;
     sync.connect=prohibited;
     sync.pushNow=prohibited;
