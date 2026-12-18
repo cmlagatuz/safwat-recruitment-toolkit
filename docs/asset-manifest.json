@@ -1298,7 +1298,7 @@
       "kind": "js",
       "path": "public/js/legacy/098-clairestep1.js",
       "sourceLine": 25355,
-      "sha256": "00000000000000000000000000000000282a6bb46d2c3f536cb7fb1b01986059",
+      "sha256": "f1c136364287b1648b1cceb1e5fc7d2cdaf17801fdd07985865bdddb884444c1",
       "lines": 607,
       "title": "clairestep1",
       "revisionNote": "Phase 2: per actor/DB save tracking; accept exact remote CAS echo but reject stale session or unrelated DB swaps."
