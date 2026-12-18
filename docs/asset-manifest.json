@@ -54,16 +54,16 @@
       "kind": "js",
       "path": "public/js/legacy/006-enterpriselayer.js",
       "sourceLine": 4581,
-      "sha256": "47909130f2a2004db4fc3bd1a6c1fcd58ac9027a548bfcb14964e1dcf1bf5a14",
-      "lines": 782,
+      "sha256": "28448257d0513f033d4c80aaa615539b78b560243764c153ba1f42d9a40ed7b1",
+      "lines": 781,
       "title": "enterpriselayer"
     },
     {
       "kind": "js",
       "path": "public/js/legacy/007-enterprisev21.js",
       "sourceLine": 5364,
-      "sha256": "14b838e33bf6c61d38ed48dde465f14bc87e763f594af50f043be456b1dde38c",
-      "lines": 783,
+      "sha256": "dd17a742c822cd2a182460fbe9b9e50fa0793ad91310f5269386576a112763c0",
+      "lines": 788,
       "title": "enterprisev21",
       "revisionNote": "Register scoped cloud revision on load; see docs/SAVE_BASELINE_FIX.md."
     },
@@ -137,8 +137,8 @@
       "kind": "js",
       "path": "public/js/legacy/013-hotfixv253.js",
       "sourceLine": 7604,
-      "sha256": "3f7ba6edcc0de9439633e1da2831a6c6dc13d4051b666d1f5563963229725b72",
-      "lines": 146,
+      "sha256": "5d2ba94849ca530ce1867938787c2c27f9307e4645dc4d70fd0a3f176e4cbb50",
+      "lines": 118,
       "title": "hotfixv253"
     },
     {
@@ -169,8 +169,8 @@
       "kind": "js",
       "path": "public/js/legacy/015-accountapprovalv260.js",
       "sourceLine": 7953,
-      "sha256": "7756c8e7d8ab9bd05fd037b54619cd5dcabc67d581d5443b965426b570ade392",
-      "lines": 499,
+      "sha256": "e84413c09e8159eaf71b5245ca975faae73edcf1badeae5bd1ccaf709cb4cc6a",
+      "lines": 500,
       "title": "accountapprovalv260"
     },
     {

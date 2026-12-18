@@ -9,9 +9,9 @@ test('Safwat live root, explicit index and expired migration utility redirect to
  const redirects=manifest.hosting.redirects||[];
  const path=s=>redirects.find(x=>x.source===s);
  for(const origin of ['/','/index.html','/supabase-reconcile.html']){
-  assert.deepEqual(path(origin),{source:origin,destination:'/supabase-full.html',type:302});
+  assert.deepEqual(path(origin),{source:origin,destination:'/workspace',type:302});
  }
- assert.deepEqual(manifest.hosting.rewrites,[{source:'**',destination:'/supabase-full.html'}]);
+ assert.deepEqual(manifest.hosting.rewrites,[{source:'/workspace',destination:'/supabase-full.html'},{source:'**',destination:'/supabase-full.html'}]);
  assert.equal(manifest.hosting.public,'public');
  assert.equal(manifest.hosting.ignore.includes('**/node_modules/**'),true);
 });
@@ -29,7 +29,8 @@ test('Supabase target app contains no Firebase cloud Auth/RTDB SDK and supports 
 });
 test('rollback source remains GitHub history rather than publicly selectable Firebase app',()=>{
  assert.notEqual(manifest.hosting.rewrites[0].destination,'/index.html');
- assert.equal(manifest.hosting.redirects.some(r=>r.source==='/supabase-full.html'),false);
+ assert.equal(manifest.hosting.redirects.some(r=>r.source==='/supabase-full.html'||r.source==='/workspace'),false);
+ assert.equal(manifest.hosting.headers.find(r=>r.source==='/workspace').headers[0].value,'no-store, max-age=0');
  assert.notEqual(full.length,0);
 });
 

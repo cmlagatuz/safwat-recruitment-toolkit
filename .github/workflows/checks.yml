@@ -106,7 +106,7 @@ jobs:
         env:
           SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
         run: |
-          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/supabase-full.html')?0:1)"; then
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/workspace')?0:1)"; then
             npm install --no-save --ignore-scripts --no-audit --no-fund google-auth-library@10.9.1
             node scripts/verify-firebase-cutover-source.cjs
           fi
@@ -120,17 +120,19 @@ jobs:
         env:
           SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
         run: |
-          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/supabase-full.html')?0:1)"; then
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/workspace')?0:1)"; then
             node scripts/verify-firebase-cutover-source.cjs
           fi
       - name: Verify the live Safwat entry point matches the committed source
         run: |
-          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/supabase-full.html')?0:1)"; then
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/workspace')?0:1)"; then
             for entry in / /index.html /supabase-reconcile.html; do
               curl --fail --silent --show-error --retry 3 --max-redirs 0 -D /tmp/safwat-live-redirect.headers -o /dev/null -H "Cache-Control: no-cache" "https://safwat-recruitment-toolkit.web.app$entry?revision=$GITHUB_SHA"
               grep -Ei '^HTTP/[0-9.]+ 302' /tmp/safwat-live-redirect.headers >/dev/null
-              grep -Ei '^location: (https://safwat-recruitment-toolkit.web.app)?/supabase-full.html([?]|[[:space:]]|$)' /tmp/safwat-live-redirect.headers >/dev/null
+              grep -Ei '^location: (https://safwat-recruitment-toolkit.web.app)?/workspace([?]|[[:space:]]|$)' /tmp/safwat-live-redirect.headers >/dev/null
             done
+            curl --fail --location --silent --show-error --retry 3 -H "Cache-Control: no-cache" "https://safwat-recruitment-toolkit.web.app/workspace?revision=$GITHUB_SHA" --output /tmp/safwat-live-workspace.html
+            cmp -s public/supabase-full.html /tmp/safwat-live-workspace.html
           else
             curl --fail --location --silent --show-error --retry 3 -H "Cache-Control: no-cache" "https://safwat-recruitment-toolkit.web.app/?revision=$GITHUB_SHA" --output /tmp/safwat-live-index.html
             cmp -s public/index.html /tmp/safwat-live-index.html
