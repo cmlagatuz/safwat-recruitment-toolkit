@@ -1,0 +1,41 @@
+name: HRMS Phase 2 isolated PostgreSQL rehearsal
+on:
+  push:
+    branches:
+      - chatgpt/hrms-phase2-stabilization-20261219
+  pull_request:
+    paths:
+      - 'docs/HRMS_PHASE2_STAGING_SCHEMA.sql'
+      - 'tests/hrms-phase2-*.sql'
+      - '.github/workflows/hrms-phase2-ephemeral.yml'
+permissions:
+  contents: read
+jobs:
+  pg17-schema:
+    name: Ephemeral PostgreSQL 17 HRMS relationship checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: hrms_stage
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hrms_stage"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run synthetic database schema, RLS, FK, history and rollback tests
+        env:
+          PGPASSWORD: local_fixture_only
+        run: |
+          set -euo pipefail
+          for file in tests/hrms-phase2-bootstrap.sql docs/HRMS_PHASE2_STAGING_SCHEMA.sql tests/hrms-phase2-staging.sql; do
+            docker run --rm --network host -v "$PWD":/work -w /work               -e PGPASSWORD postgres:17               psql -h 127.0.0.1 -U postgres -d hrms_stage -v ON_ERROR_STOP=1 -f "$file"
+          done
