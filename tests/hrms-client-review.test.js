@@ -1,0 +1,41 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const review = require('../public/js/hrms-client-review-core.js');
+
+test('labels normalize case, unicode width and spacing, but not punctuation', () => {
+  assert.equal(review.keyOf('  DEMO  Client\tA  '), 'demo client a');
+  assert.equal(review.keyOf('ＤＥＭＯ Client A'), 'demo client a');
+  assert.notEqual(review.keyOf('Demo Client-A'), review.keyOf('Demo Client A'));
+  assert.equal(review.keyOf(null), '');
+});
+test('review groups never auto-create canonical clients or claim matches approved', () => {
+  const input = [
+    { source: 'case', label: ' DEMO Client  A ' },
+    { source: 'visa', label: 'demo client a' },
+    { source: 'case', label: 'DEMO Client-B' },
+    { source: 'visa', label: ' ' }
+  ];
+  const before = JSON.stringify(input);
+  const groups = review.reviewGroups(input);
+  assert.equal(groups.length, 2);
+  const a = groups.find(g => g.normalizedKey === 'demo client a');
+  assert.deepEqual(a.sources, ['case', 'visa']);
+  assert.equal(a.occurrences, 2);
+  assert.equal(a.status, 'requires-review');
+  assert.equal(JSON.stringify(input), before);
+  assert.equal(Object.prototype.hasOwnProperty.call(a, 'clientId'), false);
+});
+test('client mapping requires review evidence, rejects conflicting aliases', () => {
+  const yes = { label: 'Demo Client A', clientId: 'synthetic-client-id', approved: true, evidenceId: 'review-1' };
+  assert.deepEqual(review.validateReviewedAssignments([yes]), { valid: true, errors: [], reviewedCount: 1 });
+  assert.equal(review.validateReviewedAssignments([{ ...yes, approved: false }]).valid, false);
+  assert.equal(review.validateReviewedAssignments([{ ...yes, evidenceId: '' }]).valid, false);
+  assert.equal(review.validateReviewedAssignments([yes, { ...yes, label: ' demo client   a ', clientId: 'other-client' }]).valid, false);
+  assert.equal(review.validateReviewedAssignments([{ ...yes, label: '' }]).valid, false);
+});
+test('invalid samples are rejected instead of guessed', () => {
+  assert.throws(() => review.reviewGroups([{source:'case',label:null}]), TypeError);
+  assert.throws(() => review.reviewGroups([{source:'employee',label:'A'}]), TypeError);
+  assert.throws(() => review.validateReviewedAssignments('mapping'), TypeError);
+});
