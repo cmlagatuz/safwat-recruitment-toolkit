@@ -77,6 +77,14 @@ const vendor=[
    await page.waitForFunction(()=>document.body.classList.contains('ent-authenticated'));
    await page.waitForFunction(()=>window.DB?.recruitmentCases?.length===8);
    assert.equal(await page.evaluate(()=>window.EntRbac?.myRecord?.role),'admin');
+   await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Super Administrator'));
+   assert.equal(await page.locator('#entRoleSelect').isVisible(),false,'Legacy self-role editor must be hidden');
+   assert.equal(await page.locator('#entRoleSelect').inputValue(),'admin','Server role alias must not be stale Viewer');
+   assert.equal(await page.locator('#entAuditClear').isDisabled(),true,'Audit history must not be cleared via old local button');
+   assert.equal(await page.evaluate(()=>window.EntSync?.status),'disconnected','Retired Firebase sync must not claim connectivity');
+   const cfg=page.locator('#entFbConfig');
+   if(await cfg.count())assert.equal(await cfg.isVisible(),false,'Firebase config / force push must not appear in Supabase Settings');
+
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
    for(const tab of ['home','pipeline','visa','operations','client-status']){
      await page.locator('[data-tab="'+tab+'"]').first().click();
@@ -91,6 +99,8 @@ const vendor=[
    await page.evaluate(()=>window.firebase.auth().signOut());
    await page.waitForFunction(()=>!document.body.classList.contains('ent-authenticated')&&!window.DB);
    assert.equal(await page.evaluate(()=>window.DB),null);
+   await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Sign in'));
+
    console.log('Supabase full legacy UI synthetic PASS: no Firebase SDK, approved sign-in, R-00–R-05 navigation, server profile and signout.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
