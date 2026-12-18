@@ -38,7 +38,7 @@ const vendor=[
    cases[1].linkedVisaId='VR-000002';
    visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
    let signedIn=false,revision=1,failWorkspace=false;
-   let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:3,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
+   let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:4,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
    window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;}};
    window.SafwatSupabase={
      currentUser:async()=>signedIn?user:null,profile:async()=>signedIn?profile:null,
@@ -101,7 +101,10 @@ const vendor=[
    await page.waitForTimeout(16000);
    const idleSaveStatus=await page.evaluate(()=>window.CLAIRE?.status?.());
    assert.ok(idleSaveStatus?.dbLoaded,'Approved Supabase load should initialize save coordinator');
-   assert.equal(idleSaveStatus.loadedRevision,1,'Loaded backend revision is available to save coordinator');
+   assert.equal(idleSaveStatus.loadedRevision,await page.evaluate(()=>window.__supabaseTest.currentVersion),
+     'Save indicator reflects the actual authenticated RPC revision, not a hardcoded fixture number');
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0,
+     'A current-schema authenticated workspace load and idle refresh must not perform unsolicited writes');
    assert.equal(idleSaveStatus.baselineVerified,true,'Approved Supabase load has a verified baseline');
    assert.equal(idleSaveStatus.lastWrittenVersion,null,'A server read is not a session write');
    assert.equal(idleSaveStatus.unsavedChanges,false,'An untouched authenticated workspace should not show Unsaved changes after initial load and refresh');
