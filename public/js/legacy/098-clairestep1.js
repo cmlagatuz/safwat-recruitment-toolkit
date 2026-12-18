@@ -89,8 +89,12 @@
     // echo ONLY if it equals the server-acknowledged payload and the actor/epoch
     // are unchanged. Any different replacement remains an unsafe session change.
     var echoedDb = getDb();
-    var exactEcho = echoedDb === liveDb || (!!echoedDb &&
-      SafwatPersistence.signature(echoedDb) === SafwatPersistence.signature(committed.data));
+    var exactEcho = echoedDb === liveDb || (!!echoedDb && (
+      SafwatPersistence.signature(echoedDb) === SafwatPersistence.signature(committed.data) ||
+      // Legacy loaders can normalize fields after accepting this same server
+      // revision. A registered identical CAS revision is also an authenticated
+      // acknowledgement, not an unrelated client-side database swap.
+      loadedRevision(echoedDb) === committed.version));
     if (!authorized() || currentUid() !== u.uid ||
         sessionTicket !== actionEpoch || !exactEcho) {
       var changed = new Error('Session changed during save. Reload to confirm the final cloud revision.');
