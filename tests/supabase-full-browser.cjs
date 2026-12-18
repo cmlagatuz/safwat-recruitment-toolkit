@@ -99,6 +99,9 @@ const vendor=[
      window._entApplyUxPolish?.();
    });
    await page.waitForTimeout(16000);
+   const idleSaveStatus=await page.evaluate(()=>window.CLAIRE?.status?.());
+   assert.ok(idleSaveStatus?.dbLoaded,'Approved Supabase load should initialize save coordinator');
+   assert.equal(idleSaveStatus.unsavedChanges,false,'An untouched authenticated workspace should not show Unsaved changes after initial load and refresh');
    assert.deepEqual(await page.evaluate(()=>{window.__roleObserver.disconnect();return window.__roleMutations;}),[],'Verified role and SUPER badge must remain unchanged through legacy timers and repeated profile refresh');
    const pathToWorkspace='safwat/databases/main';
    await page.evaluate(async p=>{
