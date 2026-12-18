@@ -29,6 +29,9 @@
 
   let SYNC_SIG='';
   function syncAll(force){
+    // Historical auto-link and date-pair repair is not authorized on Supabase;
+    // the server quarantines unresolved links and requires explicit review.
+    if (window.SafwatSupabaseBridge) return 0;
     const V=DB().visaRecords||[], C=DB().recruitmentCases||[];
     if(!V.length) return 0;
     const sig=V.length+'|'+C.length+'|'+((DB().meta&&DB().meta.savedAt)||'');

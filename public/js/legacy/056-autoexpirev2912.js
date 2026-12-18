@@ -47,6 +47,9 @@
 
   /* Apply the sweep and, if anything changed, persist + refresh. */
   function runSweep(reason){
+    // No automatic record mutation on opening/refreshing Supabase. Expiration
+    // must be reviewed and saved through an authorized explicit edit instead.
+    if (window.SafwatSupabaseBridge) return 0;
     const changed = sweepOnce();
     if (changed > 0){
       log('Auto-expired ' + changed + ' visa(s) [' + (reason||'') + ']');

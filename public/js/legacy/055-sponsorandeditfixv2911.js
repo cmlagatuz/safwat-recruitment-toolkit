@@ -48,6 +48,10 @@
   let sweptForThisDb = false;
   function sweepAllSponsors(){
     if (!window.DB || !Array.isArray(window.DB.visaRecords)) return;
+    // Supabase workspace records are authoritative. Never rewrite historical
+    // sponsor classifications simply because a staff member loaded the page.
+    // Explicit visa editor saves keep their existing validated path.
+    if (window.SafwatSupabaseBridge) { sweptForThisDb = true; return; }
     if (sweptForThisDb) return;
     let changed = 0;
     window.DB.visaRecords.forEach(v => { if (fixRecordSponsor(v)) changed++; });
