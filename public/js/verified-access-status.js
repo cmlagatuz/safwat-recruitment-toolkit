@@ -14,7 +14,9 @@ const stamp=()=>Date.now();
 let verifiedUid=null,cloudRole=null,cloudRoleCheckedAt=0,profileToken=0,profilePending=false;
 function verified(){
   if(!doc.body?.classList.contains('ent-authenticated'))return null;
-  const u=root.firebase?.auth?.().currentUser,record=root.EntRbac?.myRecord;
+  let u=null;
+  try{u=root.firebase?.auth?.().currentUser||null;}catch(_){return null;}
+  const record=root.EntRbac?.myRecord;
   if(!u||!record||record.disabled||!roles.has(record.role))return null;
   if(record.uid&&record.uid!==u.uid)return null;
   return {uid:u.uid,record};
@@ -27,7 +29,7 @@ function ensureReadOnlyRole(){
     sel.setAttribute('aria-hidden','true');
     sel.tabIndex=-1;
     sel.style.setProperty('display','none','important');
-    // This must run in the capture phase, before old browser-local setRole().
+    // Capture first to stop the obsolete browser-local role-change handler.
     sel.addEventListener('change',e=>{
       e.preventDefault();e.stopImmediatePropagation();paint();
     },true);
