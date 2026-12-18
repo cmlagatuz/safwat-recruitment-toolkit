@@ -101,7 +101,14 @@ const vendor=[
    await page.waitForTimeout(16000);
    const idleSaveStatus=await page.evaluate(()=>window.CLAIRE?.status?.());
    assert.ok(idleSaveStatus?.dbLoaded,'Approved Supabase load should initialize save coordinator');
+   assert.equal(idleSaveStatus.loadedRevision,1,'Loaded backend revision is available to save coordinator');
+   assert.equal(idleSaveStatus.baselineVerified,true,'Approved Supabase load has a verified baseline');
+   assert.equal(idleSaveStatus.lastWrittenVersion,null,'A server read is not a session write');
    assert.equal(idleSaveStatus.unsavedChanges,false,'An untouched authenticated workspace should not show Unsaved changes after initial load and refresh');
+   await page.evaluate(()=>{window.DB.recruitmentCases[0]._syntheticUncommittedTest=true;});
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().unsavedChanges),true,'An actual uncommitted local edit must remain flagged');
+   await page.evaluate(()=>{delete window.DB.recruitmentCases[0]._syntheticUncommittedTest;});
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().unsavedChanges),false,'Reverted local edit must clear dirty status');
    assert.deepEqual(await page.evaluate(()=>{window.__roleObserver.disconnect();return window.__roleMutations;}),[],'Verified role and SUPER badge must remain unchanged through legacy timers and repeated profile refresh');
    const pathToWorkspace='safwat/databases/main';
    await page.evaluate(async p=>{
@@ -150,6 +157,8 @@ const vendor=[
    await page.evaluate(()=>window.firebase.auth().signOut());
    await page.waitForFunction(()=>!document.body.classList.contains('ent-authenticated')&&!window.DB);
    assert.equal(await page.evaluate(()=>window.DB),null);
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().dbLoaded),false,'Signed-out CLAIRE must not claim an authorized database');
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().baselineVerified),false,'Sign-out invalidates the prior save baseline');
    await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Sign in'));
    await page.waitForFunction(()=>document.getElementById('entRolePill')?.textContent==='Role: —'&&document.getElementById('entSyncText')?.textContent==='Supabase signed out');
 
