@@ -73,7 +73,8 @@ async function createCandidateFixture(options = {}) {
     const expectedCount = identity.tree.safwat.databases.main.data.recruitmentCases.length;
     await page.waitForFunction(count => document.body.classList.contains('ent-authenticated') && window.DB?.recruitmentCases?.length === count && window.Session?.role === 'admin', expectedCount, { timeout: 20000 });
     await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'admin' && window.CLAIRE);
-    assert.equal(await page.evaluate(() => window.dbSave()), true, 'fixture normalization confirmed by actual save coordinator');
+    const saveCheck=await page.evaluate(async()=>{ const start=window.DB; const ok=await window.dbSave(); return {ok, status:window.CLAIRE.status(),sameDb:window.DB===start, baselineVersion:window.SafwatPersistence.versionFor(window.DB,'safwat/databases/main'), savedAt:window.DB?.meta?.savedAt}; });
+    assert.equal(saveCheck.ok,true,'fixture normalization confirmed by actual save coordinator: '+JSON.stringify(saveCheck));
     await page.waitForFunction(() => { const value = window.CLAIRE.status(); return !value.saving && !value.queued; });
     while (await page.locator('.ent-toast-close').count()) await page.locator('.ent-toast-close').first().click();
   }
