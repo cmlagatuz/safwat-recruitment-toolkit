@@ -116,6 +116,13 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
           projectId: safwat-recruitment-toolkit
           channelId: live
+      - name: Confirm Firebase source remained frozen through the Supabase release
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: |
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/supabase-full.html')?0:1)"; then
+            node scripts/verify-firebase-cutover-source.cjs
+          fi
       - name: Verify the live Safwat entry point matches the committed source
         run: |
           if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/supabase-full.html')?0:1)"; then
