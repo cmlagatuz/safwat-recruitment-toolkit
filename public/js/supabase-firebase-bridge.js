@@ -13,6 +13,7 @@ let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainRead
 // Connection evidence is session-scoped and only successful workspace RPCs
 // update lastWorkspaceSuccess. Cached snapshots and browser network state do not.
 let lastWorkspaceSuccess=null,workspaceReadFailed=false;
+let linkProtection=null;
 const now=()=>new Date().toISOString();
 function workspaceStatus(){
  const state=!signedIn?'signed-out':workspaceReadFailed?'unavailable':
@@ -21,6 +22,78 @@ function workspaceStatus(){
  return Object.freeze({state,lastSuccess:lastWorkspaceSuccess,revision});
 }
 const clone=x=>x===undefined?undefined:JSON.parse(JSON.stringify(x));
+// The normalized server relationships remain authoritative. Legacy report code
+// often resolves a raw ID globally, so present only unique reciprocal same-client
+// references to it. Keep original values in the session/revision-scoped ledger;
+// never delete or guess historical links, and never persist the display marker.
+const clientKey=x=>String(x??'').trim().toLowerCase();
+const hasLink=x=>x!==undefined&&x!==null&&String(x).trim()!=='';
+function protectLinks(raw){
+ const data=clone(raw);
+ const cases=Array.isArray(data.recruitmentCases)?data.recruitmentCases:[];
+ const visas=Array.isArray(data.visaRecords)?data.visaRecords:[];
+ const index=rows=>{
+   const result=new Map();
+   for(const row of rows)if(row&&hasLink(row.id)){
+     const key=String(row.id),list=result.get(key)||[];list.push(row);result.set(key,list);
+   }
+   return result;
+ };
+ const caseIndex=index(cases),visaIndex=index(visas);
+ let marker='[Link requires review]';
+ while(caseIndex.has(marker)||visaIndex.has(marker))marker+='!';
+ const issues=[];
+ function scan(rows,own,targets,collection,field,back){
+   rows.forEach((row,i)=>{
+     if(!row||!hasLink(row[field]))return;
+     const matches=targets.get(String(row[field]))||[];
+     const v=matches[0],same=own.get(String(row.id))?.length===1&&matches.length===1&&clientKey(row.client)&&clientKey(v.client)===clientKey(row.client);
+     if(same&&String(v[back]??'')===String(row.id??''))return;
+     issues.push({collection,i,id:row.id,client:row.client,createdAt:row.createdAt,candidateId:row.candidateProfileId,field,original:row[field]});
+   });
+ }
+ scan(cases,caseIndex,visaIndex,'recruitmentCases','linkedVisaId','linkedRecruitmentCaseId');
+ scan(visas,visaIndex,caseIndex,'visaRecords','linkedRecruitmentCaseId','linkedVisaId');
+ // Scan both sides before masking; never treat a masked reference as raw data.
+ for(const issue of issues)data[issue.collection][issue.i][issue.field]=marker;
+ return {data,issues,marker};
+}
+function restoreProtectedLinks(data,protection){
+ if(!protection)throw deny('Reload the verified workspace before saving.');
+ const raw=clone(data),{issues,marker}=protection;
+ for(const q of issues){
+   const matches=(raw[q.collection]||[]).filter(row=>row?.id===q.id&&row.client===q.client&&row.createdAt===q.createdAt&&row.candidateProfileId===q.candidateId);
+   const row=matches[0];
+   if(matches.length!==1)
+     throw deny('A historical link requires review before changing its record identity or client.');
+   // Some legacy forms normalize an empty select on an unrelated edit.
+   // Preserve the exact original reference for empty/untouched controls.
+   if(row[q.field]!==marker&&hasLink(row[q.field]))
+     throw deny('A historical link requires review before changing its visa association.');
+   row[q.field]=q.original;
+ }
+ const check=protectLinks(raw);
+ const key=q=>JSON.stringify([q.collection,q.id,q.client,q.createdAt,q.candidateId,q.field,q.original]);
+ // No new unverified association and no silent resolution of a historical one.
+ const existing=new Set(issues.map(key));
+ if(check.issues.length!==issues.length||check.issues.some(q=>!existing.has(key(q))))
+   throw deny('Only unique, reciprocal links within the same client can be saved. Historical links require individual review.');
+ return raw;
+}
+function setEnvelope(envelope,raw){
+ const protectedView=protectLinks(raw);
+ linkProtection={...protectedView,revision:envelope.version};
+ mainEnvelope={...envelope,data:protectedView.data};
+ mainReadAt=Date.now();revision=envelope.version;
+ return mainEnvelope;
+}
+async function prepareWorkspaceForSave(data,expectedRevision){
+ guardSave();
+ const env=await readMain(true);
+ if(env.version!==expectedRevision||linkProtection?.revision!==expectedRevision)
+   throw deny('Workspace revision changed. Reload before saving.');
+ return restoreProtectedLinks(data,linkProtection);
+}
 function cleanPath(p){return String(p||'').replace(/^\/+|\/+$/g,'');}
 function snapshot(value,key){return Object.freeze({key:key||null,val:()=>clone(value),exists:()=>value!==null&&value!==undefined,forEach:fn=>{if(!value||typeof value!=='object')return false;for(const [k,v]of Object.entries(value))if(fn(snapshot(v,k))===true)return true;return false;}});}
 function deny(message){const e=new Error(message);e.code='PERMISSION_DENIED';return e;}
@@ -52,7 +125,7 @@ async function readAuth(){
   updateProfile:async(changes)=>{const client=await backend.client();const r=await client.auth.updateUser({data:{full_name:changes?.displayName||''}});if(r.error)throw r.error;}
  });
 }
-async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
+async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;linkProtection=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
  if(!user){if(root.DB)root.DB=null;root._entCloudMode=false;root._entCloudOffline=false;root.document?.body?.classList.remove('ent-authenticated');}
  for(const fn of [...authListeners])try{fn(user);}catch(e){root.console?.warn('Auth listener:',e?.message);}
 }
@@ -98,9 +171,9 @@ async function readMain(force){
    if(!current())throw deny('Session changed during database load.');
    if(!x?.data||!Number.isSafeInteger(Number(x.version)))throw Error('Invalid Supabase workspace response');
    const env={version:Number(x.version),savedAt:x.savedAt||now(),updatedBy:'supabase-rpc',updatedByName:'Supabase',data:x.data};
-   mainEnvelope=env;mainReadAt=Date.now();revision=env.version;
+   const view=setEnvelope(env,x.data);
    lastWorkspaceSuccess=mainReadAt;workspaceReadFailed=false;
-   return env;
+   return view;
  }).catch(e=>{
    if(current())workspaceReadFailed=true;
    throw e;
@@ -142,8 +215,11 @@ async function write(path,value,action='set'){
   }else if(action==='remove')throw deny('Operational database cannot be removed.');
   else if(action==='update'){Object.assign(next,value);}else next=value;
   if(!next?.data||next.version!==env.version&&next.version!==env.version+1)throw deny('Invalid versioned workspace write.');
-  const out=await (await sdk()).saveWorkspace(next.data,env.version);
-  next.version=Number(out.version);mainEnvelope=next;mainReadAt=Date.now();revision=next.version;
+  const raw=restoreProtectedLinks(next.data,linkProtection);
+  const epoch=authEpoch;
+  const out=await (await sdk()).saveWorkspace(raw,env.version);
+  if(epoch!==authEpoch)throw deny('Session changed during save. Reload the verified workspace.');
+  next.version=Number(out.version);setEnvelope(next,raw);
   await notifyScope();return;
  }
  if(!signedIn)throw deny('Sign-in required');
@@ -205,9 +281,12 @@ class Ref{
     guardSave();const current=clone(await readMain(true)),next=updater(clone(current));
     if(next===undefined)return{committed:false,snapshot:snapshot(current)};
     if(!next?.data||next.version!==current.version+1)throw deny('Invalid revision-checked transaction.');
-    try{const result=await (await sdk()).saveWorkspace(next.data,current.version);
-      next.version=Number(result.version);mainEnvelope=next;mainReadAt=Date.now();revision=next.version;
-      await notifyScope();return{committed:true,snapshot:snapshot(next)};
+    try{
+      const raw=restoreProtectedLinks(next.data,linkProtection),epoch=authEpoch;
+      const result=await (await sdk()).saveWorkspace(raw,current.version);
+      if(epoch!==authEpoch)throw deny('Session changed during save. Reload the verified workspace.');
+      next.version=Number(result.version);const view=setEnvelope(next,raw);
+      await notifyScope();return{committed:true,snapshot:snapshot(view)};
     }catch(e){if(/reload|revision|conflict|saved first/i.test(e.message||''))return{committed:false,snapshot:snapshot(current)};throw e;}
   }
   // Non-workspace locks are advisory only. DB writes are protected by CAS.
@@ -223,7 +302,7 @@ function database(){return{ref:(path)=>new Ref(path),goOnline(){},goOffline(){}}
 const app={name:'supabase-bridge'};
 const firebase={apps:[app],app:()=>app,initializeApp:()=>app,auth:authFactory,database,SDK_VERSION:'supabase-compat'};
 root.firebase=firebase;
-root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,workspaceStatus,signOut:()=>auth.signOut(),read:read,auth});
+root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,workspaceStatus,prepareWorkspaceForSave,protectedLinkCount:()=>linkProtection?.issues.length||0,signOut:()=>auth.signOut(),read:read,auth});
 // Recovery after a network interruption requires a fresh workspace response.
 root.addEventListener?.('offline',()=>{lastWorkspaceSuccess=null;workspaceReadFailed=false;});
 void initAuth();

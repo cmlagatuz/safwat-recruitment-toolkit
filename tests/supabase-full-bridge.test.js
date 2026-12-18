@@ -6,12 +6,13 @@ const vm=require('node:vm');
 const html=fs.readFileSync('public/supabase-full.html','utf8');
 const bridge=fs.readFileSync('public/js/supabase-firebase-bridge.js','utf8');
 const loader=fs.readFileSync('public/js/supabase-cloudfirst.js','utf8');
-function fixture(){
+function fixture(customData){
  let signedIn=false, revision=1, saved=[], listeners=[], time=100000, failRead=false;
  class Clock extends Date {static now(){return time;}}
  const user={id:'11111111-1111-4111-8111-111111111111',email:'owner@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
  const staff={user_id:user.id,email:user.email,role:'super_admin',approval_status:'approved',disabled:false,client_scopes:null,email_verified:true};
  let data={meta:{audit:[]},recruitmentCases:[{id:'RC-000001',client:'DEMO CLIENT',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z',name:'TEST'}],visaRecords:[{id:'VR-000001',client:'DEMO CLIENT'}],campaigns:[],ceoCases:[],customStages:[]};
+ if(customData)data=JSON.parse(JSON.stringify(customData));
  let allowed=true;
  const classes={contains:x=>x==='ent-authenticated'&&allowed,remove:()=>{allowed=false}};
  const backend={
@@ -32,7 +33,7 @@ function fixture(){
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
  assert.match(html,/<script src="\/js\/supabase-backend\.js"/);
- assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=35fe2932"/);
+ assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261218-cutover1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
  assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
@@ -77,7 +78,7 @@ test('Supabase R-05 uses private cloud PDFs and preserves exact linked visa iden
  assert.match(html,/\/js\/supabase-client-documentation\.js/);
  assert.match(html,/\/js\/supabase-client-documentation-core\.js/);
  assert.match(ui,/await window\.SafwatSupabase\.viewVisaPdf\(visa\.visaCopyStoragePath\)/);
- assert.match(ui,/await window\.SafwatSupabase\.uploadAndLinkVisa\(data,version,visa\.id,file\)/);
+ assert.match(ui,/await window\.SafwatSupabase\.uploadAndLinkVisa\(raw,version,visa\.id,file\)/);
  assert.match(ui,/window\.EntCloud\._activate\(remote\.data,false,remote\.version\)/);
  assert.match(core,/visaPdfAvailable: !!\(v && trim\(v\.visaCopyStoragePath\)/);
  assert.doesNotMatch(ui,/getFileHandle\(/);
@@ -113,4 +114,48 @@ test('role alias retains effective rank for ordinary admins and scoped staff',as
  f.staff.role='editor';f.staff.client_scopes=['DEMO CLIENT'];
  const scoped=(await ref.once('value')).val();
  assert.equal(scoped.role,'viewer');assert.equal(scoped.verifiedRole,'viewer');
+});
+
+test('historical cross-client and one-way links are quarantined without changing stored data',async()=>{
+ const raw={meta:{audit:[]},recruitmentCases:[
+ {id:'C1',client:'A',linkedVisaId:'V1'},
+ {id:'C2',client:'A',linkedVisaId:'V2'},
+ {id:'C3',client:'A'},
+ {id:'C4',client:'A'}],visaRecords:[
+ {id:'V1',client:'A',linkedRecruitmentCaseId:'C1'},
+ {id:'V2',client:'B',linkedRecruitmentCaseId:'C2'},
+ {id:'V3',client:'A',linkedRecruitmentCaseId:'C3'}]};
+ const f=fixture(raw);await f.login();
+ const bridge=f.root.SafwatSupabaseBridge,ref=f.root.firebase.database().ref('safwat/databases/main');
+ const first=(await ref.once('value')).val();
+ assert.equal(first.data.recruitmentCases[0].linkedVisaId,'V1');
+ assert.equal(first.data.visaRecords[0].linkedRecruitmentCaseId,'C1');
+ assert.equal(first.data.recruitmentCases[1].linkedVisaId,'[Link requires review]');
+ assert.equal(first.data.visaRecords[1].linkedRecruitmentCaseId,'[Link requires review]');
+ assert.equal(first.data.visaRecords[2].linkedRecruitmentCaseId,'[Link requires review]');
+ assert.equal(bridge.protectedLinkCount(),3);
+ assert.deepEqual(f.getData(),raw);
+ const saved=await ref.transaction(e=>{
+  e.version++;e.data.recruitmentCases[1].name='Unrelated update';
+  e.data.recruitmentCases[1].linkedVisaId='';
+  e.data.recruitmentCases.reverse();return e;
+ });
+ assert.equal(saved.committed,true);
+ assert.equal(f.saved[0].recruitmentCases.find(c=>c.id==='C2').linkedVisaId,'V2');
+ assert.equal(f.saved[0].visaRecords[1].linkedRecruitmentCaseId,'C2');
+ assert.equal(f.saved[0].visaRecords[2].linkedRecruitmentCaseId,'C3');
+ assert.equal(saved.snapshot.val().data.recruitmentCases.find(c=>c.id==='C2').linkedVisaId,'[Link requires review]');
+ const fresh=(await ref.once('value')).val();
+ const rehydrated=await bridge.prepareWorkspaceForSave(fresh.data,fresh.version);
+ assert.equal(rehydrated.recruitmentCases.find(c=>c.id==='C2').linkedVisaId,'V2');
+ await assert.rejects(()=>ref.transaction(e=>{
+  e.version++;e.data.recruitmentCases.find(c=>c.id==='C4').linkedVisaId='V2';return e;
+ }),/Only unique, reciprocal links/);
+ await assert.rejects(()=>ref.transaction(e=>{
+  e.version++;e.data.recruitmentCases.find(c=>c.id==='C2').linkedVisaId='V1';return e;
+ }),/historical link requires review/);
+ await assert.rejects(()=>bridge.prepareWorkspaceForSave(fresh.data,fresh.version-1),/revision changed/);
+ assert.equal(f.saved.length,1);
+ await f.root.firebase.auth().signOut();
+ assert.equal(bridge.protectedLinkCount(),0);
 });

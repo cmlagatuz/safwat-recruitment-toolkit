@@ -33,6 +33,9 @@ const vendor=[
    const visas=[{id:'VR-000001',client:'DEMO CLIENT',visaCategory:'ENGINEER',fullName:'SYNTHETIC CANDIDATE 0',
      sponsorId:'FAKE-123',visaDocumentNumber:'FAKE-789',passport:'SYNTHETIC-0',
      linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'}];
+   cases[0].linkedVisaId='VR-000001';
+   cases[1].linkedVisaId='VR-000002';
+   visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
    let signedIn=false,revision=1,failWorkspace=false;
    let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:3,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
    window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;}};
@@ -110,6 +113,10 @@ const vendor=[
    const cfg=page.locator('#entFbConfig');
    if(await cfg.count())assert.equal(await cfg.isVisible(),false,'Firebase config / force push must not appear in Supabase Settings');
 
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].linkedVisaId),'VR-000001');
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[1].linkedVisaId),'[Link requires review]');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[1].linkedRecruitmentCaseId),'[Link requires review]');
+   assert.equal(await page.evaluate(()=>window.SafwatSupabaseBridge.protectedLinkCount()),2);
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
    for(const tab of ['home','pipeline','visa','operations','client-status']){
      await page.locator('[data-tab="'+tab+'"]').first().click();

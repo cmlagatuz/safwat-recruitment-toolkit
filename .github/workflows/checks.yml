@@ -102,21 +102,40 @@ jobs:
             echo "::error::Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT. See docs/DEPLOYMENT.md."
             exit 1
           fi
+      - name: Prevent Supabase cutover if Firebase source changed
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: |
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/workspace')?0:1)"; then
+            npm install --no-save --ignore-scripts --no-audit --no-fund google-auth-library@10.9.1
+            node scripts/verify-firebase-cutover-source.cjs
+          fi
       - name: Publish tested revision to Firebase Hosting live
         uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0
         with:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
           projectId: safwat-recruitment-toolkit
           channelId: live
-      - name: Verify the live index matches the committed source
+      - name: Confirm Firebase source remained frozen through the Supabase release
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
         run: |
-          curl --fail --location --silent --show-error --retry 3 \
-            -H "Cache-Control: no-cache" \
-            "https://safwat-recruitment-toolkit.web.app/?revision=$GITHUB_SHA" \
-            --output /tmp/safwat-live-index.html
-          if ! cmp -s public/index.html /tmp/safwat-live-index.html; then
-            echo "::error::The deployed index.html does not match this commit."
-            exit 1
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/workspace')?0:1)"; then
+            node scripts/verify-firebase-cutover-source.cjs
+          fi
+      - name: Verify the live Safwat entry point matches the committed source
+        run: |
+          if node -e "const h=require('./firebase.json').hosting;process.exit(h.redirects?.some(r=>r.source==='/'&&r.destination==='/workspace')?0:1)"; then
+            for entry in / /index.html /supabase-reconcile.html; do
+              curl --fail --silent --show-error --retry 3 --max-redirs 0 -D /tmp/safwat-live-redirect.headers -o /dev/null -H "Cache-Control: no-cache" "https://safwat-recruitment-toolkit.web.app$entry?revision=$GITHUB_SHA"
+              grep -Ei '^HTTP/[0-9.]+ 302' /tmp/safwat-live-redirect.headers >/dev/null
+              grep -Ei '^location: (https://safwat-recruitment-toolkit.web.app)?/workspace([?]|[[:space:]]|$)' /tmp/safwat-live-redirect.headers >/dev/null
+            done
+            curl --fail --location --silent --show-error --retry 3 -H "Cache-Control: no-cache" "https://safwat-recruitment-toolkit.web.app/workspace?revision=$GITHUB_SHA" --output /tmp/safwat-live-workspace.html
+            cmp -s public/supabase-full.html /tmp/safwat-live-workspace.html
+          else
+            curl --fail --location --silent --show-error --retry 3 -H "Cache-Control: no-cache" "https://safwat-recruitment-toolkit.web.app/?revision=$GITHUB_SHA" --output /tmp/safwat-live-index.html
+            cmp -s public/index.html /tmp/safwat-live-index.html
           fi
 
           # Verify the complete Supabase entry point and the exact versioned header assets
@@ -126,7 +145,7 @@ jobs:
             "https://safwat-recruitment-toolkit.web.app/supabase-full.html?revision=$GITHUB_SHA" \
             --output /tmp/safwat-live-supabase.html
           cmp -s public/supabase-full.html /tmp/safwat-live-supabase.html || { echo "::error::Live Supabase shell differs from the committed source."; exit 1; }
-          for asset in js/legacy/006-enterpriselayer.js js/legacy/007-enterprisev21.js js/legacy/013-hotfixv253.js js/legacy/015-accountapprovalv260.js js/supabase-firebase-bridge.js js/verified-access-status.js; do
+          for asset in js/legacy/006-enterpriselayer.js js/legacy/007-enterprisev21.js js/legacy/013-hotfixv253.js js/legacy/015-accountapprovalv260.js js/supabase-firebase-bridge.js js/verified-access-status.js js/legacy/081-safwatfixesv411.js js/supabase-client-documentation.js; do
             # The version is read from the actual deployed shell, avoiding a second release identifier.
             version=$(grep -oF "src=\"/$asset?v=" public/supabase-full.html >/dev/null && sed -n "s|.*src=\"/$asset?v=\([^\"]*\)\".*|\1|p" public/supabase-full.html | head -n 1)
             test -n "$version"

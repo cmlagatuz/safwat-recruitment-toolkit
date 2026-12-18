@@ -8,8 +8,12 @@
     ],
     "rewrites": [
       {
+        "source": "/workspace",
+        "destination": "/supabase-full.html"
+      },
+      {
         "source": "**",
-        "destination": "/index.html"
+        "destination": "/supabase-full.html"
       }
     ],
     "headers": [
@@ -18,7 +22,16 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "no-cache"
+            "value": "no-store, max-age=0"
+          }
+        ]
+      },
+      {
+        "source": "/workspace",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-store, max-age=0"
           }
         ]
       },
@@ -27,9 +40,26 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "no-cache"
+            "value": "no-store, max-age=0"
           }
         ]
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "/workspace",
+        "type": 302
+      },
+      {
+        "source": "/index.html",
+        "destination": "/workspace",
+        "type": 302
+      },
+      {
+        "source": "/supabase-reconcile.html",
+        "destination": "/workspace",
+        "type": 302
       }
     ]
   },

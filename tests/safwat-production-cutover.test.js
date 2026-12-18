@@ -1,0 +1,50 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const manifest=JSON.parse(fs.readFileSync('firebase.json','utf8'));
+const full=fs.readFileSync('public/supabase-full.html','utf8');
+const code=fs.readFileSync('public/js/supabase-firebase-bridge.js','utf8');
+test('Safwat live root, explicit index and expired migration utility redirect to Supabase Auth only',()=>{
+ const redirects=manifest.hosting.redirects||[];
+ const path=s=>redirects.find(x=>x.source===s);
+ for(const origin of ['/','/index.html','/supabase-reconcile.html']){
+  assert.deepEqual(path(origin),{source:origin,destination:'/workspace',type:302});
+ }
+ assert.deepEqual(manifest.hosting.rewrites,[{source:'/workspace',destination:'/supabase-full.html'},{source:'**',destination:'/supabase-full.html'}]);
+ assert.equal(manifest.hosting.public,'public');
+ assert.equal(manifest.hosting.ignore.includes('**/node_modules/**'),true);
+});
+test('Supabase target app contains no Firebase cloud Auth/RTDB SDK and supports staff approval',()=>{
+ assert.match(full,/<script src="\/js\/supabase-firebase-bridge\.js\?v=[^"]+"/);
+ assert.match(full,/<script src="\/js\/supabase-backend\.js"/);
+ assert.match(full,/client-documentation/);
+ assert.doesNotMatch(full,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
+ assert.match(code,/SafwatSupabaseBridge/);
+ assert.match(code,/function normalizeProfile/);
+ assert.match(code,/approval_status/);
+ assert.match(code,/pendingStaff/);
+ assert.match(code,/saveWorkspace\(raw,env\.version\)/);
+ assert.doesNotMatch(code,/service_role|sb_secret_|\.firebaseio\.com|\.firebasedatabase\.app/);
+});
+test('rollback source remains GitHub history rather than publicly selectable Firebase app',()=>{
+ assert.notEqual(manifest.hosting.rewrites[0].destination,'/index.html');
+ assert.equal(manifest.hosting.redirects.some(r=>r.source==='/supabase-full.html'||r.source==='/workspace'),false);
+ assert.equal(manifest.hosting.headers.find(r=>r.source==='/workspace').headers[0].value,'no-store, max-age=0');
+ assert.notEqual(full.length,0);
+});
+
+test('Firebase cutover refuses late source edits at live deploy time',()=>{
+ const workflow=fs.readFileSync('.github/workflows/checks.yml','utf8');
+ const verifier=fs.readFileSync('scripts/verify-firebase-cutover-source.cjs','utf8');
+ assert.match(workflow,/Prevent Supabase cutover if Firebase source changed/);
+ assert.match(workflow,/node scripts\/verify-firebase-cutover-source\.cjs/);
+ assert.match(workflow,/Verify the live Safwat entry point matches the committed source/);
+ assert.match(workflow,/safwat-live-redirect\.headers/);
+ assert.match(workflow,/public\/supabase-full\.html/);
+ assert.match(verifier,/EXPECTED_VERSION=629/);
+ assert.match(verifier,/EXPECTED_SOURCE_SHA256='fc96f1931a377aaa2f0adc8ed722332fb7962df05d8e697d04b54d1e3ad293d5'/);
+ assert.match(verifier,/if\(before!==after\|\|after!==snapshot\?\.version\)/);
+ assert.match(verifier,/if\(digest\(snapshot\.data\)!==EXPECTED_SOURCE_SHA256\)/);
+ assert.doesNotMatch(verifier,/\.set\(|\.update\(|\.remove\(|delete\s+from/i);
+});

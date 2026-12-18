@@ -87,7 +87,7 @@ test('audit with missing snapshots is not rendered as undefined to undefined',()
 test('both original and full Supabase pages load the safe server-role presenter at end',()=>{
  for(const page of ['public/index.html','public/supabase-full.html']){
   const html=fs.readFileSync(page,'utf8');
-  assert.match(html,/<script src="\/js\/verified-access-status\.js\?v=35fe2932"><\/script>/);
+  assert.match(html,/<script src="\/js\/verified-access-status\.js\?v=20261218-cutover1"><\/script>/);
   assert.ok(html.indexOf('/js/verified-access-status.js')>html.indexOf('/js/interface-polish.js'));
  }
  assert.doesNotMatch(source,/localStorage\.(?:getItem|setItem)|SUPER_ADMIN_EMAILS|setRole\(/);
@@ -127,7 +127,7 @@ test('no competing legacy role-pill writers; Firebase sync renderer delegates on
 });
 
 test('header writers and bridge load the same cache-busting release across both pages',()=>{
- const version='35fe2932';
+ const version='20261218-cutover1';
  const scripts=['legacy/006-enterpriselayer.js','legacy/007-enterprisev21.js','legacy/013-hotfixv253.js','legacy/015-accountapprovalv260.js','verified-access-status.js'];
  for(const file of ['public/index.html','public/supabase-full.html']){
   const html=fs.readFileSync(file,'utf8');
