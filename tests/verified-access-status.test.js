@@ -67,7 +67,7 @@ test('Supabase displays real Super Administrator and retires legacy Firebase con
  assert.equal(elements.entEncryptToggle.disabled,true);
  assert.equal(window.EntSync.status,'disconnected');
  assert.equal(window.EntSync.pushIfConnected(),undefined);
- await assert.rejects(()=>window.EntSync.connect(),/disabled/);
+ assert.equal(await window.EntSync.connect(),false,'Legacy backend must remain disconnected without an unhandled exception');
  window.EntRbac.myRecord.role='viewer';
  interval[0]();
  assert.equal(window.Session.role,'viewer');
