@@ -82,6 +82,12 @@
       db: liveDb, expectedVersion: expected, scope: CLOUD_PATH, uid: u.uid,
       actor: (u.displayName || u.email || 'unknown')
     });
+    // A late acknowledgement for a departed session must never paint a new
+    // session as saved or touch its current in-memory database.
+    if (!authorized() || currentUid() !== u.uid || getDb() !== liveDb) {
+      var changed = new Error('Session changed during save. Reload to confirm the final cloud revision.');
+      changed.code = 'SESSION_CHANGED'; throw changed;
+    }
     lastVersion = committed.version;
     // Snapshot the sent data, never liveDb (which may have changed during the await).
     snap = takeSnap(committed.data, committed.version); snap.db = liveDb;
@@ -93,9 +99,11 @@
   (function watchRemote(){
     if (!cloudReady()) return setTimeout(watchRemote, 1000);
     firebase.database().ref(CLOUD_PATH).on('value', function(s){
-      var remote = s.val(); if (!remote || !remote.data) return;
+      var uid = currentUid(), remote = s.val();
+      if (!uid || !authorized() || !remote || !remote.data) return;
       var attempts = 0;
       function matchLoaded(){
+        if (!authorized() || currentUid() !== uid) return;
         var db = getDb();
         if (db && SafwatPersistence.signature(db) === SafwatPersistence.signature(remote.data)) {
           snap = takeSnap(remote.data, typeof remote.version === 'number' ? remote.version : 0);
@@ -115,14 +123,42 @@
 
   var GATHER_MS = 50, FOLLOW_MS = 150, RETRY_MS = 15000, followTimer = null, retryTimer = null;
   var lastSig = null, inFlight = null, queued = null, gatherTimer = null, gathering = null;
+  var trackedUid = null, trackedDb = null;
   var saveLog = [], stats = { requested: 0, written: 0, skipped: 0, merged: 0, failed: 0 };
 
-  function signature(){
+  function signatureRaw(){
     var db = getDb(); if (!db) return null;
     var meta = db.meta;
     try { return JSON.stringify(db, function(k, v){ return (k === 'savedAt' && this === meta) ? undefined : v; }); }
     catch (e) { return null; }
   }
+  function loadedRevision(db){
+    if (!db || !window.SafwatPersistence || typeof SafwatPersistence.versionFor !== 'function') return null;
+    var n = SafwatPersistence.versionFor(db, CLOUD_PATH);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  }
+  // The cloud loader assigns a new DB object on a successful authorized read.
+  // Never carry an earlier actor's signature/revision/queued write to that DB.
+  // A cloud DB without a revision must NOT be labeled saved/clean.
+  function synchronizeTracking(){
+    var uid = authorized() ? currentUid() : null;
+    var db = uid ? getDb() : null;
+    if (trackedUid === uid && trackedDb === db) return;
+    var hadSession = !!trackedUid || !!trackedDb;
+    trackedUid = uid; trackedDb = db;
+    lastSig = null; lastVersion = null; lastMode = '';
+    if (hadSession) {
+      clearTimeout(retryTimer); clearTimeout(followTimer); clearTimeout(gatherTimer);
+      retryTimer = followTimer = gatherTimer = null;
+      if (queued) { queued.resolve(false); queued = null; }
+      if (gathering) { gathering.resolve(false); gathering = null; }
+      // An old in-flight commit can still finish at the server. Its callback
+      // checks the old session/DB and must not touch the new actor's status.
+      inFlight = null;
+    }
+    if (db && (loadedRevision(db) !== null || !window._entCloudMode)) lastSig = signatureRaw();
+  }
+  function signature(){ synchronizeTracking(); return signatureRaw(); }
   function newBatch(){ var b = { callers: 0, resolve: null, reject: null, promise: null };
     b.promise = new Promise(function(res, rej){ b.resolve = res; b.reject = rej; }); return b; }
   function scheduleRetry(){
@@ -132,15 +168,19 @@
 
   function runBatch(batch){
     var t0 = performance.now(), sig = signature();
+    var batchUid = currentUid(), batchDb = getDb();
+    function activeBatch(){ return authorized() && batchUid === currentUid() && batchDb === getDb(); }
     if (sig !== null && lastSig !== null && sig === lastSig) {
       stats.skipped++; record(batch, 'skipped', t0); batch.resolve(true); return Promise.resolve();
     }
     inFlight = batch; pill('saving', 'Saving…', false);
     return Promise.resolve().then(cloudWrite).then(function(ret){
+      if (!activeBatch()) { batch.resolve(false); return; }
       if (ret === false) { stats.failed++; record(batch, 'failed', t0); pill('err', 'Not saved — retrying', false); scheduleRetry(); }
       else { lastSig = sig; stats.written++; record(batch, 'written v' + (lastVersion || '?') + ' · ' + lastMode, t0); pill('saved', 'Saved ✓' + (writer === 'cloud' && /record/.test(lastMode) ? ' · ' + lastMode.split(' · ')[0] : ''), true); }
       batch.resolve(ret);
     }, function(err){
+      if (!activeBatch() || err?.code === 'SESSION_CHANGED') { batch.resolve(false); return; }
       stats.failed++; record(batch, 'error: ' + (err && err.message || err), t0);
       if (err && err.code === 'SAVE_CONFLICT') {
         clearTimeout(retryTimer); pill('err', 'Save conflict — export unsaved work before reloading', false);
@@ -152,6 +192,7 @@
       batch.reject(err);
     })
     .then(function(){
+      if (!activeBatch() || inFlight !== batch) return;
       if (!queued) { inFlight = null; return; }
       inFlight = 'waiting';                  /* follow-ups land together in ONE write */
       followTimer = setTimeout(startQueued, FOLLOW_MS);
@@ -320,8 +361,12 @@
     describe: function(i){ return 'Updated ' + i.id + '.'; },
   });
 
-  function status(){ return { version: VERSION, role: myRole(), dbLoaded: !!getDb(), cloudReady: cloudReady(), lastWrittenVersion: lastVersion, lastWrite: lastMode, deltaReady: false,
-      unsavedChanges: lastSig !== null && signature() !== lastSig, saving: !!inFlight && inFlight !== 'waiting', queued: !!queued,
+  function status(){
+    var sig = signature(), db = authorized() ? getDb() : null, rev = loadedRevision(db);
+    return { version: VERSION, role: myRole(), dbLoaded: !!db, cloudReady: cloudReady(), loadedRevision: rev,
+      baselineVerified: !!db && lastSig !== null && (rev !== null || !window._entCloudMode),
+      lastWrittenVersion: lastVersion, lastWrite: lastMode, deltaReady: false,
+      unsavedChanges: !!db && lastSig !== null && sig !== lastSig, saving: !!inFlight && inFlight !== 'waiting', queued: !!queued,
       saves: Object.assign({}, stats), actions: Object.keys(actions), guardians: guardians.map(function(g){ return g.id; }) }; }
 
   /* =====================================================================
