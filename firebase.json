@@ -9,7 +9,24 @@
     "rewrites": [
       {
         "source": "**",
-        "destination": "/index.html"
+        "destination": "/supabase-full.html"
+      }
+    ],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "/supabase-full.html",
+        "type": 302
+      },
+      {
+        "source": "/index.html",
+        "destination": "/supabase-full.html",
+        "type": 302
+      },
+      {
+        "source": "/supabase-reconcile.html",
+        "destination": "/supabase-full.html",
+        "type": 302
       }
     ]
   },
