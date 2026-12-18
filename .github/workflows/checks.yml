@@ -70,6 +70,14 @@ jobs:
       - run: node tests/claire-engines-browser.cjs
       - run: node tests/claire-kernel-browser.cjs
       - run: node tests/full-app-browser.cjs
+      - name: Retain synthetic HRMS visual review screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrms-synthetic-visual-review
+          path: /tmp/safwat-hrms-synthetic/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   deploy-hosting:
     name: Deploy Firebase Hosting after checks

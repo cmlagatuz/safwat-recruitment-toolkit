@@ -13,7 +13,7 @@ const assert = require('node:assert/strict');
     const source = fs.readFileSync('public/index.html', 'utf8');
     const html = source.replace(/<!--[\s\S]*?-->/g, '').replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '');
     await page.setContent(html);
-    for (const [, href] of source.matchAll(/<link[^>]*href="(\/css\/[^"]+)"/g)) await page.addStyleTag({ path: 'public' + href });
+    for (const [, href] of source.matchAll(/<link[^>]*href="(\/css\/[^"]+)"/g)) await page.addStyleTag({ path: 'public' + href.split('?')[0] });
     await page.addScriptTag({ path: 'public/js/toolkit-core.js' });
     // Exactly the app's navigation event handler, without the unrelated boot code.
     const navigationFile = require('../docs/asset-manifest.json').assets.find(a => a.kind === 'js' && fs.readFileSync(a.path, 'utf8').includes('/* ---------- navigation'));
