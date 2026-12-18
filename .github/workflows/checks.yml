@@ -118,3 +118,20 @@ jobs:
             echo "::error::The deployed index.html does not match this commit."
             exit 1
           fi
+
+          # Verify the complete Supabase entry point and the exact versioned header assets
+          # as well as the root HTML. Index parity alone cannot detect stale JS.
+          curl --fail --location --silent --show-error --retry 3 \
+            -H "Cache-Control: no-cache" \
+            "https://safwat-recruitment-toolkit.web.app/supabase-full.html?revision=$GITHUB_SHA" \
+            --output /tmp/safwat-live-supabase.html
+          cmp -s public/supabase-full.html /tmp/safwat-live-supabase.html || { echo "::error::Live Supabase shell differs from the committed source."; exit 1; }
+          for asset in js/legacy/006-enterpriselayer.js js/legacy/007-enterprisev21.js js/legacy/013-hotfixv253.js js/legacy/015-accountapprovalv260.js js/supabase-firebase-bridge.js js/verified-access-status.js; do
+            # The version is read from the actual deployed shell, avoiding a second release identifier.
+            version=$(grep -oF "src=\"/$asset?v=" public/supabase-full.html >/dev/null && sed -n "s|.*src=\"/$asset?v=\([^\"]*\)\".*|\1|p" public/supabase-full.html | head -n 1)
+            test -n "$version"
+            curl --fail --location --silent --show-error --retry 3 -H "Cache-Control: no-cache" \
+              "https://safwat-recruitment-toolkit.web.app/$asset?v=$version" --output /tmp/safwat-live-header.js
+            cmp -s "public/$asset" /tmp/safwat-live-header.js || { echo "::error::Live header asset differs: $asset"; exit 1; }
+            echo "Verified live header asset: $asset"
+          done

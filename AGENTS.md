@@ -18,6 +18,9 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-18 — Header cache invalidation follow-up
+- PR #45 merged at `35fe29327fa2e8faaf56a6fb3a1e5cb41c4e36cc`; full unit/rules/browser checks and Firebase Hosting release [50351705720](https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/50351705720) passed, but an existing Brave session and a newly opened tab still displayed the former script's Admin/SUPER/Not synced states. Version the six related JS entrypoints together in both HTML shells and make the release verify the live Supabase shell and all six versioned script bytes, not index parity alone. Do not claim authenticated production acceptance until a fresh live header is observed.
+
 ### 2026-12-18 — Stable verified role and Supabase connection indicator (follow-up)
 - The legacy 013 badge timer and 006/015 role label writers competed with the verified presenter; the header alternated Admin, Admin/SUPER and Super Administrator. 013 no longer derives rank from a name/email substring or writes the badge. 006/015 notify the single presenter; Supabase's approved bridge profile carries the effective verified rank alongside the legacy admin alias. Repeated profile refreshes leave the same header and badge untouched. The legacy role/connection presentation does not change account grants or server enforcement.
 - Supabase header status now reflects actual authenticated workspace RPC read success, failure, stale evidence (45 seconds), browser offline and sign-out. It is a connectivity indicator, not an assertion that edits are saved; existing revision-CAS and save reporting are unchanged. No additional health requests, Firebase RTDB connections, production staff changes, database migration or homepage cutover are introduced.
