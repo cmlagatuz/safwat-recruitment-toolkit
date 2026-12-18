@@ -13,7 +13,7 @@ Project: `vmpgfvudnkuxqqwgyorh`; Supabase Auth/Postgres is primary, Firebase is 
 - One duplicated historical recruitment *business case ID* remains; preserve the two distinct cases and row-based identities.
 - 33 distinct nonblank case client labels and 48 visa client labels under casefold/trim comparison. These are *label counts*, not a verified count of unique client organizations; do not deduplicate automatically.
 - Eight `public` tables all show RLS enabled and eight SELECT policies. This alone does **not** prove API/RPC/field-level authorization; audit SQL grants, private functions, and roles before exposing new data.
-- Current public FKs: `recruitment_cases.candidate_profile_id -> candidate_profiles.id`, `visa_records.linked_case_row_no -> recruitment_cases.row_no`; no canonical client, employee, project/site or assignment tables yet. One private Storage bucket exists.
+- Current public FKs: `recruitment_cases.candidate_profile_id -> candidate_profiles.id`, `visa_records.linked_case_row_no -> recruitment_cases.row_no`; no canonical client, employee, project/site or assignment tables yet. One private Storage bucket exists. A read-only transaction under `authenticated` without a JWT returned **zero** case, visa, candidate and staff rows; this validates the no-JWT boundary, not actual cross-client authorization.
 - Security advisor: leaked-password protection disabled (Supabase documentation notes a paid-plan requirement); configuration/cost approval required before enabling. Performance advisor: `candidate_profiles_created_by_fk_idx` unused (informational, not a deletion instruction).
 - Known historical exception register from prior cutover: nine reciprocal cross-client visa link pairs and one one-way same-client link, protected in source compatibility layer. **No relinking, guessed matching, mass data repair or silent deletion**. Do not infer duplicate people from repeated passport strings.
 - Historical missing PDF bytes and additional staff registration remain deferred under owner instructions.
@@ -45,11 +45,11 @@ Validate each name and relation against actual schema, indexing, RLS, SQL grants
 4. Stage compatibility views/projections that resolve *approved* mappings while preserving raw `client` text and existing R-01/R-02/R-05 exports and filters.
 5. Roll back only the new mapping rows/pointers and new app feature flag if staged validation fails; never destroy historical case records, passport/visa history, or Candidate IDs.
 
-## Save indicator stabilization — source investigation, not yet accepted as fixed
+## Save indicator stabilization — source correction staged, production acceptance pending
 
 Current scripts: `public/js/legacy/098-clairestep1.js` (`CLAIRE.status()`, `lastSig`, `watchRemote` and queued persistence), `public/js/workspace.js` (`refreshSync()`), `public/js/persistence.js`, `public/js/supabase-firebase-bridge.js`, and cloud loader `public/js/legacy/011-cloudfirstv250.js`.
 
-The header `Supabase connected` is only last successful authenticated **read**, while the workspace pill `Unsaved changes` compares mutable `window.DB` against CLAIRE's last signature. It can arise from real unsaved edits, load-time canonicalization, remote object replacement or a stale baseline. No cause has been definitively established for the owner's prior session; **never replace it with "Saved" without an acknowledged matching cloud revision**.
+The header `Supabase connected` is only last successful authenticated **read**, while the workspace pill `Unsaved changes` compares mutable `window.DB` against CLAIRE's last signature. It can arise from real unsaved edits, load-time canonicalization, remote object replacement or a stale baseline. Source review reproduced a session-lifecycle defect: CLAIRE retained its previous actor/DB signature and revision when the UI reset on sign-out. A revision-checked pending write could also resolve after the user or database changed. The patch now tracks signature by actor and DB instance, drops old pending status on session changes, checks late acknowledgements against the original actor, exposes the actual loaded revision separately from a confirmed write, and preserves dirty/conflict warnings. This addresses the identified source defects, but the owner's original session remains unobserved and **must not be declared fixed in production before UAT**. No label is forced to "Saved" without an acknowledged matching cloud revision.
 
 Required synthetic and authenticated staging acceptance:
 - First approved Supabase load: revision source, baseline signature after sanitization, no spontaneous dirty status after hydration, no legacy Firebase connection.
@@ -70,4 +70,22 @@ Do not merge a cosmetic label workaround that masks unsaved work. Stabilization 
 5. Run `npm run check`, `TZ=Asia/Riyadh npm test`, and all Chromium and legacy Firebase emulator regression suites. Existing test gates are not proof of new Supabase authorization until separate negative tests pass.
 6. Explicit owner UAT and **separate production release approval** are required before any PR merge to `main` (automatically deploys Firebase), live SQL migration, permissions change, service activation or external invitation. Protect the frozen Firebase historical source.
 
-**Phase 2 outcome at this checkpoint:** database baseline and architecture work started; save-status cause, stage migration implementation and authenticated UAT remain open. Production is unchanged.
+## Implemented on draft PR #47 (no production changes)
+
+- `public/js/legacy/098-clairestep1.js` and `public/js/workspace.js`: actor/DB-scoped revision signatures, safe sign-out/account transitions, late-save acknowledgement isolation and honest status text; cache-busted HTML script/style URLs and updated extracted asset checksum.
+- `public/js/hrms-client-review-core.js`: pure client-label grouping and count-only data integrity models. Automatic alias merging, person merging and historical link mutation remain forbidden.
+- `public/js/hrms-data-quality.js` and HR-02 panel in the full Supabase shell: admin-only, read-only client label review with private search, quarantined link summary and session/downgrade cleanup.
+- `docs/HRMS_PHASE2_STAGING_SCHEMA.sql`: **proposal, not a live migration**; seven private single-responsibility tables for verified client identities/aliases, work units, requisitions/lines, employee master identity and assignment history, with default-deny grants, RLS, immutable identity/history guards and cross-client FK checks.
+- `.github/workflows/hrms-phase2-ephemeral.yml`: synthetic PostgreSQL 17 constraints and negative tests, rollback, full synthetic backup/restore and referential integrity readback; no real personnel data or external database credentials. Earlier run #50397228975 passed before the expanded immutable identity tests; final run evidence is required for the final commit.
+- `docs/HRMS_PHASE2_READONLY_AUDIT.sql` and `docs/HRMS_PHASE2_EXCEPTION_AUDIT.sql`: reproducible aggregate-only production audits. Exact fresh anomalous link counts: 1,225 case-side raw references (9 cross-client); 1,226 visa-side raw references (10 quarantined: 9 cross-client, 1 one-way); 1,216 linked verified FKs, none orphaned. No raw ID or passport logged.
+- `docs/HRMS_TRANSFORMATION.md`: revised to the locked 106/95 owner feature scope, removing outdated attendance/payroll development assumptions.
+
+## Remaining explicit approval/acceptance boundaries
+
+1. **Supabase staging project:** existing Safwat org is on Free, one production project, zero Supabase dev branches. A separate second Free project is quoted at **USD $0/month** by the connected Supabase cost calculator, but creating an organization project requires the owner's cost and organization confirmation. No project created yet. Reproduce production-equivalent Auth, private schemas, RLS and RPC with synthetic identities only, then test approved super admin/admin/scoped viewer, pending/rejected/no JWT and cross-client negative reads/writes.
+2. **Owner authenticated UAT:** after stage checks, verify real save/reload, stale CAS conflict, account switch, role downgrade, sign-out, HR-02 and R-00 to R-05 in an approved session. Do not run writes against actual applicant records as substitutes for a staging test.
+3. **Review real client aliases and 9+1 protected historic links** in an internal restricted workflow; avoid guessed matching, do not ship automatic consolidation. Request specific reviewer decisions only for unresolved cases.
+4. **Production release:** separate explicit approval for any production Supabase DDL, staff/client grants, Firebase `main` merge (auto deploy), live data mutations or service plan upgrade.
+5. **Leaked-password protection:** existing advisory remains. Official Supabase documentation says it requires **Pro**; Free plan cannot silently enable a paid setting. Keep the issue documented for separately approved account/security work.
+
+**Status:** All work so far is limited to the feature branch, read-only production SQL, synthetic CI and the draft PR. No production deployment, Supabase write or real-record import.
