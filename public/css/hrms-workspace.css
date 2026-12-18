@@ -70,3 +70,12 @@ body .app main .ws-handover-table .ws-record-link { color: var(--ws-accent)!impo
 @media(prefers-reduced-motion: reduce) {
   .ws-metric,.ws-launch,.ws-handover-metric { transition: none!important; }
 }
+
+/* A closed drawer must be off-canvas immediately when the viewport crosses
+   the mobile breakpoint. Only opening it should animate. */
+@media(max-width:800px) {
+  body:not(.ws-menu-open) .app>.sidebar { transition: none !important; }
+}
+body #entTopStrip #entRolePill[data-safwat-display-role="super_admin"] .ent-super-badge { display: none!important; }
+body #entTopStrip #entRolePill[data-safwat-display-role="super_admin"] { flex-shrink: 0; }
+body .app main .ws-handover-table :is(th,td) { font-family: var(--ws-font)!important; font-size: 13px; }

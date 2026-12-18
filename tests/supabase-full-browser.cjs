@@ -122,6 +122,7 @@ const vendor=[
    const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});
    await page.locator('[data-tab="home"]').first().click();
    await page.locator('[data-appearance-picker]').first().selectOption('light');
+   assert.equal(await page.locator('#entRolePill').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Verified role is fully visible');
    await page.screenshot({path:path.join(previewDir,'overview-light-desktop.png')});
    for(const tab of ['home','pipeline','visa','operations','client-status','handover']){
      await page.locator('[data-tab="'+tab+'"]').first().click();
@@ -130,6 +131,7 @@ const vendor=[
    assert.deepEqual(await page.locator('#wsHandoverMetrics strong').allTextContents(),['1','1','0','1']);
    await page.screenshot({path:path.join(previewDir,'handover-light-desktop.png')});
    await page.setViewportSize({width:390,height:844});
+   await page.waitForFunction(()=>document.getElementById('wsSidebar').getBoundingClientRect().right<=1);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Handover mobile page contains its table');
    await page.screenshot({path:path.join(previewDir,'handover-light-mobile.png')});
    await page.setViewportSize({width:1366,height:900});
