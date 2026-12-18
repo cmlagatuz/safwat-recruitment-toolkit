@@ -350,7 +350,8 @@
       const data=JSON.parse(JSON.stringify(db));
       // The shared backend validates PDF bytes, uploads a private object, saves
       // with CAS, and removes the new object if the DB transaction fails.
-      await window.SafwatSupabase.uploadAndLinkVisa(data,version,visa.id,file);
+      const raw=await window.SafwatSupabaseBridge.prepareWorkspaceForSave(data,version);
+      await window.SafwatSupabase.uploadAndLinkVisa(raw,version,visa.id,file);
       if(!editable()||window.firebase?.auth?.().currentUser?.uid!==uid||
          state.client!==client||state.ordinal!==ordinal)return;
       const remote=await window.SafwatSupabaseBridge.read('safwat/databases/main',true);
@@ -909,3 +910,4 @@
   }).observe(document.body,{attributes:true,attributeFilter:['class']});
   scrub();
 })();
+

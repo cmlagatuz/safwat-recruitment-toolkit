@@ -33,9 +33,12 @@ const vendor=[
    const visas=[{id:'VR-000001',client:'DEMO CLIENT',visaCategory:'ENGINEER',fullName:'SYNTHETIC CANDIDATE 0',
      sponsorId:'FAKE-123',visaDocumentNumber:'FAKE-789',passport:'SYNTHETIC-0',
      linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'}];
-   let signedIn=false,revision=1;
+   cases[0].linkedVisaId='VR-000001';
+   cases[1].linkedVisaId='VR-000002';
+   visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
+   let signedIn=false,revision=1,failWorkspace=false;
    let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:3,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
-   window.__supabaseTest={get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;}};
+   window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;}};
    window.SafwatSupabase={
      currentUser:async()=>signedIn?user:null,profile:async()=>signedIn?profile:null,
      client:async()=>({auth:{
@@ -45,7 +48,7 @@ const vendor=[
      }}),
      signIn:async()=>{signedIn=true;return profile;},signOut:async()=>{signedIn=false;},
      signUp:async()=>({}),resetPassword:async()=>true,
-     loadWorkspace:async()=>{if(!signedIn)throw Error('Not authorized');return{version:revision,data:JSON.parse(JSON.stringify(db))};},
+     loadWorkspace:async()=>{if(failWorkspace)throw Error('Synthetic workspace unavailable');if(!signedIn)throw Error('Not authorized');return{version:revision,data:JSON.parse(JSON.stringify(db))};},
      saveWorkspace:async(data,expected)=>{if(!signedIn||expected!==revision)throw Error('Stale Supabase revision');
        const originalIds=db.recruitmentCases.map(c=>c.candidateProfileId);
        if(originalIds.some((id,i)=>data.recruitmentCases[i]?.candidateProfileId!==id))throw Error('Candidate identity changed');
@@ -77,6 +80,43 @@ const vendor=[
    await page.waitForFunction(()=>document.body.classList.contains('ent-authenticated'));
    await page.waitForFunction(()=>window.DB?.recruitmentCases?.length===8);
    assert.equal(await page.evaluate(()=>window.EntRbac?.myRecord?.role),'admin');
+   await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Super Administrator'));
+   assert.equal(await page.locator('#entRoleSelect').isVisible(),false,'Legacy self-role editor must be hidden');
+   assert.equal(await page.locator('#entRoleSelect').inputValue(),'admin','Server role alias must not be stale Viewer');
+   assert.equal(await page.locator('#entAuditClear').isDisabled(),true,'Audit history must not be cleared via old local button');
+   assert.equal(await page.evaluate(()=>window.EntSync?.status),'disconnected','Retired Firebase sync must not claim connectivity');
+   await page.waitForFunction(()=>document.getElementById('entSyncText')?.textContent==='Supabase connected');
+   assert.equal(await page.locator('#entRolePill').evaluate(el=>el.firstChild.textContent),'Role: Super Administrator');
+   assert.equal(await page.locator('#entRolePill .ent-super-badge').count(),1);
+   // Observe mutations across the legacy 3s timer and the bridge's 15s
+   // server-profile refresh. A snapshot at a single instant cannot detect flicker.
+   await page.evaluate(()=>{
+     const pill=document.getElementById('entRolePill');
+     window.__roleMutations=[];
+     window.__roleObserver=new MutationObserver(records=>window.__roleMutations.push(...records.map(r=>r.type)));
+     window.__roleObserver.observe(pill,{childList:true,subtree:true,characterData:true});
+     window._entApplyUxPolish?.();
+   });
+   await page.waitForTimeout(16000);
+   assert.deepEqual(await page.evaluate(()=>{window.__roleObserver.disconnect();return window.__roleMutations;}),[],'Verified role and SUPER badge must remain unchanged through legacy timers and repeated profile refresh');
+   const pathToWorkspace='safwat/databases/main';
+   await page.evaluate(async p=>{
+     window.__supabaseTest.setFailWorkspace(true);
+     try{await window.SafwatSupabaseBridge.read(p,true);}catch(e){}
+   },pathToWorkspace);
+   await page.waitForFunction(()=>document.getElementById('entSyncText')?.textContent==='Supabase unavailable');
+   await page.evaluate(async p=>{
+     window.__supabaseTest.setFailWorkspace(false);
+     await window.SafwatSupabaseBridge.read(p,true);
+   },pathToWorkspace);
+   await page.waitForFunction(()=>document.getElementById('entSyncText')?.textContent==='Supabase connected');
+   const cfg=page.locator('#entFbConfig');
+   if(await cfg.count())assert.equal(await cfg.isVisible(),false,'Firebase config / force push must not appear in Supabase Settings');
+
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].linkedVisaId),'VR-000001');
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[1].linkedVisaId),'[Link requires review]');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[1].linkedRecruitmentCaseId),'[Link requires review]');
+   assert.equal(await page.evaluate(()=>window.SafwatSupabaseBridge.protectedLinkCount()),2);
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
    for(const tab of ['home','pipeline','visa','operations','client-status']){
      await page.locator('[data-tab="'+tab+'"]').first().click();
@@ -91,6 +131,9 @@ const vendor=[
    await page.evaluate(()=>window.firebase.auth().signOut());
    await page.waitForFunction(()=>!document.body.classList.contains('ent-authenticated')&&!window.DB);
    assert.equal(await page.evaluate(()=>window.DB),null);
+   await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Sign in'));
+   await page.waitForFunction(()=>document.getElementById('entRolePill')?.textContent==='Role: —'&&document.getElementById('entSyncText')?.textContent==='Supabase signed out');
+
    console.log('Supabase full legacy UI synthetic PASS: no Firebase SDK, approved sign-in, R-00–R-05 navigation, server profile and signout.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

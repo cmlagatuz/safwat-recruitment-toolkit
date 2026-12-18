@@ -743,6 +743,11 @@ const UI = {
   },
 
   updateSyncStatus(err) {
+    // Supabase's real workspace reads, not the retired EntSync state, own this badge.
+    if (window.SafwatSupabaseBridge) {
+      window.SafwatVerifiedAccess?.refresh();
+      return;
+    }
     const el = $('entSyncStatus'); const txt = $('entSyncText'); const fbEl = $('entFbStatus');
     if (el) {
       el.className = 'ent-sync-status ' + Sync.status;

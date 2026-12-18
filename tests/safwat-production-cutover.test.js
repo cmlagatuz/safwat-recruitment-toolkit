@@ -16,7 +16,7 @@ test('Safwat live root, explicit index and expired migration utility redirect to
  assert.equal(manifest.hosting.ignore.includes('**/node_modules/**'),true);
 });
 test('Supabase target app contains no Firebase cloud Auth/RTDB SDK and supports staff approval',()=>{
- assert.match(full,/<script src="\/js\/supabase-firebase-bridge\.js"/);
+ assert.match(full,/<script src="\/js\/supabase-firebase-bridge\.js\?v=[^"]+"/);
  assert.match(full,/<script src="\/js\/supabase-backend\.js"/);
  assert.match(full,/client-documentation/);
  assert.doesNotMatch(full,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
@@ -24,7 +24,7 @@ test('Supabase target app contains no Firebase cloud Auth/RTDB SDK and supports 
  assert.match(code,/function normalizeProfile/);
  assert.match(code,/approval_status/);
  assert.match(code,/pendingStaff/);
- assert.match(code,/saveWorkspace\(next\.data,env\.version\)/);
+ assert.match(code,/saveWorkspace\(raw,env\.version\)/);
  assert.doesNotMatch(code,/service_role|sb_secret_|\.firebaseio\.com|\.firebasedatabase\.app/);
 });
 test('rollback source remains GitHub history rather than publicly selectable Firebase app',()=>{

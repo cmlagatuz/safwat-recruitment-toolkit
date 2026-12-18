@@ -112,6 +112,10 @@
      auto-link visas ↔ candidates by passport (from v4.1.0)
      ===================================================== */
   function autoLink(silent){
+    // A passport can represent several independent candidate processes. Never
+    // silently invent a new association after an unrelated Supabase save.
+    const supabase=!!window.SafwatSupabaseBridge;
+    if(supabase&&silent)return 0;
     const C=cases(), Vz=visas();
     if(!C.length||!Vz.length) return 0;
     const byPass={};
@@ -120,7 +124,13 @@
     C.forEach(c=>{
       if(has(c.linkedVisaId)) return;
       const p=compact(c.passport); if(p.length<4) return;
-      const pool=byPass[p]||[];
+      let pool=byPass[p]||[];
+      if(supabase){
+        const client=String(c.client||'').trim().toLowerCase();
+        if(!client||C.filter(x=>!has(x.linkedVisaId)&&compact(x.passport)===p&&String(x.client||'').trim().toLowerCase()===client).length!==1)return;
+        pool=pool.filter(x=>String(x.client||'').trim().toLowerCase()===client&&!has(x.linkedRecruitmentCaseId));
+        if(pool.length!==1)return;
+      }
       const v=pool.find(x=>!has(x.linkedRecruitmentCaseId)) || pool.find(x=>x.linkedRecruitmentCaseId===c.id);
       if(v){ c.linkedVisaId=v.id; v.linkedRecruitmentCaseId=c.id; c.updatedAt=nowIso(); v.updatedAt=nowIso(); linked++; }
     });

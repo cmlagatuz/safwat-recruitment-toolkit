@@ -9,7 +9,7 @@ test('extracted JS and CSS match reviewed manifest checksums and original loadin
   for (const asset of manifest.assets) {
     const data = fs.readFileSync(asset.path);
     assert.equal(crypto.createHash('sha256').update(data).digest('hex'), asset.sha256, asset.path);
-    const url = '/' + asset.path.slice(7), location = html.indexOf('"' + url + '"');
+    const url = '/' + asset.path.slice(7), location = html.indexOf('"' + url + '"') >= 0 ? html.indexOf('"' + url + '"') : html.indexOf('"' + url + '?');
     assert.ok(location > last, 'Asset order: ' + asset.path); last = location;
     if (asset.kind === 'js') assert.match(html.slice(html.lastIndexOf('<', location), html.indexOf('>', location)), /^<script src=/);
   }
