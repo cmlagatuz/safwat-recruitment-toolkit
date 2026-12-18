@@ -128,7 +128,7 @@ SELECT pg_temp.expect_failure($x$
  UPDATE safwat_private.hrms_assignments SET client_id='00000000-0000-4000-8000-000000000102'
  WHERE id='00000000-0000-4000-8000-000000000501'
 $x$,'23514');
-DO $
+DO $$
 BEGIN
  IF (SELECT count(*) FROM safwat_private.hrms_assignments
      WHERE employee_id='00000000-0000-4000-8000-000000000402')<>2
