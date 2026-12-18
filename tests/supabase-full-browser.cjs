@@ -143,6 +143,13 @@ const vendor=[
    assert.doesNotMatch(await page.locator('#panel-data-quality').innerText(),/SYNTHETIC-0|SYNTHETIC-1|FAKE-123/,
      'Data quality review does not leak passports or sponsor IDs');
    await page.locator('#wsQualitySearch').fill('');
+   // This is a presentation gate; server-enforced client RLS and RPC checks
+   // remain authoritative even if a malicious browser tampers with this UI.
+   await page.evaluate(()=>{ window.EntRbac.myRecord.verifiedRole='viewer'; document.body.classList.toggle('synthetic-role-transition'); });
+   await page.waitForFunction(()=>document.getElementById('wsDataQualityNav').hidden && document.querySelectorAll('#wsQualityMetrics strong').length===0);
+   assert.equal(await page.locator('#wsQualitySearch').inputValue(),'','Role downgrade clears the previous admin-only search');
+   await page.evaluate(()=>{ window.EntRbac.myRecord.verifiedRole='super_admin'; document.body.classList.toggle('synthetic-role-transition'); });
+   await page.waitForFunction(()=>!document.getElementById('wsDataQualityNav').hidden);
    const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});
    await page.locator('[data-tab="home"]').first().click();
    await page.locator('[data-appearance-picker]').first().selectOption('light');
