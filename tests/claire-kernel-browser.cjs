@@ -149,6 +149,42 @@ const assert = require('node:assert/strict');
       assert.doesNotMatch(await race.locator('#clairePanel').innerText(), /PRIVATE-A-CANDIDATE|PRIVATE-A-PENDING-EDIT/);
       await race.close();
     }
+    // Normal cloud echo: another registered object with the exact acknowledged
+    // payload must NOT turn a successful write into a false session-change error.
+    const echo = await setup();
+    await echo.evaluate(() => {
+      window.echoResult=undefined;
+      CLAIRE.do('case.update',{id:'RC-1',patch:{name:'AUTHORIZED-ECHO-WRITE'}},{by:'Synthetic A'})
+        .then(v=>{window.echoResult=v;});
+    });
+    await echo.waitForFunction(()=>pendingWrites.length===1);
+    await echo.evaluate(()=>{
+      window.DB=JSON.parse(JSON.stringify(pendingWrites[0].snapshot));
+      finishWrite(0);
+    });
+    await echo.waitForFunction(()=>window.echoResult!==undefined);
+    assert.equal(await echo.evaluate(()=>window.echoResult.ok),true,'Identical cloud echo must be accepted as committed');
+    assert.equal(await echo.evaluate(()=>DB.recruitmentCases[0].name),'AUTHORIZED-ECHO-WRITE');
+    await echo.close();
+
+    // A different local DB replacement under the same actor must NOT be
+    // mistaken for the server echo; its pending result must be rejected.
+    const replaced = await setup();
+    await replaced.evaluate(()=>{
+      window.replaceResult=undefined;
+      CLAIRE.do('case.update',{id:'RC-1',patch:{name:'PENDING-REPLACED-WRITE'}},{by:'Synthetic A'})
+        .then(v=>{window.replaceResult=v;});
+    });
+    await replaced.waitForFunction(()=>pendingWrites.length===1);
+    await replaced.evaluate(()=>{
+      window.DB={meta:{different:true},recruitmentCases:[{id:'RC-1',name:'DIFFERENT-DATABASE'}],visaRecords:[]};
+      finishWrite(0);
+    });
+    await replaced.waitForFunction(()=>window.replaceResult!==undefined);
+    assert.equal(await replaced.evaluate(()=>window.replaceResult.ok),false,'Unrelated DB replacement must invalidate acknowledgement');
+    assert.equal(await replaced.evaluate(()=>DB.recruitmentCases[0].name),'DIFFERENT-DATABASE');
+    await replaced.close();
+
     assert.deepEqual(errors, []);
     assert.deepEqual(requests, [], 'All persistence remained inside the synthetic stub');
     console.log('CLAIRE kernel Chromium PASS: actual authorized action and undo, viewer role spoof rejection, findings/journal cleanup, unauthorized open/scan/action, and deferred write success/failure across revocation without stale journal or new-DB rollback. No live database calls.');
