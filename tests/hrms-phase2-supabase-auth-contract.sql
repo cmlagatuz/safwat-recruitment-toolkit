@@ -56,6 +56,7 @@ CREATE TABLE public.hrms_access_fixture(client text NOT NULL PRIMARY KEY, note t
 INSERT INTO public.hrms_access_fixture VALUES
  ('DEMO-A','synthetic'),('DEMO-B','synthetic');
 ALTER TABLE public.hrms_access_fixture ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.hrms_access_fixture FROM PUBLIC, anon, authenticated;
 GRANT SELECT,UPDATE(note) ON public.hrms_access_fixture TO authenticated;
 CREATE POLICY hrms_test_select ON public.hrms_access_fixture FOR SELECT TO authenticated
  USING (safwat_private.authorized('read',client));
