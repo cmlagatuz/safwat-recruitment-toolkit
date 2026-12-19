@@ -18,6 +18,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-19 — Phase 2 technical staging acceptance completed under $0 policy
+- Second $0 Supabase Free project `xrcdzupcjydowwdilmlh` is healthy; seven private HRMS staging tables default-deny. Real Supabase Postgres synthetic-claim RLS matrix **9 roles** and original Safwat load/save/CAS SQL **7 actors/two clients** passed with rollback. Zero synthetic Auth users, clients, employees, cases or assignments remain. Documented in `docs/HRMS_PHASE2_ACCEPTANCE.md`.
+- CI `tests/hrms-phase2-bootstrap.sql` now supplies only a disposable PostgreSQL Auth facade; `.github/workflows/hrms-phase2-ephemeral.yml` runs relation tests, authorization tests, versioned original RPC/CAS tests, and synthetic `pg_dump/pg_restore` recovery. Expanded PostgreSQL CI #50464571092 passed.
+- Production read-only record counts remain 2,202 cases/profiles and 2,671 visas; normalized links 1,216 with no orphan targets, protected 9 cross-client and 1 one-way historical exception cases unchanged. Workspace revision was 4 at last read, not the earlier revision 2. No production writes or main merge.
+- **Owner sign-in and separate deployment authorization remain required.** Existing browser tab shows sign-in; do not request passwords/tokens. PR #47 is still DRAFT, no Firebase deployment, no live Supabase schema migration. Staging Postgres claim tests are not signed GoTrue sessions. Strict additional cost $0 continues.
+
+
 ## 2026-12-19 — Strict $0 operating constraint and verified Supabase staging
 - **Owner decision:** development must use **only $0/free-tier resources**; no charge, plan upgrade, paid overage, paid addon, paid connector, purchased license or provider activation may be authorized. When a feature cannot be delivered free, defer it and report the free-tier blocker without switching on billing.
 - Safwat Al Khaleej Company Supabase organization `kukmqxsyxvfeewuzugkr` remains on **Free**, and has **exactly two** active Free projects: production `vmpgfvudnkuxqqwgyorh` and isolated synthetic-only **Safwat HRMS Staging** `xrcdzupcjydowwdilmlh` in `ap-south-1`. Connected Supabase management quoted **USD $0/month** for creating the second project; it is active and verified. No branch compute or paid project created.
