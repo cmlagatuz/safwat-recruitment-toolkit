@@ -912,10 +912,10 @@
       "kind": "js",
       "path": "public/js/legacy/070-editcaseformv330.js",
       "sourceLine": 19615,
-      "sha256": "e41e003244883345f4c05a04ed9ae775ea7cbb25a2704eee0653701ca547d0e3",
+      "sha256": "a3a9936787642151c567ad769ad42de73ac22113d5cbe5da08857ab6999446db",
       "lines": 484,
       "title": "editcaseformv330",
-      "revisionNote": "Phase 2 release gate: no stale Firebase lock in Supabase; preserve active candidate draft across same-actor verified profile/DB refresh while rejecting changed business content."
+      "revisionNote": "Supabase R-05 edit drafts survive same-process refresh and are save-blocked if their identity cannot be verified; no closure unless access/scope is lost."
     },
     {
       "kind": "css",
