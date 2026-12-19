@@ -252,15 +252,25 @@
   const overlayHome=caseOverlay?.parentNode||document.body;
   const overlayNext=caseOverlay?.nextSibling||null;
   const inlineActive=()=>!!caseOverlay&&inlineEditor.contains(caseOverlay);
+  let addingApplicant=false;
   function restoreInlineEditor(){
     if(!inlineActive())return;
     caseOverlay.classList.remove('rc-inline');
     if(overlayNext?.parentNode===overlayHome)overlayHome.insertBefore(caseOverlay,overlayNext);
     else overlayHome.append(caseOverlay);
     inlineEditor.hidden=true;
+    addingApplicant=false;
+    $('ctAddApplicant').textContent='Add Applicant';
     profileBody.hidden=false;
     notice.hidden=false;
     $('ctEditApplicant').textContent='Edit Applicant';
+    if(authenticated()&&state.screen==='project'&&!project.hidden){
+      // A newly created applicant becomes visible after its confirmed save.
+      queueMicrotask(()=>{
+        if(authenticated()&&state.screen==='project'&&!inlineActive()&&panel.classList.contains('active'))
+          try{refreshFromLoaded(true);}catch(_){}
+      });
+    }
     if(authenticated()&&state.screen==='applicant'&&!profile.hidden){
       $('ctEditApplicant').focus({preventScroll:true});
       // Wait until the legacy editor has fully settled before re-rendering.
@@ -807,15 +817,34 @@
     }
   });
   $('ctAddApplicant').addEventListener('click',()=>{
-    if(!editable()||!state.client)return;
-    if(typeof window._entEditCase!=='function'){$('csStatus').textContent='Candidate editor unavailable. Try R-02.';return;}
-    // The shared editor also accepts a new record. Keep it in the existing
-    // R-05 project rather than relying on the R-02 backdrop being visible.
-    const result=window._entEditCase(null);
-    if(result===false||!$('rcOverlay')?.classList.contains('open')){
-      $('csStatus').textContent='Unable to open Add Applicant. Use R-02 and retry.';return;
+    if(inlineActive()&&addingApplicant)return closeInlineEditor();
+    if(!editable()||!state.client||state.screen!=='project')return;
+    if(typeof window._entEditCase!=='function'||!caseOverlay){
+      $('csStatus').textContent='Candidate editor unavailable. Try R-02.';return;
     }
-    const input=$('rc_client');if(input&&$('rcOverlay')?.classList.contains('open')){input.value=state.client;input.dispatchEvent(new Event('input',{bubbles:true}));}
+    const selectedClient=state.client;
+    try{
+      // The R-02 authorized editor must be mounted inside the VISIBLE R-05
+      // project, not the hidden applicant profile or global backdrop.
+      project.insertBefore(inlineEditor,report);
+      inlineEditor.hidden=false;
+      inlineEditor.append(caseOverlay);
+      caseOverlay.classList.add('rc-inline');
+      const result=window._entEditCase(null);
+      if(result===false||!caseOverlay.classList.contains('open')||!$('rc_client')){
+        closeInlineEditor();$('csStatus').textContent='Unable to open Add Applicant. Refresh and try again.';return;
+      }
+      const input=$('rc_client');
+      input.value=selectedClient;
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      addingApplicant=true;
+      $('ctAddApplicant').textContent='Close new applicant';
+      inlineEditor.scrollIntoView({block:'nearest',behavior:'instant'});
+      $('rc_name')?.focus({preventScroll:true});
+    }catch(error){
+      console.error('[R-05] Unable to open new applicant',error);
+      closeInlineEditor();$('csStatus').textContent='Could not open Add Applicant; try R-02.';
+    }
   });
   $('ctEditApplicant').addEventListener('click',()=>{
     if(inlineActive())return closeInlineEditor();
