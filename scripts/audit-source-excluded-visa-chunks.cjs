@@ -30,5 +30,13 @@ async function main(){
   output.push({chunk,n:rows.length,sha256:digest(rows)});
  }
  console.log('SAFWAT_VISA_EXCLUDED_CHUNKS '+JSON.stringify({revision:before,excludedRows:EXCLUDED,output}));
+ const window=visas.slice(1750,2000);
+ const groups=Array.from({length:10},(_,group)=>{
+  const start=group*25;
+  const rows=window.slice(start,start+25).filter((_,index)=>!EXCLUDED.includes(1751+start+index));
+  return {group,n:rows.length,sha256:digest(rows)};
+ });
+ console.log('SAFWAT_VISA_GROUP25 '+JSON.stringify({revision:before,groups}));
+
 }
 if(require.main===module)main().catch(e=>{console.error('Read-only exclusion audit failed: '+String(e.message||e));process.exitCode=1;});
