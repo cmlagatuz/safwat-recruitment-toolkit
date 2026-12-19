@@ -8,7 +8,7 @@
 - Applied **the existing-function scoped** migration `safwat_workspace_rpc_timeout_reliability` to the production Supabase project `vmpgfvudnkuxqqwgyorh`.
 - `public.safwat_workspace_load()` and `public.safwat_workspace_save(bigint,jsonb)` now each use `SET statement_timeout = '30s'`. No global role changes, RLS/policy modifications, user grants, record writes, new paid capacity or background jobs.
 - Both remain **SECURITY INVOKER**. A read-only verified-owner session simulation using the original `authenticated` role loaded revision **11** and **2,203** recruitment cases successfully, without changing revision.
-- This controls a confirmed timeout threshold; a real browser read/edit and upload acceptance check is still necessary. If timeouts recur, profile and optimize the authorized RPC; do not indefinitely raise the limit or disable RLS.
+- **Further live logs** showed repeated 57014 timeouts on the browser API after the function-only correction. Supabase authenticated PostgREST has its own 8-second outer request limit. A second bounded migration changed the **authenticated** role timeout to 30 seconds, issued `NOTIFY pgrst, 'reload config'`, and retained the separate anonymous role's 3-second timeout. Role configuration confirmed `authenticated=30s` and `anon=3s`; this is a bounded stopgap, not a replacement for future query profiling. No RLS, service-role, user grant or business data changed. A real browser read/edit and upload acceptance check is still necessary.
 
 ## Source drift audit (read-only)
 - Workflow `Safwat Firebase source read-only drift audit` successfully accessed Firebase using the existing GitHub secret. It printed only section/chunk hashes, counts and summary metadata—not applicant values.
@@ -19,3 +19,6 @@
 
 ## Zero-cost policy
 Keep GitHub-first Firebase Hosting, existing Supabase Free projects and no billing/add-ons. This repair did not require an upgrade.
+
+## Additional R-05 code repair
+The earlier Add Applicant button called the R-02 editor while leaving its visible mount in the hidden R-05 profile. Its project-page Create action now mounts the editor in the selected visible R-05 project, presets the current client, allows cancelling without creating records, and restores the shared editor to the normal profile slot. Full Supabase browser regression includes this click path.
