@@ -71,6 +71,18 @@ async function main(){
 
  }
 
+ const audit=Array.isArray(db.meta?.audit)?db.meta.audit:[];
+ const allowedAction=new Set(['create','update','delete','save','security','visa.update','case.update']);
+ const allowedEntity=new Set(['visaRecord','recruitmentCase','candidate','visa','recruitment']);
+ console.log('SAFWAT_FROZEN_AUDIT_METADATA '+JSON.stringify({
+   recordedAt:typeof envelope?.savedAt==='string'&&/^20\\d\\d-/.test(envelope.savedAt)?envelope.savedAt.slice(0,24):null,
+   auditEvents:audit.length,
+   recentActions:audit.slice(-6).map(ev=>({
+     action:allowedAction.has(ev?.action)?ev.action:'other',
+     entity:allowedEntity.has(ev?.entity)?ev.entity:'other',
+     date:typeof ev?.at==='string'&&/^20\\d\\d-/.test(ev.at)?ev.at.slice(0,10):null
+   }))
+ }));
  if(before!==after||after!==envelope?.version)throw Error('Source was modified during read-only verification');
 }
 main().catch(e=>{console.error('SAFWAT_FREEZE_DIAGNOSTIC_ERROR '+String(e.message||e));process.exitCode=1;});
