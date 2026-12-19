@@ -1,0 +1,42 @@
+/* Read-only legacy Firebase source drift diagnostic.
+ * Logs ONLY revision numbers, section counts and cryptographic hashes.
+ * Never logs or exports personal info, applicant rows, or auth credentials. */
+'use strict';
+const {JWT}=require('google-auth-library');
+const {digest}=require('./audit-live-rtdb.cjs');
+const {EXPECTED_VERSION,EXPECTED_SOURCE_SHA256,EXPECTED_COUNTS}=require('./verify-firebase-cutover-source.cjs');
+async function main(){
+ const credentials=JSON.parse(process.env.SAFWAT_FIREBASE_SERVICE_ACCOUNT||'null');
+ if(!credentials?.client_email||!credentials?.private_key)throw Error('Read-only Firebase credential unavailable');
+ const jwt=new JWT({email:credentials.client_email,key:credentials.private_key,
+  scopes:['https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/firebase.database']});
+ const {access_token:token}=await jwt.authorize();
+ if(!token)throw Error('Read-only source OAuth unavailable');
+ const base='https://safwat-recruitment-toolkit-default-rtdb.europe-west1.firebasedatabase.app/';
+ async function get(path){
+  const abort=new AbortController(),timeout=setTimeout(()=>abort.abort(),45000);
+  try{
+   const res=await fetch(base+path+'.json',{headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:abort.signal});
+   if(!res.ok)throw Error('Read-only Firebase response '+res.status);
+   return res.json();
+  }finally{clearTimeout(timeout);}
+ }
+ const before=await get('safwat/databases/main/version');
+ const envelope=await get('safwat/databases/main');
+ const after=await get('safwat/databases/main/version');
+ const db=envelope?.data;
+ if(!db)throw Error('Firebase source unavailable');
+ const names=['recruitmentCases','visaRecords','campaigns','ceoCases','customStages','meta'];
+ const sectionHashes=Object.fromEntries(names.map(name=>[name,digest(db[name]??null)]));
+ const counts=Object.fromEntries(Object.keys(EXPECTED_COUNTS).map(name=>[name,Array.isArray(db[name])?db[name].length:null]));
+ console.log('SAFWAT_FREEZE_DIAGNOSTIC '+JSON.stringify({
+  stable:before===after&&after===envelope?.version,
+  baselineRevision:EXPECTED_VERSION,actualRevision:after,
+  onlyRevisionChanged:before!==EXPECTED_VERSION&&digest(db)===EXPECTED_SOURCE_SHA256,
+  businessDigestMatch:digest(db)===EXPECTED_SOURCE_SHA256,
+  sectionSha256:sectionHashes,
+  counts,countsMatch:Object.keys(EXPECTED_COUNTS).every(name=>counts[name]===EXPECTED_COUNTS[name])
+ }));
+ if(before!==after||after!==envelope?.version)throw Error('Source was modified during read-only verification');
+}
+main().catch(e=>{console.error('SAFWAT_FREEZE_DIAGNOSTIC_ERROR '+String(e.message||e));process.exitCode=1;});

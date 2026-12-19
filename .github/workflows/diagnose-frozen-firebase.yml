@@ -1,0 +1,17 @@
+name: Diagnose frozen Firebase source without data disclosure
+on:
+  push:
+    branches: ['chatgpt/inspect-firebase-freeze-20261219']
+permissions:
+  contents: read
+jobs:
+  readonly-firebase-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund google-auth-library@10.9.1
+      - name: Compare read-only frozen-source fingerprint, never export records
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: node scripts/diagnose-frozen-firebase.cjs
