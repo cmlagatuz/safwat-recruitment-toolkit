@@ -259,6 +259,8 @@
     if(overlayNext?.parentNode===overlayHome)overlayHome.insertBefore(caseOverlay,overlayNext);
     else overlayHome.append(caseOverlay);
     inlineEditor.hidden=true;
+    // Return the shared editor mount to its normal profile slot after adding.
+    if(inlineEditor.parentNode!==profile)profile.insertBefore(inlineEditor,profileBody);
     addingApplicant=false;
     $('ctAddApplicant').textContent='Add Applicant';
     profileBody.hidden=false;
