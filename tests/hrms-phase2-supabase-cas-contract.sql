@@ -362,12 +362,15 @@ SELECT ('00000000-0000-4000-8000-00000000091'||n)::uuid,
  FALSE,CASE WHEN n IN(3,4) THEN ARRAY['DEMO-A']::text[] ELSE NULL::text[] END
 FROM generate_series(1,7) n;
 INSERT INTO public.candidate_profiles(id)
- VALUES ('00000000-0000-4000-8000-000000000921');
+ VALUES ('00000000-0000-4000-8000-000000000921'),('00000000-0000-4000-8000-000000000922');
 INSERT INTO public.recruitment_cases(row_no,candidate_profile_id,data)
  VALUES(1,'00000000-0000-4000-8000-000000000921',
- '{"id":"RC-DEMO-001","client":"DEMO-A","name":"Synthetic Person","candidateProfileId":"00000000-0000-4000-8000-000000000921","createdAt":"2026-12-19T00:00:00Z","stage":"Visa Issued","linkedVisaId":"V-DEMO-001"}'::jsonb);
+ '{"id":"RC-DEMO-001","client":"DEMO-A","name":"Synthetic Person A","candidateProfileId":"00000000-0000-4000-8000-000000000921","createdAt":"2026-12-19T00:00:00Z","stage":"Visa Issued","linkedVisaId":"V-DEMO-001"}'::jsonb),
+ (2,'00000000-0000-4000-8000-000000000922',
+ '{"id":"RC-DEMO-002","client":"DEMO-B","name":"Synthetic Person B","candidateProfileId":"00000000-0000-4000-8000-000000000922","createdAt":"2026-12-19T00:00:00Z","stage":"Visa Issued","linkedVisaId":"V-DEMO-002"}'::jsonb);
 INSERT INTO public.visa_records(row_no,data,linked_case_row_no)
- VALUES(1,'{"id":"V-DEMO-001","client":"DEMO-A","createdAt":"2026-12-19T00:00:00Z","linkedRecruitmentCaseId":"RC-DEMO-001","statusVisa":"UNUSED"}'::jsonb,1);
+ VALUES(1,'{"id":"V-DEMO-001","client":"DEMO-A","createdAt":"2026-12-19T00:00:00Z","linkedRecruitmentCaseId":"RC-DEMO-001","statusVisa":"UNUSED"}'::jsonb,1),
+ (2,'{"id":"V-DEMO-002","client":"DEMO-B","createdAt":"2026-12-19T00:00:00Z","linkedRecruitmentCaseId":"RC-DEMO-002","statusVisa":"UNUSED"}'::jsonb,2);
 INSERT INTO public.workspace_state(id,revision,meta,custom_stages)
  VALUES(1,1,'{"schemaVersion":4,"audit":[]}'::jsonb,'[]'::jsonb);
 DO $verify$
@@ -385,7 +388,7 @@ DECLARE payload jsonb; loaded jsonb; ret jsonb; actual bigint;
 BEGIN
  PERFORM set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000911","role":"authenticated"}',true);
  loaded:=public.safwat_workspace_load();
- IF (loaded->>'version')::int<>1 OR jsonb_array_length(loaded#>'{data,recruitmentCases}')<>1
+ IF (loaded->>'version')::int<>1 OR jsonb_array_length(loaded#>'{data,recruitmentCases}')<>2
    THEN RAISE EXCEPTION 'Owner initial RPC load failed'; END IF;
  payload:=jsonb_set(loaded->'data','{recruitmentCases,0,stage}','"Synthetic Updated"'::jsonb);
  ret:=public.safwat_workspace_save(1,payload);
@@ -409,14 +412,19 @@ BEGIN
    RAISE EXCEPTION 'Removing all visas was accepted';
  EXCEPTION WHEN SQLSTATE '22023' THEN NULL; END;
  IF (SELECT revision FROM public.workspace_state WHERE id=1)<>2
-   OR (SELECT count(*) FROM public.recruitment_cases)<>1
-   OR (SELECT count(*) FROM public.visa_records)<>1
+   OR (SELECT count(*) FROM public.recruitment_cases)<>2
+   OR (SELECT count(*) FROM public.visa_records)<>2
    THEN RAISE EXCEPTION 'Rejected mutations changed business data';END IF;
 
  -- Scoped editor sees assigned client but cannot save the entire workspace.
  PERFORM set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000913","role":"authenticated"}',true);
- IF jsonb_array_length(public.safwat_workspace_load()#>'{data,recruitmentCases}')<>1
-  THEN RAISE EXCEPTION 'Assigned client hidden from scoped editor';END IF;
+ loaded:=public.safwat_workspace_load();
+ IF jsonb_array_length(loaded#>'{data,recruitmentCases}')<>1
+   OR loaded#>>'{data,recruitmentCases,0,client}'<>'DEMO-A'
+   OR jsonb_array_length(loaded#>'{data,visaRecords}')<>1
+   OR loaded#>>'{data,visaRecords,0,client}'<>'DEMO-A'
+   OR jsonb_array_length(loaded#>'{data,meta,audit}')<>0
+  THEN RAISE EXCEPTION 'Scoped editor exposed other client or admin-only audit';END IF;
  BEGIN
    PERFORM public.safwat_workspace_save(2,payload);
    RAISE EXCEPTION 'Scoped editor changed global workspace';
@@ -424,8 +432,13 @@ BEGIN
 
  -- Viewer is read-only.
  PERFORM set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000914","role":"authenticated"}',true);
- IF jsonb_array_length(public.safwat_workspace_load()#>'{data,recruitmentCases}')<>1
-  THEN RAISE EXCEPTION 'Scoped viewer cannot read own client';END IF;
+ loaded:=public.safwat_workspace_load();
+ IF jsonb_array_length(loaded#>'{data,recruitmentCases}')<>1
+    OR loaded#>>'{data,recruitmentCases,0,client}'<>'DEMO-A'
+    OR jsonb_array_length(loaded#>'{data,visaRecords}')<>1
+    OR loaded#>>'{data,visaRecords,0,client}'<>'DEMO-A'
+    OR loaded#>>'{data,recruitmentCases,0,name}'<>'Synthetic Person A'
+  THEN RAISE EXCEPTION 'Scoped viewer can see another client or cannot read own client';END IF;
  BEGIN
    PERFORM public.safwat_workspace_save(2,payload);
    RAISE EXCEPTION 'Viewer changed workspace';
