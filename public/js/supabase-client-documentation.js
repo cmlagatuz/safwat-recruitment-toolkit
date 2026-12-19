@@ -917,19 +917,50 @@
       try{refreshFromLoaded(false);}catch(_){/* the user can use Refresh records */}
     }
   });
-  $('ctDownload').addEventListener('click',()=>{
+  let exportingPortable=false;
+  $('ctDownload').addEventListener('click',async()=>{
     if(!authenticated()||!state.client)return scrub();
+    if(exportingPortable)return;
+    const client=state.client,uid=window.firebase?.auth?.().currentUser?.uid;
+    exportingPortable=true;$('ctDownload').disabled=true;
+    const pdfDataByOrdinal={};let bytesTotal=0,missing=0;
+    const toBase64=async blob=>{
+      const bytes=new Uint8Array(await blob.arrayBuffer());
+      // Chunked conversion avoids exceeding the JS call-stack with 15 MB PDFs.
+      let text='';for(let i=0;i<bytes.length;i+=32768)
+        text+=String.fromCharCode(...bytes.subarray(i,i+32768));
+      return 'data:application/pdf;base64,'+btoa(text);
+    };
     try{
-      const html=core.exportHtml(window.DB,{
-        client:state.client,includeNames:true
-      });
+      const rows=core.tracking(window.DB,{client,includeNames:true,revealIdentifiers:true}).rows;
+      for(const row of rows){
+        if(!row.visaPdfAvailable)continue;
+        if(!authenticated()||state.client!==client||window.firebase?.auth?.().currentUser?.uid!==uid)
+          throw Error('Your account or client changed; no report was created.');
+        const visa=pdfVisaForOrdinal(row.ordinal);
+        if(!visa?.visaCopyStoragePath){missing++;continue;}
+        $('csStatus').textContent='Preparing portable report: retrieving visa PDF '+
+          (Object.keys(pdfDataByOrdinal).length+missing+1)+'…';
+        try{
+          const blob=await window.SafwatSupabase.viewVisaPdf(visa.visaCopyStoragePath);
+          if(blob.size>15*1024*1024 || bytesTotal+blob.size>45*1024*1024){missing++;continue;}
+          bytesTotal+=blob.size;
+          pdfDataByOrdinal[row.ordinal]=await toBase64(blob);
+        }catch(_){missing++;}
+      }
+      if(!authenticated()||state.client!==client||window.firebase?.auth?.().currentUser?.uid!==uid)
+        throw Error('The current account/client changed; report export cancelled.');
+      const html=core.exportHtml(window.DB,{client,includeNames:true,pdfDataByOrdinal});
       revoke();state.download=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
       const a=document.createElement('a');
-      a.download='Safwat-Applicants-'+state.client.replace(/[^a-z0-9_-]/gi,'-').slice(0,60)+'.html';
+      a.download='Safwat-Applicants-'+client.replace(/[^a-z0-9_-]/gi,'-').slice(0,60)+'.html';
       a.href=state.download;a.click();
-      $('csStatus').textContent='Downloaded '+state.client+
-        ' offline snapshot with passport and MOFA application numbers. Verify the intended recipient before sharing.';
+      $('csStatus').textContent='Downloaded confidential portable HTML with '+
+        Object.keys(pdfDataByOrdinal).length+' embedded visa PDF(s)'+
+        (missing?' ('+missing+' unavailable or excluded by the 45 MB size cap).':'')+
+        '. Anyone with this HTML can view included visas offline; share only with authorized recipients.';
     }catch(e){$('csStatus').textContent='Unable to export: '+e.message;}
+    finally{exportingPortable=false;$('ctDownload').disabled=false;}
   });
   const tab=document.querySelector('[data-tab="client-status"]');
   if(tab)tab.addEventListener('click',()=>{
