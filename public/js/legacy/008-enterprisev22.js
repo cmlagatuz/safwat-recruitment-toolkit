@@ -171,6 +171,7 @@ window.EntAuth = Auth;
    Auto-refreshes every 20s while modal is open.
    Auto-expires after 90s of no refresh (heartbeat).
    ========================================================= */
+const isSupabaseWorkspace = () => !!window.SafwatSupabaseBridge || /^\/(?:workspace|supabase-)/.test(window.location.pathname);
 const Locks = {
   LOCK_TTL_MS: 90000,
   HEARTBEAT_MS: 20000,
@@ -179,7 +180,7 @@ const Locks = {
   _listenerRef: null,
 
   // Supabase uses server-checked revisions, never retired Firebase record locks.
-  ready() { return !window.SafwatSupabaseBridge && window.EntSync && window.EntSync.fb && window.EntSync.status === 'connected'; },
+  ready() { return !isSupabaseWorkspace() && window.EntSync && window.EntSync.fb && window.EntSync.status === 'connected'; },
 
   _locksRef() {
     if (!this.ready()) return null;
@@ -214,7 +215,7 @@ const Locks = {
    * Returns: { acquired: true } or { acquired: false, heldBy: {name,email,since} }
    */
   async acquire(recordId, entity) {
-    if (window.SafwatSupabaseBridge) return { acquired: true, revisionControlled: true };
+    if (isSupabaseWorkspace()) return { acquired: true, revisionControlled: true };
     if (!this.ready()) return window._entCloudMode ? { acquired: false, error: 'Cloud locks are unavailable.' } : { acquired: true, offline: true };   // no sync — no locking
     if (!Auth.user) return { acquired: false, error: 'Sign in before editing.' };
 
@@ -304,7 +305,7 @@ const Locks = {
 
   /** Force-take a lock (admin only, for stale/abandoned records) */
   async forceOverride(recordId, entity) {
-    if (window.SafwatSupabaseBridge) { Toast.warn('Cloud revision protected','The Supabase workspace uses server revision checks, not legacy Firebase locks.'); return; }
+    if (isSupabaseWorkspace()) { Toast.warn('Cloud revision protected','The Supabase workspace uses server revision checks, not legacy Firebase locks.'); return; }
     if (!window.Session.can('admin')) { Toast.err('Admin only'); return; }
     if (!confirm('Force-override lock on ' + recordId + '?\n\nThe other user will lose their unsaved changes.')) return;
     const ref = this._locksRef().child(recordId);
@@ -322,7 +323,7 @@ const Locks = {
   },
 
   isLockedByOthers(recordId) {
-    if (window.SafwatSupabaseBridge) return null;
+    if (isSupabaseWorkspace()) return null;
     const lk = this.remoteLocks[recordId];
     if (!lk) return null;
     if (Auth.user && lk.uid === Auth.user.uid) return null;
@@ -342,7 +343,7 @@ function wrapOpenForm(fnName, entity) {
     const isNew = !idOrNull;
     // Call the original first so the modal opens synchronously
     const result = orig.call(this, idOrNull, ...rest);
-    if (window.SafwatSupabaseBridge) {
+    if (isSupabaseWorkspace()) {
       // Legacy abandoned RTDB locks are not authoritative for Supabase.
       document.querySelectorAll('#modalOverlay .ent-lock-banner').forEach(el=>el.remove());
       return result;
@@ -492,6 +493,11 @@ const UI = {
   },
 
   injectLockBanner(kind, opts) {
+    // Never show legacy Firebase locks on the Supabase workspace.
+    if (isSupabaseWorkspace()) {
+      document.querySelectorAll('#modalOverlay .ent-lock-banner').forEach(el => el.remove());
+      return;
+    }
     // Find the currently open modal body
     const modalBody = document.querySelector('#modalOverlay .modal-body') || document.querySelector('.modal-body');
     if (!modalBody) return;
@@ -514,6 +520,7 @@ const UI = {
   },
 
   setModalReadOnly(on) {
+    if (on && isSupabaseWorkspace()) return;
     const modal = document.getElementById('modalOverlay');
     if (!modal) return;
     modal.classList.toggle('ent-readonly-mode', on);
