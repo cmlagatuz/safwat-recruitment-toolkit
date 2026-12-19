@@ -20,3 +20,8 @@ jobs:
         env:
           SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
         run: node scripts/audit-live-rtdb.cjs
+
+      - name: Compare 3 uploaded-visa row exclusions without printing records
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: node scripts/audit-source-excluded-visa-chunks.cjs
