@@ -129,15 +129,20 @@
     const oldRec=EDITOR.rec,index=oldDb.recruitmentCases.indexOf(oldRec);
     if(index<0)return false;
     const latest=newDb.recruitmentCases[index];
-    if(!latest||latest.id!==oldRec.id||latest.client!==oldRec.client||
-       latest.candidateProfileId!==oldRec.candidateProfileId||
-       String(latest.createdAt||'')!==String(oldRec.createdAt||''))return false;
-    if(JSON.stringify(latest)!==JSON.stringify(oldRec)){
+    // A cloud refresh may reorder the same client's cases. Use the permanent
+    // process identity instead of relying on array index or object instance.
+    const matches=newDb.recruitmentCases.filter(row=>row && row.id===oldRec.id &&
+      row.client===oldRec.client &&
+      String(row.candidateProfileId||'')===String(oldRec.candidateProfileId||''));
+    const resolved=matches.length===1?matches[0]:null;
+    if(!resolved)return false;
+    const authoritative=resolved;
+    if(JSON.stringify(authoritative)!==JSON.stringify(oldRec)){
       // Preserve the onscreen draft, but refuse to submit stale record data.
       EDITOR.stale=true;
       saveState(true,'This applicant changed in the cloud. Copy your draft and reopen the latest record before saving.');
     }
-    EDITOR.rec=latest;
+    EDITOR.rec=authoritative;
     return true;
   }
   function invalidateContext(reason){
@@ -160,8 +165,17 @@
       const echo=replaced&&ownSaveEcho(observedDb,db);
       const rebased=replaced&&!lostAccess&&!accessChanged&&!scopeChanged&&!echo&&
         rebaseSupabaseEditor(observedDb,db);
+      // A transient cloud refresh must not dismiss an open unsaved draft.
+      // Keep the editor visible but disable saving if its identity cannot
+      // be verified in the new snapshot. Actual sign-out/scope loss closes it.
+      const protectedDraft=!!window.SafwatSupabaseBridge&&!!EDITOR&&replaced&&
+        !lostAccess&&!accessChanged&&!scopeChanged&&!echo&&!rebased;
+      if(protectedDraft){
+        EDITOR.stale=true;
+        saveState(true,'The cloud replaced this applicant while you were editing. Your draft remains visible; copy it and reopen to save safely.');
+      }
       observedAccess=authority; observedDb=db; observedScope=scope;
-      if(lostAccess||accessChanged||scopeChanged||(replaced&&!echo&&!rebased))
+      if(lostAccess||accessChanged||scopeChanged||(replaced&&!echo&&!rebased&&!protectedDraft))
         invalidateContext(lostAccess||accessChanged?'access':'database');
     }finally{ checkingContext=false; }
   }
