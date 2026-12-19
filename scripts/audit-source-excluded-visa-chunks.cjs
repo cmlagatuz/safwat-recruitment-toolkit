@@ -37,6 +37,13 @@ async function main(){
   return {group,n:rows.length,sha256:digest(rows)};
  });
  console.log('SAFWAT_VISA_GROUP25 '+JSON.stringify({revision:before,groups}));
+ const rows=[];
+ for(let i=1776;i<=1825;i++){
+  if(EXCLUDED.includes(i))continue;
+  rows.push({row:i,sha256:digest(visas[i-1])});
+ }
+ console.log('SAFWAT_VISA_ROW_DIGESTS '+JSON.stringify({revision:before,rows}));
+
 
 }
 if(require.main===module)main().catch(e=>{console.error('Read-only exclusion audit failed: '+String(e.message||e));process.exitCode=1;});
