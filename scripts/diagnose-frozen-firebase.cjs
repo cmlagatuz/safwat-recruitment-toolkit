@@ -42,15 +42,15 @@ async function main(){
   return Object.entries(record||{})
    .filter(([key])=>!dropIdentity||key!=='candidateProfileId')
    .sort(([a],[b])=>a<b?-1:a>b?1:0)
-   .map(([k,v])=>k+'\\x1f'+(v===null||v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v)))
-   .join('\\x1e');
+   .map(([k,v])=>k+'\x1f'+(v===null||v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v)))
+   .join('\x1e');
  }
  const chunks={};
  for(const [key,dropIdentity] of [['recruitmentCases',true],['visaRecords',false]]){
   chunks[key]=[];
   const records=db[key]||[];
   for(let i=0;i<records.length;i+=250){
-   const payload=records.slice(i,i+250).map(row=>rowSignature(row,dropIdentity)).join('\\x1d');
+   const payload=records.slice(i,i+250).map(row=>rowSignature(row,dropIdentity)).join('\x1d');
    chunks[key].push(crypto.createHash('md5').update(payload).digest('hex'));
   }
  }
@@ -61,12 +61,12 @@ async function main(){
   const hashes=keys.map(key=>{
    const joined=rows.map(rec=>{
     const v=rec?.[key];return v===null||v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v);
-   }).join('\\x1d');
+   }).join('\x1d');
    return key+'='+crypto.createHash('md5').update(joined).digest('hex');
   });
   console.log('SAFWAT_FIELD_MD5 '+kind+' '+hashes.join(';'));
   const idValues=rows.map(row=>String(row?.id??''));
-  const md5=v=>crypto.createHash('md5').update(v.join('\\x1d')).digest('hex');
+  const md5=v=>crypto.createHash('md5').update(v.join('\x1d')).digest('hex');
   console.log('SAFWAT_ID_SET '+kind+' size='+idValues.length+';ordered='+md5(idValues)+';sorted='+md5(idValues.slice().sort()));
 
  }
