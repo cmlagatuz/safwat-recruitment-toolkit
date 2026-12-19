@@ -192,7 +192,7 @@
     state.page=0;renderRows();
   });
 
-  const headers=displayColumns.concat([['visaPdf','Visa PDF'],['action','Actions']]);
+  const headers=displayColumns.concat([['visaPdf','View Visa'],['action','Actions']]);
   for(const [key,label] of headers){
     const th=node('th',label);th.scope='col';
     if(key==='agency')th.classList.add('ct-team-header');
@@ -244,6 +244,10 @@
   inlineEditor.hidden=true;
   inlineEditor.setAttribute('aria-label','Edit applicant details');
   profile.insertBefore(inlineEditor,profileBody);
+  const globalUpload=node('div',undefined,'ct-pdf-upload-global');
+  globalUpload.id='ctPdfUploadGlobal'; globalUpload.hidden=true;
+  globalUpload.setAttribute('role','status');globalUpload.setAttribute('aria-live','polite');
+  portal.prepend(globalUpload);
   const caseOverlay=$('rcOverlay');
   const overlayHome=caseOverlay?.parentNode||document.body;
   const overlayNext=caseOverlay?.nextSibling||null;
@@ -337,6 +341,9 @@
   let visaPdfUploadActive=false;
   function pdfUploadStage(stage){
     const indicator=$('ctPdfUploadProgress');
+    const persistent=$('ctPdfUploadGlobal');
+    if(persistent){ persistent.hidden=!stage; persistent.setAttribute('aria-busy',stage?'true':'false');
+      persistent.textContent=stage ? ({preparing:'Preparing secure PDF upload…',verifying:'Verifying staff permissions…',uploading:'Uploading PDF to private Supabase Storage…',linking:'Linking PDF and saving visa record…',saved:'PDF saved. Refreshing records…',cleanup:'Removing unlinked PDF…'}[stage]||'Processing visa PDF…') : ''; }
     if(!indicator)return;
     const labels={preparing:'Preparing secure PDF upload…',verifying:'Verifying staff permissions…',
       uploading:'Uploading PDF to private Supabase Storage…',
@@ -554,7 +561,8 @@
     ]);
   }
   function refreshFromLoaded(force) {
-    if(!authenticated()||!state.client||inlineActive()||visaPdfUploadActive)return;
+    if(!authenticated()||!state.client||inlineActive()||visaPdfUploadActive||
+       $('rcOverlay')?.classList.contains('open'))return;
     const stamp=sourceSignature();
     if(!force && stamp===state.sourceSignature)return;
     const screen=state.screen,ordinal=state.ordinal,client=state.client;
@@ -607,7 +615,7 @@
       for(const [key] of displayColumns)tr.append(tableCell(row,key));
       const pdfCell=node('td',undefined,'ct-visa-pdf-cell');
       if(row.visaPdfAvailable){
-        const pdfBtn=node('button','View Visa PDF','ct-visa-pdf-link');
+        const pdfBtn=node('button','View','ct-visa-pdf-link');
         pdfBtn.type='button';pdfBtn.dataset.ctPdfOrdinal=String(row.ordinal);
         pdfBtn.setAttribute('aria-label','View visa PDF for '+row.reference);
         pdfCell.append(pdfBtn);
@@ -743,7 +751,7 @@
         ? 'Private visa PDF available for authorized viewing.'
         : 'No private visa PDF attached. You can upload a new PDF to this linked visa.';
       if(row.visaPdfAvailable){
-        const viewBtn=node('button','View Visa PDF','ct-manage-action');
+        const viewBtn=node('button','View','ct-manage-action');
         viewBtn.type='button';viewBtn.addEventListener('click',()=>viewVisaPdf(index));
         pdfTools.append(viewBtn);
       }
@@ -759,6 +767,7 @@
       }
     }
     visaCard.append(pdfTools,pdfStatus,uploadProgress);
+    if(visaPdfUploadActive)pdfUploadStage('uploading');
     card('Flight Information',[
       ['Deployment Date',row.confirmedFlight],
       ['Arrived in Saudi Arabia',row.arrival]
@@ -800,7 +809,12 @@
   $('ctAddApplicant').addEventListener('click',()=>{
     if(!editable()||!state.client)return;
     if(typeof window._entEditCase!=='function'){$('csStatus').textContent='Candidate editor unavailable. Try R-02.';return;}
-    window._entEditCase(null);
+    // The shared editor also accepts a new record. Keep it in the existing
+    // R-05 project rather than relying on the R-02 backdrop being visible.
+    const result=window._entEditCase(null);
+    if(result===false||!$('rcOverlay')?.classList.contains('open')){
+      $('csStatus').textContent='Unable to open Add Applicant. Use R-02 and retry.';return;
+    }
     const input=$('rc_client');if(input&&$('rcOverlay')?.classList.contains('open')){input.value=state.client;input.dispatchEvent(new Event('input',{bubbles:true}));}
   });
   $('ctEditApplicant').addEventListener('click',()=>{
@@ -929,7 +943,7 @@
     if(authenticated() && panel.classList.contains('active'))restoreRoute();
   });
   new MutationObserver(()=>{
-    if(!panel.classList.contains('active'))closeInlineEditor();
+    if(!panel.classList.contains('active')&&inlineActive())closeInlineEditor();
   }).observe(panel,{attributes:true,attributeFilter:['class']});
   new MutationObserver(()=>{
     const now=authenticated();
