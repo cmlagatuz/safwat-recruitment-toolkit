@@ -32,7 +32,7 @@ function fixture(customData){
  return{root,backend,user,staff,saved,advance:ms=>time+=ms,failRead:v=>failRead=v,allow:v=>allowed=v,login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
- assert.match(html,/<script src="\/js\/supabase-backend\.js"/);
+ assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261219-phase2-lock-edit-pdf1"/);
  assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261218-cutover1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
