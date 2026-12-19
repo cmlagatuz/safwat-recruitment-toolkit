@@ -18,6 +18,14 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+## 2026-12-19 — Strict $0 operating constraint and verified Supabase staging
+- **Owner decision:** development must use **only $0/free-tier resources**; no charge, plan upgrade, paid overage, paid addon, paid connector, purchased license or provider activation may be authorized. When a feature cannot be delivered free, defer it and report the free-tier blocker without switching on billing.
+- Safwat Al Khaleej Company Supabase organization `kukmqxsyxvfeewuzugkr` remains on **Free**, and has **exactly two** active Free projects: production `vmpgfvudnkuxqqwgyorh` and isolated synthetic-only **Safwat HRMS Staging** `xrcdzupcjydowwdilmlh` in `ap-south-1`. Connected Supabase management quoted **USD $0/month** for creating the second project; it is active and verified. No branch compute or paid project created.
+- Real staging Postgres 17 test ran `docs/HRMS_PHASE2_STAGING_SCHEMA.sql` (7 private HRMS tables), and `tests/hrms-phase2-staging.sql` passed FK, client isolation, immutability, effective assignment, default deny and rollback. All 7 HRMS tables have RLS enabled, no anonymous/authenticated table grants or schema USAGE, and zero synthetic persisted employees/assignments/clients after rollback. Synthetic public candidate/case stubs now have RLS and no browser grants. Existing production data and Firebase Hosting were untouched.
+- Budget-first implementation order: reuse existing GitHub/Firebase/Supabase Free capacity and local/synthetic CI; no paid Supabase Pro (including leaked-password protection), PITR/add-on, managed extras, paid Microsoft 365 license, paid WhatsApp API notifications, SMS or new billable AI. These selected but cost-dependent features stay **deferred pending a genuinely $0 compliant mechanism**.
+- The staging project is deliberately not wired to the live site; only synthetic test records are permissible. Keep all staged source changes in draft PR #47 until separate production release approval. See `docs/HRMS_ZERO_COST_POLICY.md`.
+
+
 ### 2026-12-19 — Owner-locked HRMS Phase 2 staging (draft PR #47, not production)
 - The owner locked HRMS v1.0 scope at **106 included/95 excluded or deferred**, and authorized Phase 2 development but still requires a separate production release approval. Payroll, attendance, leave and client billing are excluded; do not introduce them indirectly. See `docs/HRMS_TRANSFORMATION.md` and `docs/HRMS_PHASE2_STABILIZATION.md`.
 - Read-only Supabase project baseline remains revision 2/schema 4: 2,202 cases and permanent candidate profiles, 2,671 visas, 1,216 normalized valid visa FKs, 9 historical case-side cross-client raw links plus 10 quarantined visa-side refs (9 cross-client, 1 one-way), 33 distinct case labels/48 visa labels (not 48 verified clients). No production record, identity, role, RLS or Storage object changed.

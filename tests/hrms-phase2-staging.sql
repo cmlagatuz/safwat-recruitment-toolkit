@@ -24,6 +24,11 @@ BEGIN
  WHERE n.nspname='safwat_private' AND c.relname LIKE 'hrms_%'
  AND c.relkind='r' AND NOT c.relrowsecurity;
  IF missing<>0 THEN RAISE EXCEPTION 'HRMS tables lack RLS';END IF;
+ IF EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname IN ('candidate_profiles','recruitment_cases') AND NOT c.relrowsecurity)
+ THEN RAISE EXCEPTION 'Public synthetic stubs lack RLS';END IF;
+ IF has_table_privilege('anon','public.candidate_profiles','select')
+ OR has_table_privilege('authenticated','public.recruitment_cases','select')
+ THEN RAISE EXCEPTION 'Synthetic public recruitment stubs accessible without reviewed role policies';END IF;
  IF (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
      WHERE n.nspname='safwat_private' AND c.relkind='r' AND c.relname LIKE 'hrms_%')<>7
  THEN RAISE EXCEPTION 'Expected exactly 7 single-responsibility HRMS tables';END IF;
