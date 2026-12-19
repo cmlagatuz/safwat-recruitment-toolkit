@@ -38,3 +38,9 @@
 #panel-client-status #ctProfile [hidden], #panel-client-status #ctTracker [hidden] { display:none!important; }
 @media(max-width:750px) { #panel-client-status #ctProfileBody { grid-template-columns:1fr; } #panel-client-status #ctProfile { padding:14px; } #panel-client-status .ct-profile-section dl { grid-template-columns:1fr; gap:4px; } #panel-client-status .ct-profile-section dt:not(:first-child) { margin-top:8px; } }
 @media print { body.cs-print #ctTracker, body.cs-print #ctProfile { display:none!important; visibility:hidden!important; } }
+
+/* R-05: honest indeterminate progress during private Supabase visa PDF upload. */
+.ct-pdf-upload-progress{margin:10px 0 14px;padding:10px 12px;border:1px solid rgba(36,154,142,.25);border-radius:9px;background:rgba(36,154,142,.07)}
+.ct-pdf-upload-progress[hidden]{display:none!important}
+.ct-pdf-upload-progress p{margin:0 0 8px;font-size:12px;font-weight:600}
+.ct-pdf-upload-progress progress{display:block;width:100%;height:13px;accent-color:#169f91}
