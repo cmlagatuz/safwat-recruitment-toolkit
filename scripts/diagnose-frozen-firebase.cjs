@@ -34,6 +34,7 @@ async function main(){
   baselineRevision:EXPECTED_VERSION,actualRevision:after,
   onlyRevisionChanged:before!==EXPECTED_VERSION&&digest(db)===EXPECTED_SOURCE_SHA256,
   businessDigestMatch:digest(db)===EXPECTED_SOURCE_SHA256,
+  actualSourceSha256:digest(db),
   sectionSha256:sectionHashes,
   counts,countsMatch:Object.keys(EXPECTED_COUNTS).every(name=>counts[name]===EXPECTED_COUNTS[name])
  }));
