@@ -42,8 +42,8 @@ test('Firebase cutover refuses late source edits at live deploy time',()=>{
  assert.match(workflow,/Verify the live Safwat entry point matches the committed source/);
  assert.match(workflow,/safwat-live-redirect\.headers/);
  assert.match(workflow,/public\/supabase-full\.html/);
- assert.match(verifier,/EXPECTED_VERSION=629/);
- assert.match(verifier,/EXPECTED_SOURCE_SHA256='fc96f1931a377aaa2f0adc8ed722332fb7962df05d8e697d04b54d1e3ad293d5'/);
+ assert.match(verifier,/EXPECTED_VERSION=631/);
+ assert.match(verifier,/EXPECTED_SOURCE_SHA256='4dc57f30a8694d757f2a5f3803c33f9ed732ebe82dfd26e7883a1a883b27234e'/);
  assert.match(verifier,/if\(before!==after\|\|after!==snapshot\?\.version\)/);
  assert.match(verifier,/if\(digest\(snapshot\.data\)!==EXPECTED_SOURCE_SHA256\)/);
  assert.doesNotMatch(verifier,/\.set\(|\.update\(|\.remove\(|delete\s+from/i);

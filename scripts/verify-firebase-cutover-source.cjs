@@ -1,12 +1,15 @@
 /* Read-only final cutover guard. Runs in GitHub Actions before Hosting release.
  * Never publishes candidate content or bypasses administrator permissions.
- * Fails closed if Firebase receives any edits after the verified 2026-12-18 audit.
+ * Fails closed if Firebase changes after the read-only v631 verification.
+ * The newer Supabase record, three private visa PDFs and 29 later target-side
+ * expiry-date/updatedAt edits are intentionally preserved; never reimport
+ * frozen legacy JSON over Supabase.
  */
 'use strict';
 const {JWT}=require('google-auth-library');
 const {digest}=require('./audit-live-rtdb.cjs');
-const EXPECTED_VERSION=629;
-const EXPECTED_SOURCE_SHA256='fc96f1931a377aaa2f0adc8ed722332fb7962df05d8e697d04b54d1e3ad293d5';
+const EXPECTED_VERSION=631;
+const EXPECTED_SOURCE_SHA256='4dc57f30a8694d757f2a5f3803c33f9ed732ebe82dfd26e7883a1a883b27234e';
 const EXPECTED_COUNTS=Object.freeze({recruitmentCases:2202,visaRecords:2671,campaigns:5,ceoCases:22});
 async function main(){
  const credential=process.env.SAFWAT_FIREBASE_SERVICE_ACCOUNT;
