@@ -166,7 +166,7 @@ const vendor=[
      };
      window.openVisaForm('VR-000001');
    });
-   await page.waitForSelector('#modalOverlay.open');
+   await page.waitForFunction(()=>document.getElementById('modalOverlay')?.style.display==='flex');
    assert.equal(await page.locator('#modalOverlay .ent-lock-banner').count(),0,
      'Supabase visa editor must not display abandoned Firebase locks');
    assert.equal(await page.locator('#entLockForceBtn').count(),0,
