@@ -55,6 +55,18 @@ async function main(){
   }
  }
  console.log('SAFWAT_FINGERPRINT_CHUNKS '+JSON.stringify(chunks));
+ for(const kind of ['recruitmentCases','visaRecords']){
+  const rows=db[kind]||[];
+  const keys=[...new Set(rows.flatMap(rec=>Object.keys(rec||{})))].filter(k=>k!=='candidateProfileId').sort();
+  const hashes=keys.map(key=>{
+   const joined=rows.map(rec=>{
+    const v=rec?.[key];return v===null||v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v);
+   }).join('\\x1d');
+   return key+'='+crypto.createHash('md5').update(joined).digest('hex');
+  });
+  console.log('SAFWAT_FIELD_MD5 '+kind+' '+hashes.join(';'));
+ }
+
  if(before!==after||after!==envelope?.version)throw Error('Source was modified during read-only verification');
 }
 main().catch(e=>{console.error('SAFWAT_FREEZE_DIAGNOSTIC_ERROR '+String(e.message||e));process.exitCode=1;});
