@@ -71,9 +71,10 @@
       "kind": "js",
       "path": "public/js/legacy/008-enterprisev22.js",
       "sourceLine": 6148,
-      "sha256": "e29f852e188d98ed87c725ba7f958fcf011e3f677b019de8151b2a931e71b390",
-      "lines": 557,
-      "title": "enterprisev22"
+      "sha256": "c3bedf9e63f2281cc0c823b26ce85e610775c0f7fccdc13a918dc82379a2483d",
+      "lines": 565,
+      "title": "enterprisev22",
+      "revisionNote": "Phase 2 release gate: no stale Firebase lock in Supabase; preserve active candidate draft across same-actor verified profile/DB refresh while rejecting changed business content."
     },
     {
       "kind": "js",
@@ -911,10 +912,10 @@
       "kind": "js",
       "path": "public/js/legacy/070-editcaseformv330.js",
       "sourceLine": 19615,
-      "sha256": "ed822dae9292a79e373fc927c832c14491efb4e4e92cb34a12722bfe296a4981",
-      "lines": 452,
+      "sha256": "e41e003244883345f4c05a04ed9ae775ea7cbb25a2704eee0653701ca547d0e3",
+      "lines": 484,
       "title": "editcaseformv330",
-      "revisionNote": "2026-12-16: Removed duplicate Medical Fit Date control; preserved legacy-only results without modifying stored historical fields."
+      "revisionNote": "Phase 2 release gate: no stale Firebase lock in Supabase; preserve active candidate draft across same-actor verified profile/DB refresh while rejecting changed business content."
     },
     {
       "kind": "css",
