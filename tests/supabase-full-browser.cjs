@@ -157,6 +157,62 @@ const vendor=[
    assert.equal(await page.locator('#wsQualitySearch').inputValue(),'','Role downgrade clears the previous admin-only search');
    await page.evaluate(()=>{ window.EntRbac.myRecord.verifiedRole='super_admin'; document.body.classList.toggle('synthetic-role-transition'); });
    await page.waitForFunction(()=>!document.getElementById('wsDataQualityNav').hidden);
+   // Regress the live Supabase route, not just an isolated form. Retired
+   // Firebase locks must never block R-01 or show a phantom Force override.
+   await page.evaluate(()=>{
+     window.EntLocks.remoteLocks['VR-000001']={
+       uid:'synthetic-other-actor',name:'Other test user',
+       since:0,expires:Date.now()+60000
+     };
+     window.openVisaForm('VR-000001');
+   });
+   await page.waitForSelector('#modalOverlay.open');
+   assert.equal(await page.locator('#modalOverlay .ent-lock-banner').count(),0,
+     'Supabase visa editor must not display abandoned Firebase locks');
+   assert.equal(await page.locator('#entLockForceBtn').count(),0,
+     'Supabase revision protection replaces Force override');
+   assert.equal(await page.locator('#vf_fullName').isEnabled(),true,
+     'A verified administrator can edit without phantom legacy lock');
+   await page.evaluate(()=>window.closeModal());
+
+   await page.locator('[data-tab="client-status"]').first().click();
+   await page.waitForSelector('.cs-project');
+   await page.locator('.cs-project').filter({hasText:'DEMO CLIENT'}).first().click();
+   await page.locator('#ctRows [data-ct-ordinal]').first().click();
+   await page.waitForSelector('#ctEditApplicant:visible');
+   await page.locator('#ctEditApplicant').click();
+   await page.waitForSelector('#rcOverlay.open');
+   await page.locator('#rc_name').fill('UNSAVED SYNTHETIC DRAFT');
+   // The real system refreshes its server-verified profile object. A new
+   // profile object for the SAME verified person is not an authorization loss.
+   await page.evaluate(()=>{window.EntRbac.myRecord={...window.EntRbac.myRecord};});
+   await page.waitForTimeout(5700);
+   assert.equal(await page.locator('#rcOverlay.open').count(),1,
+     'R-05 editor must remain open beyond the reported five-second auto-close');
+   assert.equal(await page.locator('#rc_name').inputValue(),'UNSAVED SYNTHETIC DRAFT');
+   await page.locator('#ctEditApplicant').click();
+   await page.waitForFunction(()=>!document.getElementById('rcOverlay').classList.contains('open'));
+
+   // Storage SDK has no byte-level onprogress event. The indeterminate
+   // bar remains visible throughout actual async transfer and linking.
+   await page.evaluate(()=>{
+     window.SafwatSupabase.uploadAndLinkVisa=async(data,rev,id,file,report)=>{
+       report('verifying');report('uploading');
+       await new Promise(resolve=>{window.__resolveVisaUpload=resolve;});
+       report('linking');return {commit:{version:rev+1},storagePath:'visas/VR-000001/synthetic.pdf'};
+     };
+   });
+   await page.locator('#ctVisaPdfInput').setInputFiles({
+     name:'synthetic-visa.pdf',mimeType:'application/pdf',
+     buffer:Buffer.from('%PDF-1.4\\nSynthetic staging-only test document\\n')
+   });
+   await page.waitForSelector('#ctPdfUploadProgress:not([hidden])');
+   assert.match(await page.locator('#ctPdfUploadProgress').innerText(),/Uploading PDF/);
+   assert.equal(await page.locator('#ctPdfUploadProgress progress').getAttribute('value'),null,
+     'Do not report a fabricated transfer percentage');
+   await page.evaluate(()=>window.__resolveVisaUpload());
+   await page.waitForFunction(()=>document.getElementById('ctPdfUploadProgress')?.hidden===true);
+   assert.match(await page.locator('#ctPdfStatus').innerText(),/uploaded to Supabase and linked/);
    const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});
    await page.locator('[data-tab="home"]').first().click();
    await page.locator('[data-appearance-picker]').first().selectOption('light');
