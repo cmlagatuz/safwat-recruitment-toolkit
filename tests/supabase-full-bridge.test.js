@@ -78,7 +78,9 @@ test('Supabase R-05 uses private cloud PDFs and preserves exact linked visa iden
  assert.match(html,/\/js\/supabase-client-documentation\.js/);
  assert.match(html,/\/js\/supabase-client-documentation-core\.js/);
  assert.match(ui,/await window\.SafwatSupabase\.viewVisaPdf\(visa\.visaCopyStoragePath\)/);
- assert.match(ui,/await window\.SafwatSupabase\.uploadAndLinkVisa\(raw,version,visa\.id,file\)/);
+ assert.match(ui,/await window\.SafwatSupabase\.uploadAndLinkVisa\(raw,version,visa\.id,file,phase=>/);
+ assert.match(ui,/ctPdfUploadProgress/);
+ assert.match(ui,/busyBar\.removeAttribute\('value'\)/);
  assert.match(ui,/window\.EntCloud\._activate\(remote\.data,false,remote\.version\)/);
  assert.match(core,/visaPdfAvailable: !!\(v && trim\(v\.visaCopyStoragePath\)/);
  assert.doesNotMatch(ui,/getFileHandle\(/);
