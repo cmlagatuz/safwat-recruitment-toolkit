@@ -53,3 +53,14 @@ jobs:
           client pg_restore -h 127.0.0.1 -U postgres -d hrms_recovered --no-owner /work/hrms-phase2-synthetic.backup
           client psql -h 127.0.0.1 -U postgres -d hrms_recovered -v ON_ERROR_STOP=1 -f tests/hrms-phase2-restore-verify.sql
           rm -f hrms-phase2-synthetic.backup
+      - name: Rehearse simulated signed-claim authorization and exact workspace CAS
+        env:
+          PGPASSWORD: local_fixture_only
+        run: |
+          set -euo pipefail
+          client() {
+            docker run --rm --network host -v "$PWD":/work -w /work -e PGPASSWORD postgres:17 "$@"
+          }
+          for file in tests/hrms-phase2-supabase-auth-contract.sql tests/hrms-phase2-supabase-cas-contract.sql; do
+            client psql -h 127.0.0.1 -U postgres -d hrms_stage -v ON_ERROR_STOP=1 -f "$file"
+          done
