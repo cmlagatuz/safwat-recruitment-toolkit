@@ -65,6 +65,10 @@ async function main(){
    return key+'='+crypto.createHash('md5').update(joined).digest('hex');
   });
   console.log('SAFWAT_FIELD_MD5 '+kind+' '+hashes.join(';'));
+  const idValues=rows.map(row=>String(row?.id??''));
+  const md5=v=>crypto.createHash('md5').update(v.join('\\x1d')).digest('hex');
+  console.log('SAFWAT_ID_SET '+kind+' size='+idValues.length+';ordered='+md5(idValues)+';sorted='+md5(idValues.slice().sort()));
+
  }
 
  if(before!==after||after!==envelope?.version)throw Error('Source was modified during read-only verification');
