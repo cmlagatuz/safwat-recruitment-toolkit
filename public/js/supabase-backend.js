@@ -162,12 +162,18 @@
     return unwrap(await db.storage.from(PDF_BUCKET).download(path),
       'Visa PDF download failed');
   }
-  async function uploadAndLinkVisa(dbData,expectedRevision,visaId,file){
+  async function uploadAndLinkVisa(dbData,expectedRevision,visaId,file,onStage){
+    // Only verified phases, not invented upload percentages: the Storage SDK
+    // does not expose transport-byte progress to this upload method.
+    const stage=name=>{if(typeof onStage==='function')try{onStage(name);}catch(_){}};
+    stage('verifying');
     await requireStaff('edit');
     if(!dbData||!Array.isArray(dbData.visaRecords))error('No current visa records.');
     const matches=dbData.visaRecords.filter(v=>v&&v.id===visaId);
     if(matches.length!==1)error('Visa record is missing or ambiguous.');
+    stage('uploading');
     const uploaded=await uploadVisaPdf(visaId,file);
+    stage('linking');
     const copy=JSON.parse(JSON.stringify(dbData));
     const visa=copy.visaRecords.find(v=>v&&v.id===visaId);
     visa.visaCopyStoragePath=uploaded.path;
@@ -176,8 +182,10 @@
     visa.visaCopyUploadedAt=uploaded.uploadedAt;
     try{
       const commit=await saveWorkspace(copy,expectedRevision);
+      stage('saved');
       return {commit,storagePath:uploaded.path};
     }catch(e){
+      stage('cleanup');
       // Editors can remove only their own still-unreferenced upload.
       // A failed removal is surfaced without claiming a complete rollback.
       const db=await instance();
