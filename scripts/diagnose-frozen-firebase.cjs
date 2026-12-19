@@ -37,6 +37,24 @@ async function main(){
   sectionSha256:sectionHashes,
   counts,countsMatch:Object.keys(EXPECTED_COUNTS).every(name=>counts[name]===EXPECTED_COUNTS[name])
  }));
+ const crypto=require('node:crypto');
+ function rowSignature(record,dropIdentity){
+  return Object.entries(record||{})
+   .filter(([key])=>!dropIdentity||key!=='candidateProfileId')
+   .sort(([a],[b])=>a<b?-1:a>b?1:0)
+   .map(([k,v])=>k+'\\x1f'+(v===null||v===undefined?'':typeof v==='object'?JSON.stringify(v):String(v)))
+   .join('\\x1e');
+ }
+ const chunks={};
+ for(const [key,dropIdentity] of [['recruitmentCases',true],['visaRecords',false]]){
+  chunks[key]=[];
+  const records=db[key]||[];
+  for(let i=0;i<records.length;i+=250){
+   const payload=records.slice(i,i+250).map(row=>rowSignature(row,dropIdentity)).join('\\x1d');
+   chunks[key].push(crypto.createHash('md5').update(payload).digest('hex'));
+  }
+ }
+ console.log('SAFWAT_FINGERPRINT_CHUNKS '+JSON.stringify(chunks));
  if(before!==after||after!==envelope?.version)throw Error('Source was modified during read-only verification');
 }
 main().catch(e=>{console.error('SAFWAT_FREEZE_DIAGNOSTIC_ERROR '+String(e.message||e));process.exitCode=1;});
