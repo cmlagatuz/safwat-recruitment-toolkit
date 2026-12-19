@@ -44,3 +44,12 @@
 .ct-pdf-upload-progress[hidden]{display:none!important}
 .ct-pdf-upload-progress p{margin:0 0 8px;font-size:12px;font-weight:600}
 .ct-pdf-upload-progress progress{display:block;width:100%;height:13px;accent-color:#169f91}
+
+/* Visible, reduced-motion-aware activity during verified Supabase Storage upload. */
+#panel-client-status .ct-pdf-upload-global:not([hidden]){display:block;position:sticky;top:10px;z-index:65;margin:8px 0;padding:11px 14px;border:1px solid #178b77;border-radius:8px;background:var(--paper-raised,#fff);color:var(--text,#173044);font-weight:700;box-shadow:0 3px 12px #0002}
+#panel-client-status .ct-pdf-upload-global:not([hidden])::after{content:'';display:block;height:6px;margin-top:9px;border-radius:8px;background:linear-gradient(90deg,#128876 0%,#87dfc9 45%,#128876 90%);background-size:200% 100%;animation:ct-upload-activity 1.4s linear infinite}
+#panel-client-status .ct-pdf-upload-progress:not([hidden]) progress:indeterminate{background:#cee8e1;overflow:hidden}
+#panel-client-status .ct-pdf-upload-progress:not([hidden]) progress:indeterminate::-webkit-progress-bar{background:#cee8e1}
+#panel-client-status .ct-pdf-upload-progress:not([hidden]) progress:indeterminate::-webkit-progress-value{background:#128876}
+@keyframes ct-upload-activity{from{background-position:200% 0}to{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){#panel-client-status .ct-pdf-upload-global:not([hidden])::after{animation:none;background:#128876}}
