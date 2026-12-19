@@ -71,9 +71,10 @@
       "kind": "js",
       "path": "public/js/legacy/008-enterprisev22.js",
       "sourceLine": 6148,
-      "sha256": "e29f852e188d98ed87c725ba7f958fcf011e3f677b019de8151b2a931e71b390",
-      "lines": 557,
-      "title": "enterprisev22"
+      "sha256": "c3bedf9e63f2281cc0c823b26ce85e610775c0f7fccdc13a918dc82379a2483d",
+      "lines": 565,
+      "title": "enterprisev22",
+      "revisionNote": "Phase 2 release gate: no stale Firebase lock in Supabase; preserve active candidate draft across same-actor verified profile/DB refresh while rejecting changed business content."
     },
     {
       "kind": "js",
@@ -669,17 +670,19 @@
       "kind": "js",
       "path": "public/js/legacy/055-sponsorandeditfixv2911.js",
       "sourceLine": 16482,
-      "sha256": "d764f1699e1b4329e553fac248a0d8a4b4189a022209d4abd863efc53fdb6c6b",
-      "lines": 260,
-      "title": "sponsorandeditfixv2911"
+      "sha256": "ed92deb7b8a13fa17de1d910d9ec89815882ed6d7be8fb16059d717a9dedd17d",
+      "lines": 264,
+      "title": "sponsorandeditfixv2911",
+      "revisionNote": "Phase 2: disable implicit background record mutation under Supabase; retain explicit editor saves and old Firebase legacy paths."
     },
     {
       "kind": "js",
       "path": "public/js/legacy/056-autoexpirev2912.js",
       "sourceLine": 16769,
-      "sha256": "8ddbbddc763d935660fa3ddce903e409e55744129513c7fefedc1705be24bec5",
-      "lines": 91,
-      "title": "autoexpirev2912"
+      "sha256": "2b88b0204a5348cfc1a596756631396bcee0543a3dccf7d1fe54d16d68289cfb",
+      "lines": 94,
+      "title": "autoexpirev2912",
+      "revisionNote": "Phase 2: disable implicit background record mutation under Supabase; retain explicit editor saves and old Firebase legacy paths."
     },
     {
       "kind": "css",
@@ -909,10 +912,10 @@
       "kind": "js",
       "path": "public/js/legacy/070-editcaseformv330.js",
       "sourceLine": 19615,
-      "sha256": "ed822dae9292a79e373fc927c832c14491efb4e4e92cb34a12722bfe296a4981",
-      "lines": 452,
+      "sha256": "e41e003244883345f4c05a04ed9ae775ea7cbb25a2704eee0653701ca547d0e3",
+      "lines": 484,
       "title": "editcaseformv330",
-      "revisionNote": "2026-12-16: Removed duplicate Medical Fit Date control; preserved legacy-only results without modifying stored historical fields."
+      "revisionNote": "Phase 2 release gate: no stale Firebase lock in Supabase; preserve active candidate draft across same-actor verified profile/DB refresh while rejecting changed business content."
     },
     {
       "kind": "css",
@@ -1167,9 +1170,10 @@
       "kind": "js",
       "path": "public/js/legacy/088-safwatv450.js",
       "sourceLine": 23918,
-      "sha256": "970153ce36f85d0aa388d73dc25b154871e93db726dba1c17226e660ea11a97e",
-      "lines": 161,
-      "title": "safwatv450"
+      "sha256": "f516dc4ca64abd0eef6f9611e00f9003af8cb075110c88f727bc571b2f79f55d",
+      "lines": 164,
+      "title": "safwatv450",
+      "revisionNote": "Phase 2: disable implicit background record mutation under Supabase; retain explicit editor saves and old Firebase legacy paths."
     },
     {
       "kind": "css",
@@ -1295,10 +1299,10 @@
       "kind": "js",
       "path": "public/js/legacy/098-clairestep1.js",
       "sourceLine": 25355,
-      "sha256": "9650960bedefc8b05a28cf999eaa45e333a3248f36ba033c2686042a851fe59d",
-      "lines": 553,
+      "sha256": "85c603c6d196a3a463e9792dbd099d8a012290a21ad39c7deee2e8a72b510770",
+      "lines": 611,
       "title": "clairestep1",
-      "revisionNote": "Register scoped cloud revision on load; see docs/SAVE_BASELINE_FIX.md."
+      "revisionNote": "Phase 2: acknowledge matching remote CAS revision despite post-load normalization while rejecting stale account and unrelated DB."
     },
     {
       "kind": "js",

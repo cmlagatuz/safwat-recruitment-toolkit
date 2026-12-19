@@ -9,8 +9,8 @@
   const normalize = value => String(value == null ? '' : value).trim().toUpperCase().replace(/\s+/g, ' ');
   const role = () => window.EntRbac?.myRecord?.role || 'viewer';
   const canEdit = () => signedIn() && ['editor', 'admin'].includes(role());
-  const labels = { home: 'Recruitment overview', handover: 'Deployment handover', visa: 'Visa inventory', pipeline: 'Recruitment pipeline', operations: 'Operations', 'client-status': 'Client status', offer: 'Offer creation', 'offer-signing': 'Offer signing', guide: 'Toolkit guide', database: 'Database' };
-  const descriptions = { handover: 'Client assignment handover and missing arrival or work start dates', visa: 'Visa slots, assignments and recorded deadlines', pipeline: 'Candidates, recruitment stages and employment details', operations: 'Client delivery, follow-ups and visa deadlines', 'client-status': 'Read-only client status snapshots and report exports', offer: 'Create employment offers from a template', 'offer-signing': 'Apply signature and stamp images to local PDF offers', 'applicant-package': 'Lossless applicant ZIP packaging and verified multipart restoration', guide: 'Find a tool and its workflow', database: 'Database, imports, data health and backups' };
+  const labels = { home: 'Recruitment overview', handover: 'Deployment handover', 'data-quality': 'Data quality review', visa: 'Visa inventory', pipeline: 'Recruitment pipeline', operations: 'Operations', 'client-status': 'Client status', offer: 'Offer creation', 'offer-signing': 'Offer signing', guide: 'Toolkit guide', database: 'Database' };
+  const descriptions = { handover: 'Client assignment handover and missing arrival or work start dates', 'data-quality': 'Admin-only historical client label and link review', visa: 'Visa slots, assignments and recorded deadlines', pipeline: 'Candidates, recruitment stages and employment details', operations: 'Client delivery, follow-ups and visa deadlines', 'client-status': 'Read-only client status snapshots and report exports', offer: 'Create employment offers from a template', 'offer-signing': 'Apply signature and stamp images to local PDF offers', 'applicant-package': 'Lossless applicant ZIP packaging and verified multipart restoration', guide: 'Find a tool and its workflow', database: 'Database, imports, data health and backups' };
   const scopeIds = { pipeline: 'wsPipelineScope', visa: 'wsVisaScope' };
   const scopes = { pipeline: null, visa: null };
   const wrappedGetters = new Set();
@@ -724,10 +724,12 @@
       window.CLAIRE.on('saved', event => { saveOutcome = String(event?.outcome || ''); refreshSync(); });
     }
     const status = window.CLAIRE.status();
-    let text = !status.dbLoaded ? 'No database loaded' : status.saving ? 'Saving changes' : status.queued ? 'Save queued' : status.unsavedChanges ? 'Unsaved changes' : status.lastWrittenVersion != null ? 'Cloud revision ' + status.lastWrittenVersion : status.cloudReady ? 'Cloud connected' : 'Save status';
+    // Connectivity is not a save acknowledgement. Show a cloud revision only
+    // after the revision-bearing workspace baseline or a confirmed CAS write.
+    let text = !status.dbLoaded ? 'No database loaded' : status.saving ? 'Saving changes' : status.queued ? 'Save queued' : status.unsavedChanges ? 'Unsaved changes' : status.baselineVerified === false ? 'Save baseline not verified' : status.lastWrittenVersion != null ? 'Cloud revision ' + status.lastWrittenVersion : status.loadedRevision != null ? 'Cloud revision ' + status.loadedRevision : status.cloudReady ? 'Cloud connected' : 'Save status';
     if (/^error:|^failed/.test(saveOutcome) && !status.saving) text = /conflict|another user|changed|baseline/i.test(saveOutcome) ? 'Save conflict — review' : 'Save failed — review';
     control.hidden = false; if (control.textContent !== text) control.textContent = text;
-    control.dataset.state = status.saving ? 'saving' : /^Save (?:failed|conflict)/.test(text) ? 'error' : status.unsavedChanges || status.queued ? 'pending' : 'idle';
+    control.dataset.state = status.saving ? 'saving' : /^Save (?:failed|conflict)/.test(text) ? 'error' : status.unsavedChanges || status.queued || status.baselineVerified === false ? 'pending' : 'idle';
     control.onclick = () => { if (signedIn() && typeof window.CLAIRE?.open === 'function') window.CLAIRE.open('status'); };
   }
   function session() {

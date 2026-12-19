@@ -101,7 +101,7 @@ test('CLAIRE save path uses the loader revision even when its matching watcher n
   // Execute the actual persistence section; omit unrelated assistant UI setup.
   const end = source.indexOf('  /* =====================================================================\n     2) EVENTS');
   assert.ok(end > 0);
-  const context = { window, SafwatPersistence: P, firebase: { auth: () => ({currentUser: {uid:'editor',email:'editor@example.test'}}), database: () => ({ref: () => ref}) }, localStorage:{getItem:()=>null}, document:{addEventListener(){}}, navigator:{onLine:true}, console, setTimeout:()=>0, clearTimeout(){}, performance };
+  const context = { window, SafwatPersistence: P, firebase: { auth: () => ({currentUser: {uid:'editor',email:'editor@example.test'}}), database: () => ({ref: () => ref}) }, localStorage:{getItem:()=>null}, document:{body:{classList:{contains:className=>className==='ent-authenticated'}},addEventListener(){}}, navigator:{onLine:true}, console, setTimeout:()=>0, clearTimeout(){}, performance };
   vm.runInNewContext(source.slice(0,end) + '\nwindow.testSave = cloudWrite; })();', context);
   await window.testSave();
   assert.equal(ref.read().version, 8);

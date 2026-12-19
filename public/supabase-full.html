@@ -20,7 +20,7 @@
 <script src="/js/legacy/001-safwatperfgovernorv601.js"></script>
 <script src="/js/toolkit-core.js"></script>
 <script src="/js/persistence.js"></script>
-<script src="/js/supabase-backend.js"></script>
+<script src="/js/supabase-backend.js?v=20261219-phase2-lock-edit-pdf1"></script>
 <script src="/js/supabase-firebase-bridge.js?v=20261218-cutover1"></script>
 <script src="/js/legacy/002-initfirebaseearly.js"></script>
 
@@ -99,6 +99,7 @@
       <button class="tab" data-tab="offer"><span class="idx">F-01</span> Offer Letter Creation</button>
       <button class="tab" data-tab="offer-signing"><span class="idx">F-10</span> Offer Signing</button>
       <div class="navgroup-label">Administration</div>
+      <button class="tab" id="wsDataQualityNav" data-tab="data-quality" hidden><span class="idx">HR-02</span> Data Quality Review</button>
       <button class="tab active" data-tab="database"><span class="idx">R-00</span> Database</button>
       <div class="navgroup-label">Resources</div>
       <button class="tab" data-tab="guide"><span class="idx">R-04</span> Toolkit Guide</button>
@@ -179,6 +180,20 @@
         </div>
         <p id="wsHandoverStatus" class="ws-note" role="status">Load authorized recruitment records to view handover.</p>
         <div class="ws-table-scroll"><table class="ws-table ws-handover-table"><thead><tr><th scope="col">Client</th><th scope="col">Deployment-stage cases</th><th scope="col">KSA arrival recorded</th><th scope="col">Work start recorded</th><th scope="col">Action</th></tr></thead><tbody id="wsHandoverRows"></tbody></table></div>
+      </section>
+    </section>
+
+    <section class="panel" id="panel-data-quality" aria-label="HRMS administrative data quality review">
+      <div class="ws-home-head"><div><h2>Data quality &amp; client mapping</h2><p>Review authorized records before creating canonical clients or converting candidates to employees. No changes are saved on this page.</p></div></div>
+      <div class="ws-handover-toolbar"><button type="button" id="wsQualityRefresh" disabled>Recheck loaded records</button></div>
+      <div class="ws-handover-metrics" id="wsQualityMetrics" aria-label="Administrative data-quality metrics"></div>
+      <section class="ws-surface">
+        <h3>Client label review</h3>
+        <p class="ws-note">Names in existing cases and visas are historical text, not verified legal entities. Similar spellings are only suggestions, never automatic matches.</p>
+        <div class="ws-handover-filters"><label for="wsQualitySearch">Find client label<input id="wsQualitySearch" type="search" placeholder="Search authorized client labels" disabled autocomplete="off"></label></div>
+        <p class="ws-note" id="wsQualityStatus" role="status">Sign in with an approved unrestricted administrator account to review data quality.</p>
+        <div class="ws-table-scroll"><table class="ws-table ws-quality-table"><thead><tr><th scope="col">Recorded client labels</th><th scope="col">Recruitment cases</th><th scope="col">Visa records</th><th scope="col">Mapping status</th></tr></thead><tbody id="wsQualityRows"></tbody></table></div>
+        <p class="ws-note">Quarantined visa references are preserved for individual review. This page does not change client identities, visa links, Employee IDs or applicant records.</p>
       </section>
     </section>
 
@@ -1115,7 +1130,7 @@
 
 <script src="/js/legacy/006-enterpriselayer.js?v=20261218-cutover1"></script>
 <script src="/js/legacy/007-enterprisev21.js?v=20261218-cutover1"></script>
-<script src="/js/legacy/008-enterprisev22.js"></script>
+<script src="/js/legacy/008-enterprisev22.js?v=20261219-phase2-lock-edit-pdf1"></script>
 
 <script src="/js/legacy/009-hotfixv243.js"></script>
 
@@ -1353,9 +1368,9 @@
 
 <link rel="stylesheet" href="/css/legacy/028-make-sure-the-injected-fields-are-clearly-visible-in-the-single-v.css">
 
-<script src="/js/legacy/055-sponsorandeditfixv2911.js"></script>
+<script src="/js/legacy/055-sponsorandeditfixv2911.js?v=20261219-phase2-noauto1"></script>
 
-<script src="/js/legacy/056-autoexpirev2912.js"></script>
+<script src="/js/legacy/056-autoexpirev2912.js?v=20261219-phase2-noauto1"></script>
 
 <link rel="stylesheet" href="/css/legacy/029-entaddcandidatebtn-padding-10px-20px-important-background-17242f.css">
 
@@ -1464,7 +1479,7 @@
   <div id="rcBody"></div>
 </div></div>
 
-<script src="/js/legacy/070-editcaseformv330.js"></script>
+<script src="/js/legacy/070-editcaseformv330.js?v=20261219-phase2-lock-edit-pdf1"></script>
 
 <link rel="stylesheet" href="/css/legacy/044-input-cv-combo-padding-right-22px-important.css">
 <div id="cvComboPanel" role="listbox"></div>
@@ -1545,7 +1560,7 @@
 <link rel="stylesheet" href="/css/legacy/057-hide-every-legacy-duplicate-expirations-block-ours-is-v44exp.css">
 <script src="/js/legacy/087-safwatv440.js"></script>
 
-<script src="/js/legacy/088-safwatv450.js"></script>
+<script src="/js/legacy/088-safwatv450.js?v=20261219-phase2-noauto1"></script>
 
 <link rel="stylesheet" href="/css/legacy/058-v46repair-background-fff-border-1px-solid-e0d8c4-border-left-4px.css">
 <script src="/js/legacy/089-safwatv460.js"></script>
@@ -1578,7 +1593,7 @@
 
 <script src="/js/legacy/097-globaldownloadfixv570.js"></script>
 
-<script src="/js/legacy/098-clairestep1.js"></script>
+<script src="/js/legacy/098-clairestep1.js?v=20261219-phase2-draft3"></script>
 
 <script src="/js/legacy/099-clairealigndatesv730.js"></script>
 
@@ -1597,10 +1612,10 @@
 <link rel="stylesheet" href="/css/client-status.css">
 <script src="/js/client-status-core.js"></script>
 <script src="/js/client-status.js"></script>
-<link rel="stylesheet" href="/css/client-documentation.css">
+<link rel="stylesheet" href="/css/client-documentation.css?v=20261219-phase2-lock-edit-pdf1">
 <script src="/js/supabase-client-documentation-core.js"></script>
 <script src="/js/visa-pdf-core.js"></script>
-<script src="/js/supabase-client-documentation.js?v=20261218-cutover1"></script>
+<script src="/js/supabase-client-documentation.js?v=20261219-phase2-lock-edit-pdf1"></script>
 <link rel="stylesheet" href="/css/client-portal-v2.css">
 <link rel="stylesheet" href="/css/client-bulk.css">
 <script src="/js/client-bulk-core.js"></script>
@@ -1616,7 +1631,9 @@
 <script src="/js/appearance.js?v=20261218-hrms1"></script>
 <dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button><button type="button" id="wsRecordEdit" hidden>Edit using existing form</button></dialog>
 <script src="/js/hrms-handover-core.js?v=20261218-hrms1"></script>
-<script src="/js/workspace.js?v=20261218-hrms1"></script>
+<script src="/js/workspace.js?v=20261219-phase2-draft1"></script>
+<script src="/js/hrms-client-review-core.js?v=20261219-phase2-draft1"></script>
+<script src="/js/hrms-data-quality.js?v=20261219-phase2-draft1"></script>
 <link rel="stylesheet" href="/css/offer-signing.css">
 <link rel="stylesheet" href="/css/document-workspace.css">
 <script src="/js/offer-signing-core.js"></script>
@@ -1631,7 +1648,7 @@
 <link rel="stylesheet" href="/css/executive-workspace.css">
 <script src="/js/executive-workspace.js"></script>
 <link rel="stylesheet" href="/css/enterprise-finish.css">
-<link rel="stylesheet" href="/css/hrms-workspace.css?v=20261218-hrms1">
+<link rel="stylesheet" href="/css/hrms-workspace.css?v=20261219-phase2-draft1">
 <script src="/js/interface-polish.js?v=20261218-hrms1"></script>
 <script src="/js/verified-access-status.js?v=20261218-cutover1"></script>
 </body>

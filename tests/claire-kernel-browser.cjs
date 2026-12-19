@@ -60,6 +60,11 @@ const assert = require('node:assert/strict');
   }
   try {
     const page = await setup();
+    const initialStatus=await page.evaluate(()=>CLAIRE.status());
+    assert.equal(initialStatus.baselineVerified,true,'Approved database has a verified initial baseline');
+    assert.equal(initialStatus.unsavedChanges,false,'Initial approved database is not dirty');
+    assert.equal(initialStatus.loadedRevision,0,'Loaded cloud revision is reported separately from writes');
+    assert.equal(initialStatus.lastWrittenVersion,null,'Reading an existing revision is not a local save');
     await page.evaluate(() => { Session.role = 'viewer'; });
     const elevated = await page.evaluate(() => CLAIRE.do('case.update', { id: 'RC-1', patch: { name: 'UNAUTHORIZED CHANGE' } }, { by: 'caller', role: 'admin' }));
     assert.equal(elevated.ok, false); assert.equal(elevated.code, 'forbidden');
@@ -93,6 +98,10 @@ const assert = require('node:assert/strict');
     assert.match(await page.locator('#clairePanel .body').innerText(), /PRIVATE-MISSING-CANDIDATE/);
     await page.evaluate(() => { window.oldFinding = document.querySelector('#clairePanel [data-open]'); });
     await revoke(page);
+    const signedOutStatus=await page.evaluate(()=>CLAIRE.status());
+    assert.equal(signedOutStatus.dbLoaded,false,'Signed-out state must not expose previous loaded database');
+    assert.equal(signedOutStatus.baselineVerified,false,'Signed-out state has no current verified baseline');
+    assert.equal(signedOutStatus.lastWrittenVersion,null,'Previous account save revision cleared on sign-out');
     assert.deepEqual(await page.evaluate(() => CLAIRE.journal()), []);
     assert.deepEqual(await page.evaluate(() => CLAIRE.findings()), []);
     assert.deepEqual(await page.evaluate(() => CLAIRE.usage()), {});
@@ -108,6 +117,14 @@ const assert = require('node:assert/strict');
     assert.equal(await page.evaluate(() => pendingWrites.length), 2);
     assert.equal((await page.evaluate(() => CLAIRE.undo(actionResult.journalId))).ok, false);
     await newSession(page);
+    const newSessionStatus=await page.evaluate(()=>CLAIRE.status());
+    assert.equal(newSessionStatus.unsavedChanges,false,'Fresh actor must not inherit old account dirty baseline');
+    assert.equal(newSessionStatus.lastWrittenVersion,null,'New actor must not inherit previous account save');
+    assert.equal(newSessionStatus.baselineVerified,true,'New actor gets its own loaded object baseline');
+    await page.evaluate(()=>{DB.recruitmentCases[0].stage='SYNTHETIC CHANGED STAGE';});
+    assert.equal(await page.evaluate(()=>CLAIRE.status().unsavedChanges),true,'Uncommitted changes must still be detected');
+    await page.evaluate(()=>{DB.recruitmentCases[0].stage='MEDICAL';});
+    assert.equal(await page.evaluate(()=>CLAIRE.status().unsavedChanges),false,'Reverted changes are not dirty');
     assert.deepEqual(await page.evaluate(() => CLAIRE.journal()), []);
     assert.deepEqual(await page.evaluate(() => CLAIRE.findings()), []);
     assert.equal(await page.evaluate(() => CLAIRE.scan()), 0);
@@ -132,6 +149,42 @@ const assert = require('node:assert/strict');
       assert.doesNotMatch(await race.locator('#clairePanel').innerText(), /PRIVATE-A-CANDIDATE|PRIVATE-A-PENDING-EDIT/);
       await race.close();
     }
+    // Normal cloud echo: another registered object with the exact acknowledged
+    // payload must NOT turn a successful write into a false session-change error.
+    const echo = await setup();
+    await echo.evaluate(() => {
+      window.echoResult=undefined;
+      CLAIRE.do('case.update',{id:'RC-1',patch:{name:'AUTHORIZED-ECHO-WRITE'}},{by:'Synthetic A'})
+        .then(v=>{window.echoResult=v;});
+    });
+    await echo.waitForFunction(()=>pendingWrites.length===1);
+    await echo.evaluate(()=>{
+      window.DB=JSON.parse(JSON.stringify(pendingWrites[0].snapshot));
+      finishWrite(0);
+    });
+    await echo.waitForFunction(()=>window.echoResult!==undefined);
+    assert.equal(await echo.evaluate(()=>window.echoResult.ok),true,'Identical cloud echo must be accepted as committed');
+    assert.equal(await echo.evaluate(()=>DB.recruitmentCases[0].name),'AUTHORIZED-ECHO-WRITE');
+    await echo.close();
+
+    // A different local DB replacement under the same actor must NOT be
+    // mistaken for the server echo; its pending result must be rejected.
+    const replaced = await setup();
+    await replaced.evaluate(()=>{
+      window.replaceResult=undefined;
+      CLAIRE.do('case.update',{id:'RC-1',patch:{name:'PENDING-REPLACED-WRITE'}},{by:'Synthetic A'})
+        .then(v=>{window.replaceResult=v;});
+    });
+    await replaced.waitForFunction(()=>pendingWrites.length===1);
+    await replaced.evaluate(()=>{
+      window.DB={meta:{different:true},recruitmentCases:[{id:'RC-1',name:'DIFFERENT-DATABASE'}],visaRecords:[]};
+      finishWrite(0);
+    });
+    await replaced.waitForFunction(()=>window.replaceResult!==undefined);
+    assert.equal(await replaced.evaluate(()=>window.replaceResult.ok),false,'Unrelated DB replacement must invalidate acknowledgement');
+    assert.equal(await replaced.evaluate(()=>DB.recruitmentCases[0].name),'DIFFERENT-DATABASE');
+    await replaced.close();
+
     assert.deepEqual(errors, []);
     assert.deepEqual(requests, [], 'All persistence remained inside the synthetic stub');
     console.log('CLAIRE kernel Chromium PASS: actual authorized action and undo, viewer role spoof rejection, findings/journal cleanup, unauthorized open/scan/action, and deferred write success/failure across revocation without stale journal or new-DB rollback. No live database calls.');

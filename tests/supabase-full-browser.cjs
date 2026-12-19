@@ -33,12 +33,13 @@ const vendor=[
    }));
    const visas=[{id:'VR-000001',client:'DEMO CLIENT',visaCategory:'ENGINEER',fullName:'SYNTHETIC CANDIDATE 0',
      sponsorId:'FAKE-123',visaDocumentNumber:'FAKE-789',passport:'SYNTHETIC-0',
-     linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'}];
+     linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',expirationDate:'2025-01-01',
+     candVisaIssuance:'2026-12-01',createdAt:'2026-12-17T00:00:00Z'}];
    cases[0].linkedVisaId='VR-000001';
    cases[1].linkedVisaId='VR-000002';
    visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
    let signedIn=false,revision=1,failWorkspace=false;
-   let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:3,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
+   let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:4,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
    window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;}};
    window.SafwatSupabase={
      currentUser:async()=>signedIn?user:null,profile:async()=>signedIn?profile:null,
@@ -99,6 +100,25 @@ const vendor=[
      window._entApplyUxPolish?.();
    });
    await page.waitForTimeout(16000);
+   const idleSaveStatus=await page.evaluate(()=>window.CLAIRE?.status?.());
+   assert.ok(idleSaveStatus?.dbLoaded,'Approved Supabase load should initialize save coordinator');
+   assert.equal(idleSaveStatus.loadedRevision,await page.evaluate(()=>window.__supabaseTest.currentVersion),
+     'Save indicator reflects the actual authenticated RPC revision, not a hardcoded fixture number');
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0,
+     'A current-schema authenticated workspace load and idle refresh must not perform unsolicited writes');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[0].statusVisa),'UNUSED',
+     'An expired recorded visa is not silently altered on Supabase hydration');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[0].sponsor),undefined,
+     'An absent historical sponsor is not backfilled automatically on Supabase');
+   assert.equal(await page.evaluate(()=>window.DB.visaRecords[0].candidateVisaDate),undefined,
+     'A historical visa date pair must not be silently synchronized on Supabase');
+   assert.equal(idleSaveStatus.baselineVerified,true,'Approved Supabase load has a verified baseline');
+   assert.equal(idleSaveStatus.lastWrittenVersion,null,'A server read is not a session write');
+   assert.equal(idleSaveStatus.unsavedChanges,false,'An untouched authenticated workspace should not show Unsaved changes after initial load and refresh');
+   await page.evaluate(()=>{window.DB.recruitmentCases[0]._syntheticUncommittedTest=true;});
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().unsavedChanges),true,'An actual uncommitted local edit must remain flagged');
+   await page.evaluate(()=>{delete window.DB.recruitmentCases[0]._syntheticUncommittedTest;});
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().unsavedChanges),false,'Reverted local edit must clear dirty status');
    assert.deepEqual(await page.evaluate(()=>{window.__roleObserver.disconnect();return window.__roleMutations;}),[],'Verified role and SUPER badge must remain unchanged through legacy timers and repeated profile refresh');
    const pathToWorkspace='safwat/databases/main';
    await page.evaluate(async p=>{
@@ -119,6 +139,80 @@ const vendor=[
    assert.equal(await page.evaluate(()=>window.DB.visaRecords[1].linkedRecruitmentCaseId),'[Link requires review]');
    assert.equal(await page.evaluate(()=>window.SafwatSupabaseBridge.protectedLinkCount()),2);
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases[0].candidateProfileId),'22222222-2222-4222-8222-000000000001');
+   await page.waitForFunction(()=>!document.getElementById('wsDataQualityNav').hidden);
+   await page.locator('#wsDataQualityNav').click();
+   await page.waitForFunction(()=>document.querySelectorAll('#wsQualityMetrics strong').length===6);
+   assert.deepEqual(await page.locator('#wsQualityMetrics strong').allTextContents(),['8','2','8','2','2','0'],
+     'Admin-only HR-02 counts remain based on authorized, protected records');
+   await page.locator('#wsQualitySearch').fill('other');
+   assert.equal(await page.locator('#wsQualityRows tr').count(),1);
+   assert.match(await page.locator('#wsQualityRows').innerText(),/OTHER CLIENT/);
+   assert.doesNotMatch(await page.locator('#panel-data-quality').innerText(),/SYNTHETIC-0|SYNTHETIC-1|FAKE-123/,
+     'Data quality review does not leak passports or sponsor IDs');
+   await page.locator('#wsQualitySearch').fill('');
+   // This is a presentation gate; server-enforced client RLS and RPC checks
+   // remain authoritative even if a malicious browser tampers with this UI.
+   await page.evaluate(()=>{ window.EntRbac.myRecord.verifiedRole='viewer'; document.body.classList.toggle('synthetic-role-transition'); });
+   await page.waitForFunction(()=>document.getElementById('wsDataQualityNav').hidden && document.querySelectorAll('#wsQualityMetrics strong').length===0);
+   assert.equal(await page.locator('#wsQualitySearch').inputValue(),'','Role downgrade clears the previous admin-only search');
+   await page.evaluate(()=>{ window.EntRbac.myRecord.verifiedRole='super_admin'; document.body.classList.toggle('synthetic-role-transition'); });
+   await page.waitForFunction(()=>!document.getElementById('wsDataQualityNav').hidden);
+   // Regress the live Supabase route, not just an isolated form. Retired
+   // Firebase locks must never block R-01 or show a phantom Force override.
+   await page.evaluate(()=>{
+     window.EntLocks.remoteLocks['VR-000001']={
+       uid:'synthetic-other-actor',name:'Other test user',
+       since:0,expires:Date.now()+60000
+     };
+     window.openVisaForm('VR-000001');
+   });
+   await page.waitForFunction(()=>document.getElementById('modalOverlay')?.style.display==='flex');
+   assert.equal(await page.locator('#modalOverlay .ent-lock-banner').count(),0,
+     'Supabase visa editor must not display abandoned Firebase locks');
+   assert.equal(await page.locator('#entLockForceBtn').count(),0,
+     'Supabase revision protection replaces Force override');
+   assert.equal(await page.locator('#vf_fullName').isEnabled(),true,
+     'A verified administrator can edit without phantom legacy lock');
+   await page.evaluate(()=>window.closeModal());
+
+   await page.locator('[data-tab="client-status"]').first().click();
+   await page.waitForSelector('.cs-project');
+   await page.locator('.cs-project').filter({hasText:'DEMO CLIENT'}).first().click();
+   await page.locator('#ctRows [data-ct-ordinal]').first().click();
+   await page.waitForSelector('#ctEditApplicant:visible');
+   await page.locator('#ctEditApplicant').click();
+   await page.waitForSelector('#rcOverlay.open');
+   await page.locator('#rc_name').fill('UNSAVED SYNTHETIC DRAFT');
+   // The real system refreshes its server-verified profile object. A new
+   // profile object for the SAME verified person is not an authorization loss.
+   await page.evaluate(()=>{window.EntRbac.myRecord={...window.EntRbac.myRecord};});
+   await page.waitForTimeout(5700);
+   assert.equal(await page.locator('#rcOverlay.open').count(),1,
+     'R-05 editor must remain open beyond the reported five-second auto-close');
+   assert.equal(await page.locator('#rc_name').inputValue(),'UNSAVED SYNTHETIC DRAFT');
+   await page.locator('#ctEditApplicant').click();
+   await page.waitForFunction(()=>!document.getElementById('rcOverlay').classList.contains('open'));
+
+   // Storage SDK has no byte-level onprogress event. The indeterminate
+   // bar remains visible throughout actual async transfer and linking.
+   await page.evaluate(()=>{
+     window.SafwatSupabase.uploadAndLinkVisa=async(data,rev,id,file,report)=>{
+       report('verifying');report('uploading');
+       await new Promise(resolve=>{window.__resolveVisaUpload=resolve;});
+       report('linking');return {commit:{version:rev+1},storagePath:'visas/VR-000001/synthetic.pdf'};
+     };
+   });
+   await page.locator('#ctVisaPdfInput').setInputFiles({
+     name:'synthetic-visa.pdf',mimeType:'application/pdf',
+     buffer:Buffer.from('%PDF-1.4\\nSynthetic staging-only test document\\n')
+   });
+   await page.waitForSelector('#ctPdfUploadProgress:not([hidden])');
+   assert.match(await page.locator('#ctPdfUploadProgress').innerText(),/Uploading PDF/);
+   assert.equal(await page.locator('#ctPdfUploadProgress progress').getAttribute('value'),null,
+     'Do not report a fabricated transfer percentage');
+   await page.evaluate(()=>window.__resolveVisaUpload());
+   await page.waitForFunction(()=>document.getElementById('ctPdfUploadProgress')?.hidden===true);
+   assert.match(await page.locator('#ctPdfStatus').innerText(),/uploaded to Supabase and linked/);
    const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});
    await page.locator('[data-tab="home"]').first().click();
    await page.locator('[data-appearance-picker]').first().selectOption('light');
@@ -147,6 +241,10 @@ const vendor=[
    await page.evaluate(()=>window.firebase.auth().signOut());
    await page.waitForFunction(()=>!document.body.classList.contains('ent-authenticated')&&!window.DB);
    assert.equal(await page.evaluate(()=>window.DB),null);
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().dbLoaded),false,'Signed-out CLAIRE must not claim an authorized database');
+   assert.equal(await page.evaluate(()=>window.CLAIRE.status().baselineVerified),false,'Sign-out invalidates the prior save baseline');
+   await page.waitForFunction(()=>document.getElementById('wsDataQualityNav').hidden && document.querySelectorAll('#wsQualityMetrics strong').length===0);
+   assert.equal(await page.locator('#wsQualitySearch').inputValue(),'','HR-02 sensitive search is cleared on signout');
    await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Sign in'));
    await page.waitForFunction(()=>document.getElementById('entRolePill')?.textContent==='Role: —'&&document.getElementById('entSyncText')?.textContent==='Supabase signed out');
 

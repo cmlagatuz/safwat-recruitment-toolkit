@@ -79,3 +79,9 @@ body .app main .ws-handover-table .ws-record-link { color: var(--ws-accent)!impo
 body #entTopStrip #entRolePill[data-safwat-display-role="super_admin"] .ent-super-badge { display: none!important; }
 body #entTopStrip #entRolePill[data-safwat-display-role="super_admin"] { flex-shrink: 0; }
 body .app main .ws-handover-table :is(th,td) { font-family: var(--ws-font)!important; font-size: 13px; }
+
+/* HR-02: authorized read-only client-alias review. */
+.ws-quality-table { min-width: 680px; }
+.ws-quality-table th:first-child { min-width: 220px; }
+.ws-quality-table td:last-child { color: var(--text-soft); }
+body .app main .ws-quality-table :is(th,td) { font-family: var(--ws-font)!important; font-size: 13px; overflow-wrap: anywhere; }
