@@ -92,7 +92,16 @@
       return {uid:user.uid,user,profile,role:profile.role};
     }catch(e){ return null; }
   }
-  function sameAccess(a,b){ return a===b||!!(a&&b&&a.uid===b.uid&&a.user===b.user&&a.profile===b.profile&&a.role===b.role); }
+  function sameAccess(a,b){
+    // A regularly refreshed, verified Supabase profile is not a different
+    // actor just because its JavaScript object identity changed.
+    // Real role, scope, verification and account changes still invalidate.
+    const scope=p=>JSON.stringify(p?.clientScopes??p?.client_scopes??null);
+    return a===b||!!(a&&b&&a.uid===b.uid&&a.role===b.role&&
+      a.user?.emailVerified===b.user?.emailVerified&&
+      a.profile?.verifiedRole===b.profile?.verifiedRole&&
+      a.profile?.disabled===b.profile?.disabled&&scope(a.profile)===scope(b.profile));
+  }
   function databaseScope(){
     try{ return [!!window._entCloudMode,window.DB_FILE_HANDLE,window.EntSync&&window.EntSync.dbRef&&String(window.EntSync.dbRef)]; }
     catch(e){ return [!!window._entCloudMode,window.DB_FILE_HANDLE,null]; }
@@ -114,6 +123,23 @@
     }
     return false;
   }
+  function rebaseSupabaseEditor(oldDb,newDb){
+    if(!window.SafwatSupabaseBridge||!EDITOR||!oldDb||!newDb||
+      !Array.isArray(oldDb.recruitmentCases)||!Array.isArray(newDb.recruitmentCases))return false;
+    const oldRec=EDITOR.rec,index=oldDb.recruitmentCases.indexOf(oldRec);
+    if(index<0)return false;
+    const latest=newDb.recruitmentCases[index];
+    if(!latest||latest.id!==oldRec.id||latest.client!==oldRec.client||
+       latest.candidateProfileId!==oldRec.candidateProfileId||
+       String(latest.createdAt||'')!==String(oldRec.createdAt||''))return false;
+    if(JSON.stringify(latest)!==JSON.stringify(oldRec)){
+      // Preserve the onscreen draft, but refuse to submit stale record data.
+      EDITOR.stale=true;
+      saveState(true,'This applicant changed in the cloud. Copy your draft and reopen the latest record before saving.');
+    }
+    EDITOR.rec=latest;
+    return true;
+  }
   function invalidateContext(reason){
     epoch++; pendingById.clear(); pending.clear(); close();
     document.dispatchEvent(new CustomEvent('safwat:case-context-reset',{detail:{reason}}));
@@ -129,9 +155,14 @@
       // task, before a MutationObserver would otherwise see the access loss.
       const lostAccess=records.some(record=>record.target===document.body&&record.type==='attributes'&&!String(record.oldValue||'').split(/\s+/).includes('ent-authenticated'));
       const accessChanged=!sameAccess(observedAccess,authority);
-      const databaseChanged=!sameScope(observedScope,scope)||(db!==observedDb&&!ownSaveEcho(observedDb,db));
+      const scopeChanged=!sameScope(observedScope,scope);
+      const replaced=db!==observedDb;
+      const echo=replaced&&ownSaveEcho(observedDb,db);
+      const rebased=replaced&&!lostAccess&&!accessChanged&&!scopeChanged&&!echo&&
+        rebaseSupabaseEditor(observedDb,db);
       observedAccess=authority; observedDb=db; observedScope=scope;
-      if(lostAccess||accessChanged||databaseChanged) invalidateContext(lostAccess||accessChanged?'access':'database');
+      if(lostAccess||accessChanged||scopeChanged||(replaced&&!echo&&!rebased))
+        invalidateContext(lostAccess||accessChanged?'access':'database');
     }finally{ checkingContext=false; }
   }
   function captureContext(){
@@ -319,6 +350,7 @@
   function save(){
     const editor=EDITOR;
     if(!editor||!isContextCurrent(editor.context)) return;
+    if(editor.stale){ Toast().warn('Applicant changed in the cloud','Copy your draft, close and reopen to review the latest record.'); return; }
     if(editor.request||pendingById.has(editor.rec.id)) return;
     const name=($('rc_name').value||'').trim();
     if(!name){ Toast().err('Name is required'); $('rc_name').focus(); return; }
