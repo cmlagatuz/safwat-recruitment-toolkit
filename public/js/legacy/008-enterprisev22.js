@@ -178,7 +178,8 @@ const Locks = {
   remoteLocks: {},     // { recordId: lockObj }
   _listenerRef: null,
 
-  ready() { return window.EntSync && window.EntSync.fb && window.EntSync.status === 'connected'; },
+  // Supabase uses server-checked revisions, never retired Firebase record locks.
+  ready() { return !window.SafwatSupabaseBridge && window.EntSync && window.EntSync.fb && window.EntSync.status === 'connected'; },
 
   _locksRef() {
     if (!this.ready()) return null;
@@ -213,6 +214,7 @@ const Locks = {
    * Returns: { acquired: true } or { acquired: false, heldBy: {name,email,since} }
    */
   async acquire(recordId, entity) {
+    if (window.SafwatSupabaseBridge) return { acquired: true, revisionControlled: true };
     if (!this.ready()) return window._entCloudMode ? { acquired: false, error: 'Cloud locks are unavailable.' } : { acquired: true, offline: true };   // no sync — no locking
     if (!Auth.user) return { acquired: false, error: 'Sign in before editing.' };
 
@@ -302,6 +304,7 @@ const Locks = {
 
   /** Force-take a lock (admin only, for stale/abandoned records) */
   async forceOverride(recordId, entity) {
+    if (window.SafwatSupabaseBridge) { Toast.warn('Cloud revision protected','The Supabase workspace uses server revision checks, not legacy Firebase locks.'); return; }
     if (!window.Session.can('admin')) { Toast.err('Admin only'); return; }
     if (!confirm('Force-override lock on ' + recordId + '?\n\nThe other user will lose their unsaved changes.')) return;
     const ref = this._locksRef().child(recordId);
@@ -319,6 +322,7 @@ const Locks = {
   },
 
   isLockedByOthers(recordId) {
+    if (window.SafwatSupabaseBridge) return null;
     const lk = this.remoteLocks[recordId];
     if (!lk) return null;
     if (Auth.user && lk.uid === Auth.user.uid) return null;
@@ -338,6 +342,11 @@ function wrapOpenForm(fnName, entity) {
     const isNew = !idOrNull;
     // Call the original first so the modal opens synchronously
     const result = orig.call(this, idOrNull, ...rest);
+    if (window.SafwatSupabaseBridge) {
+      // Legacy abandoned RTDB locks are not authoritative for Supabase.
+      document.querySelectorAll('#modalOverlay .ent-lock-banner').forEach(el=>el.remove());
+      return result;
+    }
     if (isNew) return result;
 
     // Try to acquire the lock
