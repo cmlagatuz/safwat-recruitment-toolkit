@@ -43,6 +43,18 @@ async function main(){
   rows.push({row:i,sha256:digest(visas[i-1])});
  }
  console.log('SAFWAT_VISA_ROW_DIGESTS '+JSON.stringify({revision:before,rows}));
+ // Compare FIELD SETS without printing any content. Each digest includes
+ // all 29 process IDs alongside the selected field so low-entropy statuses
+ // are never hashed on their own in the public workflow logs.
+ const slice=visas.slice(1781,1811).filter((_,i)=>!EXCLUDED.includes(1782+i));
+ const fields=[...new Set(slice.flatMap(v=>Object.keys(v||{})))].sort();
+ const fieldHashes=fields.map(field=>({
+  field,sha256:digest(slice.map(v=>[v.id,Object.prototype.hasOwnProperty.call(v,field)?v[field]:null]))
+ }));
+ console.log('SAFWAT_VISA_FIELD_PARITY '+JSON.stringify({
+  revision:before,rows:slice.length,identityDigest:digest(slice.map(v=>v.id)),fieldHashes
+ }));
+
 
 
 }
