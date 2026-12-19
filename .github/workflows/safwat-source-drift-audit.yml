@@ -1,0 +1,22 @@
+name: Safwat Firebase source read-only drift audit
+on:
+  push:
+    branches:
+      - chatgpt/repair-timeout-cutover-audit-20261219
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund firebase-admin@13.6.0 google-auth-library@10.9.1
+      - name: Read-only Firebase source fingerprint (no candidate data in logs)
+        env:
+          SAFWAT_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: node scripts/audit-live-rtdb.cjs
