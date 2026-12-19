@@ -178,6 +178,21 @@ const vendor=[
    await page.locator('[data-tab="client-status"]').first().click();
    await page.waitForSelector('.cs-project');
    await page.locator('.cs-project').filter({hasText:'DEMO CLIENT'}).first().click();
+   // R-05 new applicant must open within the currently visible project.
+   const countBeforeAdd=await page.evaluate(()=>window.DB.recruitmentCases.length);
+   await page.waitForSelector('#ctAddApplicant:visible');
+   await page.locator('#ctAddApplicant').click();
+   await page.waitForSelector('#ctProject #ctInlineEditor #rcOverlay.open');
+   assert.equal(await page.locator('#ctProject #rc_client').inputValue(),'DEMO CLIENT');
+   await page.locator('#rc_name').fill('SYNTHETIC UNSAVED ADD DRAFT');
+   assert.equal(await page.locator('#rc_name').inputValue(),'SYNTHETIC UNSAVED ADD DRAFT');
+   await page.locator('#ctAddApplicant').click();
+   await page.waitForFunction(()=>!document.getElementById('rcOverlay').classList.contains('open'));
+   assert.equal(await page.locator('#ctProfile #ctInlineEditor').count(),1,
+     'shared form mount returns to R-05 applicant profile');
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases.length),countBeforeAdd,
+     'cancelled candidate must not be persisted');
+
    await page.locator('#ctRows [data-ct-ordinal]').first().click();
    await page.waitForSelector('#ctEditApplicant:visible');
    await page.locator('#ctEditApplicant').click();
