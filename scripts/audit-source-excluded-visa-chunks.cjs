@@ -54,6 +54,13 @@ async function main(){
  console.log('SAFWAT_VISA_FIELD_PARITY '+JSON.stringify({
   revision:before,rows:slice.length,identityDigest:digest(slice.map(v=>v.id)),fieldHashes
  }));
+ const modified=slice.map(v=>String(v.updatedAt||'')).filter(Boolean).sort();
+ const expiryPresent=slice.filter(v=>!!String(v.expirationDate||'').trim()).length;
+ console.log('SAFWAT_VISA_TIME_SUMMARY '+JSON.stringify({
+   rows:slice.length, earliestUpdated:modified[0]||null,latestUpdated:modified.at(-1)||null,
+   expiryPresent, expiryMissing:slice.length-expiryPresent
+ }));
+
 
 
 
