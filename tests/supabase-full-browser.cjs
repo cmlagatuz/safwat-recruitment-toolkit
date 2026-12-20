@@ -38,9 +38,9 @@ const vendor=[
    cases[0].linkedVisaId='VR-000001';
    cases[1].linkedVisaId='VR-000002';
    visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
-   let signedIn=false,revision=1,failWorkspace=false;
+   let signedIn=false,revision=1,failWorkspace=false,fullLoads=0,revisionChecks=0;
    let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:4,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
-   window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;}};
+   window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;},get fullLoads(){return fullLoads;},get revisionChecks(){return revisionChecks;}};
    window.SafwatSupabase={
      currentUser:async()=>signedIn?user:null,profile:async()=>signedIn?profile:null,
      client:async()=>({auth:{
@@ -50,7 +50,8 @@ const vendor=[
      }}),
      signIn:async()=>{signedIn=true;return profile;},signOut:async()=>{signedIn=false;},
      signUp:async()=>({}),resetPassword:async()=>true,
-     loadWorkspace:async()=>{if(failWorkspace)throw Error('Synthetic workspace unavailable');if(!signedIn)throw Error('Not authorized');return{version:revision,data:JSON.parse(JSON.stringify(db))};},
+     workspaceRevision:async()=>{revisionChecks++;if(failWorkspace)throw Error('Synthetic revision unavailable');return revision;},
+     loadWorkspace:async()=>{fullLoads++;if(failWorkspace)throw Error('Synthetic workspace unavailable');if(!signedIn)throw Error('Not authorized');return{version:revision,data:JSON.parse(JSON.stringify(db))};},
      saveWorkspace:async(data,expected)=>{if(!signedIn||expected!==revision)throw Error('Stale Supabase revision');
        const originalIds=db.recruitmentCases.map(c=>c.candidateProfileId);
        if(originalIds.some((id,i)=>data.recruitmentCases[i]?.candidateProfileId!==id))throw Error('Candidate identity changed');
@@ -99,7 +100,12 @@ const vendor=[
      window.__roleObserver.observe(pill,{childList:true,subtree:true,characterData:true});
      window._entApplyUxPolish?.();
    });
+   const initialFullLoads=await page.evaluate(()=>window.__supabaseTest.fullLoads);
    await page.waitForTimeout(16000);
+   assert.ok(await page.evaluate(()=>window.__supabaseTest.revisionChecks)>0,
+     '15-second poll must use an authenticated scalar revision request');
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),initialFullLoads,
+     'Unchanged revision must not re-download the full workspace on a timer');
    const idleSaveStatus=await page.evaluate(()=>window.CLAIRE?.status?.());
    assert.ok(idleSaveStatus?.dbLoaded,'Approved Supabase load should initialize save coordinator');
    assert.equal(idleSaveStatus.loadedRevision,await page.evaluate(()=>window.__supabaseTest.currentVersion),

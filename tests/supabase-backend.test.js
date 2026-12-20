@@ -8,7 +8,7 @@ const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../public/js/supabase-backend.js'),'utf8');
 const verifiedUser={id:'11111111-1111-4111-8111-111111111111',email:'supervisor@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
 function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,role:'admin',approval_status:'approved',disabled:false},
-  user=verifiedUser,sessionError=null,xhr=false,xhrStatus=200,
+  user=verifiedUser,sessionError=null,xhr=false,xhrStatus=200,revisionRow={revision:17},
   rpcResult={version:1,data:{recruitmentCases:[],visaRecords:[]}}}={}){
   const calls=[];
   const fake={
@@ -26,8 +26,8 @@ function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,
         select(){return this},
         eq(){return this},
         order(){return this},
-        maybeSingle:async()=>({data:profile,error:null}),
-        single:async()=>({data:profile,error:null}),
+        maybeSingle:async()=>({data:table==='workspace_state'?revisionRow:profile,error:null}),
+        single:async()=>({data:table==='workspace_state'?revisionRow:profile,error:null}),
         update(){return this}
       };
     },
@@ -90,6 +90,14 @@ test('verified approved staff can load a workspace through protected RPC',async(
  const data=await api.loadWorkspace();
  assert.equal(data.version,1);
  assert.deepEqual(calls.filter(x=>x.method==='rpc').map(x=>x.name),['safwat_workspace_load']);
+});
+test('RLS workspace revision check reads only a scalar, not a 5,000-record RPC',async()=>{
+ const {api,calls}=mockRuntime({revisionRow:{revision:'37'}});
+ assert.equal(await api.workspaceRevision(),37);
+ assert.equal(calls.filter(x=>x.method==='from'&&x.table==='workspace_state').length,1);
+ assert.equal(calls.filter(x=>x.method==='rpc').length,0);
+ const missing=mockRuntime({revisionRow:null});
+ await assert.rejects(()=>missing.api.workspaceRevision(),/revision unavailable/);
 });
 test('saves require an approved editor and confirmed revision',async()=>{
  const viewer=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'viewer',approval_status:'approved',disabled:false}});
