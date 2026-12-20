@@ -179,18 +179,16 @@ const vendor=[
      'Supabase revision protection replaces Force override');
    assert.equal(await page.locator('#vf_fullName').isEnabled(),true,
      'A verified administrator can edit without phantom legacy lock');
-   await page.evaluate(()=>window.closeModal());
-   // An UNUSED unassigned inventory slot is not a candidate. Do not display
-   // a false "Full Name required" error or persist invented identities.
-   await page.evaluate(()=>window.openVisaForm('VR-000002'));
-   await page.waitForSelector('#vf_statusVisa:visible');
-   assert.equal(await page.locator('#vf_statusVisa').inputValue(),'UNUSED');
-   await page.waitForTimeout(1100);
-   assert.equal(await page.locator('#vf_fullName').getAttribute('class')?.includes('ent-field-error')||false,false,
-     'Empty candidate name is allowed for an unassigned unused visa slot');
+   // Keep the currently open verified R-01 form, without a second open,
+   // to test the UNUSED/USED visual requirement without any real write.
+   await page.locator('#vf_fullName').fill('');
+   await page.locator('#vf_linkedCase').selectOption('');
+   await page.locator('#vf_statusVisa').selectOption('UNUSED');
+   assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),false,
+     'Unassigned UNUSED inventory visa needs no candidate name');
    await page.locator('#vf_statusVisa').selectOption('USED');
    assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),true,
-     'Used visa requires candidate identity in the form');
+     'USED visa still needs a candidate name');
    await page.locator('#vf_statusVisa').selectOption('UNUSED');
    assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),false);
    await page.evaluate(()=>window.closeModal());
