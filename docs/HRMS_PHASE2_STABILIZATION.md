@@ -1,5 +1,7 @@
 # SAFWAT HRMS Phase 2 — stabilization and architecture (staging only)
 
+> **Dated addendum — 20 December 2026:** The historical notes below describe the development/staging gate as it stood on 19 December. PR #47 has **since merged** and the verified web source is live. Its stabilization and HR-02 changes passed the main release; the proposed seven-table HRMS schema remains **staging-only**. Latest production counts are 2,203 cases/profiles, 2,671 visas and 1,217 normalized links (no orphans); existing 9 cross-client / 1 one-way raw exceptions are preserved. See [the verified Phase 2 closeout](HRMS_PHASE2_CLOSEOUT_2026-12-20.md). Owner authenticated HR-02/CLAIRE UAT remains separately unverified; this historical document is not a fresh mandate to merge PR #47 again.
+
 **Owner authorization:** 19 Dec 2026, "proceed", interpreted as authorization to begin Phase 2 development under the locked v1.0 scope. This is **not** authorization to merge to `main`, release Firebase Hosting, mutate production personnel data, alter production roles, enable paid services, or apply SQL migrations to production. Keep all changes on a review branch and draft PR until separate release approval.
 
 ## Fresh read-only Supabase audit — 19 December 2026

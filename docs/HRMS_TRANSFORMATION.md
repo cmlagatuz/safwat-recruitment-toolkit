@@ -25,7 +25,7 @@ The owner approved **SAFWAT HRMS Development Specification v1.0** and all six de
 ## Locked delivery sequence
 
 1. **Phase 1 — Delivered:** Supabase primary database, responsive HR workspace and read-only HR-01 Deployment Handover.
-2. **Phase 2 — In development on draft PR:** stabilize genuine save/dirty state and privacy, audit production relationships and RLS/RPC grants without writes, isolate anomalous links, stage a non-destructive client/employee/assignment schema, rehearse synthetic rollback and backup recovery, test a read-only administrator Data Quality view. Production changes require separate owner approval.
+2. **Phase 2 — Engineering complete; application changes released; owner HR-02 UAT open:** genuine save/dirty-state isolation and private HR-02 review shipped through approved PR #47. The non-destructive client/employee/assignment schema, role/RPC matrix, rollback and synthetic backup recovery passed on the $0 staging project; employee tables remain **staging-only**. See [20 December verified closeout](HRMS_PHASE2_CLOSEOUT_2026-12-20.md). No production HRMS schema or staff grant is authorized by this phase.
 3. **Phase 3 — Recruitment & Clients:** manpower requests/requisitions, client contact and project directory, sourcing, interviews, recruitment agencies and verified client alias decisions.
 4. **Phase 4 — Employees & Assignments:** verified candidate-to-employee conversion, SAFWAT employee numbers, assignment episodes, client transfers, visas/Iqamas/insurance and legal-employer compliance register.
 5. **Phase 5 — HR Operations & Logistics:** probation, transfer/resignation/offboarding reviews, grievance and incident management, accommodation, airport pickup, vehicles and drivers. No timesheets or payroll.

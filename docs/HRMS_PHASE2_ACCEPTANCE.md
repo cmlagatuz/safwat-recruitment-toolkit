@@ -1,53 +1,48 @@
-# SAFWAT HRMS — Phase 2 Technical Acceptance & Owner Release Gate
+# SAFWAT HRMS — Phase 2 technical acceptance, updated 20 December 2026
 
-**Prepared 19 December 2026.** Owner-approved v1.0 scope remains **106 included / 95 excluded-deferred**. The strict **$0 additional-fees policy** remains binding. This is an engineering acceptance checkpoint, **not authorization to deploy**.
+**Engineering disposition:** **Complete and released for the Phase 2 web/stabilization scope.** **Owner full authenticated UAT:** **still open**. This distinction is deliberate. The HRMS employee/client relational schema was staged for later phases; it has **not** been migrated to production. Owner-approved HRMS v1.0 remains **106 included / 95 excluded or deferred**, under the strict **$0 additional-fees** requirement. Detailed evidence and remaining gates: [Phase 2 closeout](HRMS_PHASE2_CLOSEOUT_2026-12-20.md).
 
-## Source and application changes (draft PR #47)
+## Application release and checks
 
-- Correct CLAIRE save baselines on sign-out, role change, database replacement and remote CAS acknowledgement without masking real dirty/conflict states.
-- Prevent legacy sponsor/visa-expiry/date/link scripts from silently changing records on Supabase page load, while preserving deliberate authorized edits.
-- Add **HR-02 Data Quality Review** restricted to verified unrestricted administrators; reviewed client-label groups, candidate-ID and historic link counts, no automatic rewrite, client merge or report leakage.
-- Preserve existing R-00 through R-05, tools and exports. Preserve SAFWAT as employer and multiple recruitment processes/assignment histories.
+- [PR #47](https://github.com/cmlagatuz/safwat-recruitment-toolkit/pull/47), merged **19 December 2026** (merge commit `13d9b50872cf06275fa48270c7a779852a0289b5`), implements the agreed Phase 2 save-baseline isolation, protections against unattended Supabase sponsor/expiry/link writes, and restricted read-only administrator HR-02 Data Quality Review.
+- The [latest verified production GitHub-to-Firebase workflow #50593880671](https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/50593880671) on `main` `05fc9001bd296e3267390ee203a083de0db220a0` passed unit/static, Firebase emulator security-rule, Chromium regression and Hosting deployment/live-source parity. The deployed Supabase HTML includes the HR-02 navigation, review core and UI script. This establishes source deployment and synthetic regression, **not** an actual signed-in owner browser acceptance.
+- The [expanded PostgreSQL synthetic SQL / pg_dump-restore CI #50464571092](https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/50464571092) passed original production-version RPC/CAS, nine simulated JWT roles, seven operational actor scenarios, cross-client negatives, history/immutability and rollback.
 
-## Verified production read-only baseline (no writes by this work)
+## Fresh read-only production parity — 20 December 2026
 
-| Integrity control | Latest reviewed evidence |
-| --- | --- |
-| Recruitment cases | **2,202** |
-| Permanent candidate profiles | **2,202**, unique Candidate numbers |
-| Visa records | **2,671** |
-| Verified normalized case/visa associations | **1,216**, zero orphan FKs |
-| Raw historical cross-client pairs | **9** case-side |
-| Quarantined visa-side raw associations | **10** directional references: 9 cross-client, 1 one-way |
-| Workspace revision | **4** at most recent read-only checkpoint; may advance with legitimate staff edits |
-| Canonical legal client labels | **NOT approved** from raw names; 33 case-label / 48 visa-label raw variants were previously observed |
+| Check | Verified |
+| --- | ---: |
+| Supabase workspace revision at read | 19 |
+| Recruitment cases | 2,203 |
+| Permanent candidate profiles | 2,203 |
+| Visa records | 2,671 |
+| Staff profile count | 2 |
+| Cases missing candidate profile FK | 0 |
+| Duplicate candidate numbers | 0 |
+| Normalized verified visa links | 1,217 |
+| Orphaned normalized visa links | 0 |
+| Production private HRMS tables | 0 |
+| Public tables with RLS | 8 of 8 |
+| Public RLS policies | 8 |
+| Raw case-side visa references | 1,226 |
+| Cross-client raw case-side visa references | 9 |
+| Raw visa-side case references | 1,227 |
+| Quarantined visa-side raw references | 10 |
+| Missing / ambiguous raw case references | 0 / 0 |
 
-Historical exceptions are **preserved, not auto-fixed**. No candidate/visa ID, staff role, employment status, PDF or RTDB source was modified.
+Compared with the 19 December checkpoint, there is **one additional** recruitment case, candidate profile and normalized visa link; the visa total is unchanged. This review did not establish the operator or reason for those legitimate-looking changes. Do not roll them back, infer a duplicate or silently rewrite relationships. The historic **9 cross-client + 1 one-way** exception group is preserved.
 
-## Real $0 Supabase staging acceptance
+## Real free-tier staging state — 20 December 2026
 
-- Supabase Free org **Safwat Al Khaleej Company**. Two Free projects only: original production and synthetic-only **Safwat HRMS Staging**, \`ap-south-1\`. Project cost quoted **USD $0/month** by Supabase management before activation; both projects verified active and healthy.
-- Seven single-purpose private HRMS tables instantiated **only in staging**, all seven RLS enabled with default-deny grants. No HRMS table has authenticated/anonymous browser SELECT or INSERT permission before endpoint design and reviewed policies.
-- \`tests/hrms-phase2-staging.sql\`: synthetic employee-to-candidate source validation, immutable employee number, sponsor fixed to SAFWAT, cross-client project/request/assignment constraints, transfers as history, duplicate active assignment rejection and transactional rollback **PASS**.
-- \`tests/hrms-phase2-supabase-auth-contract.sql\`: nine synthetic confirmed/unconfirmed/pending/rejected/disabled/scoped roles and attempts to elevate via user-editable metadata, simulated JWT claims under actual Supabase PostgreSQL \`authenticated\` role. RLS scope boundaries, no-JWT and anonymous denial, privilege minimization and rollback **PASS**.
-- \`tests/hrms-phase2-supabase-cas-contract.sql\`: recreated production-version \`safwat_workspace_load\`, \`safwat_workspace_save\`, \`safwat_private.authorized\`, \`safwat_private.commit_full_workspace\` in a rollback-only real staging transaction. **Two synthetic client datasets**, seven staff/authorization scenarios, actual read→save→reload at incremented revision, stale-CAS conflict, Candidate ID protection, all-visa-deletion rejection and client-scoped read/write denial **PASS**.
-- CI \`.github/workflows/hrms-phase2-ephemeral.yml\` now runs the same authorization/CAS contracts in a disposable PostgreSQL 17 container using a synthetic-only Auth facade and includes a complete **pg_dump/pg_restore synthetic recovery rehearsal**. Latest expanded SQL workflow: [GitHub Actions #50464571092](https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/50464571092), **PASS**.
-- **Post-rollback readback:** 0 staging employees, 0 assignments, 0 canonical clients, 0 synthetic Auth users, 0 candidate case fixtures, 7 private tables. No live candidate/person data has entered staging or GitHub.
+Both existing Safwat Supabase projects were `ACTIVE_HEALTHY`: production `vmpgfvudnkuxqqwgyorh`, isolated staging `xrcdzupcjydowwdilmlh` (ap-south-1). The staging readback found exactly **seven HRMS tables**, **seven RLS-enabled**, **zero** rows in each table, **zero Auth users** and **zero** anonymous/authenticated browser table grants. Historical verified staging exercises remain: [staging contract](../tests/hrms-phase2-staging.sql), [synthetic role matrix](../tests/hrms-phase2-supabase-auth-contract.sql), [CAS contract](../tests/hrms-phase2-supabase-cas-contract.sql), and CI [backup/restore](../.github/workflows/hrms-phase2-ephemeral.yml).
 
-**Important distinction:** PostgreSQL sessions used simulated JWT claims with synthetic rows in \`auth.users\`. This exercises real RLS and production-version RPC logic but is **not proof of a GoTrue-issued signed login**. A real owner/staff authenticated browser UAT remains an owner-intervention gate; do not overstate test coverage.
+**No live migration or employee provisioning:** zero new HRMS tables exist in production, and this review made no SQL writes, staff-role changes, employee conversions, client merges, historical relinks, Firebase source-rule edits, or new paid integrations. Actual authentication through Supabase GoTrue, as opposed to simulated JWT claims in Postgres, is **not verified** for staging. The connector did not expose the owner's signed-in browser session.
 
-## Legacy and UI regression evidence
+## Outstanding acceptance and decisions — do not confuse with an engineering defect
 
-- GitHub static tests, unit tests, Firebase rules emulator, and synthetic Chromium checks cover CLAIRE, Supabase load/save states and no unsolicited writes, account isolation, HR-02 admin role downgrade/sign-out cleanup, candidate editing and R-01/R-05 reports.
-- Full application exact-head run on latest docs/CI change must be **green before requesting merge**, see PR #47 checks; the prior complete application run [#50463055223](https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/50463055223) passed.
-- Branch PR merge and Firebase production deployment job remain deliberately skipped.
+1. **Owner authenticated UAT (intervention required):** confirm HR-02 is accessible only to the unrestricted admin/super-admin, and that review counts load without editing. In the owner's authorized browser, verify CLAIRE starts clean after a fresh read and preserves real dirty/conflict feedback after a safe nonproduction test; sign-out/account change clears the old baseline. Never change a live applicant simply to exercise test coverage. The owner confirmed the recently released R-05 fixes, but not this complete HR-02/CLAIRE checklist.
+2. **Later data-controller decisions:** 9 historic reciprocal cross-client visa pairs and 1 one-way reference, and canonical client aliases, require evidence-based review before any relinking or canonical mapping. Do not auto-merge by name, passport or similarity.
+3. **Future production HRMS schema/roles:** Phase 3/4 must use a separately approved versioned, reversible production DDL and authorization plan, with additional client-request and employee UAT. Nothing in Phase 2 authorizes these changes.
+4. **$0 restriction:** no paid Microsoft 365, WhatsApp/SMS, paid APIs, Supabase Pro/paid compute/PITR, or other paid services. The only current production Supabase issue at warning severity is [leaked-password protection disabled](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection), a Pro-plan feature; document and defer rather than purchase it.
 
-## Open decisions / acceptance gates (owner intervention only)
-
-1. **Explicit production release approval:** authorize merging [draft PR #47](https://github.com/cmlagatuz/safwat-recruitment-toolkit/pull/47) into \`main\`, which **automatically deploys Firebase Hosting**. No Supabase production DDL, no changes to staff grants/credentials, no historical client relinking, no billing or feature expansion are included.
-2. **Authenticated UAT:** owner signs into the normal toolkit in their own browser (never share passwords/tokens) and verifies role, loading and save status; after authorized release check HR-02 and R-00–R-05. Browser tab currently displays sign-in, so owner must authenticate independently. For write-path confirmation, use an approved nonproduction synthetic route; never edit a real applicant merely for testing.
-3. **Historical exception decisions:** 9 cross-client and 1 one-way raw associations require owner/data-controller approval if/when resolved. Preserve current untouched values pending that review. Any canonical client mapping waits for reviewed evidence, not an automatic fuzzy merge.
-4. **Future production employee schema:** the private seven-table design is **staging only**. Do not execute its SQL in production without separate later migration approval and a verified rollback strategy.
-5. **Zero fees:** no Pro-only leaked-password protection, paid government integrations, SMS, WhatsApp charges, Microsoft licenses, PITR or extra compute. Use existing free quotas; if exhausted, defer the affected feature.
-
-**Engineering status:** Source fix, synthetic CI, genuine Supabase PostgreSQL authorization and CAS rehearsals, client-scope negatives, data-integrity review and backup/rollback are complete. **Production acceptance is waiting solely on owner authenticated UAT and the separate release authorization; do not claim a live Phase 2 deployment.**
+**Closure verdict:** Engineering and technical staging for Phase 2 complete; the stabilized web features are already live. Full owner sign-off remains a bounded authenticated UAT gate, not permission to skip the review or introduce the next phase's production schema.

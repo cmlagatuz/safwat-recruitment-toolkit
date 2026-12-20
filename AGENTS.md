@@ -18,6 +18,15 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-20 — Phase 2 engineering closeout and refreshed Supabase audit
+- **Current conclusion:** Phase 2 engineering/staging acceptance complete; **source release live**. PR #47 merged on 2026-12-19, and the latest `main` Firebase Hosting CI [#50593880671](https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/50593880671) passed. HR-02 is in the served Supabase shell. This is NOT authorization to introduce HRMS employee tables or new client permissions in production.
+- Read-only production Supabase check on 2026-12-20: workspace revision **19**; recruitment cases **2,203**, permanent candidate profiles **2,203**, visa records **2,671**, normalized valid visa links **1,217**, zero null candidate FKs, zero duplicate candidate numbers, zero normalized-link orphans; production HRMS entity tables **0**. Previous baseline was 2,202 cases/profiles and 1,216 links; delta is observed but its cause is not inferred.
+- Existing historical exceptions remain preserved: **9** case-side cross-client raw links and **10** quarantined visa-side raw references (9 cross-client plus 1 one-way). No guessed reconciliation, staff-role changes, data copy or production SQL write during this check.
+- Real $0 Supabase staging project has **7** RLS-enabled private HRMS tables, **0** stored HRMS rows, **0** Auth users and **0** `anon`/`authenticated` HRMS table grants. Both existing Supabase projects report `ACTIVE_HEALTHY`, and no new paid resources were created.
+- Final remaining **owner intervention** is an authenticated non-destructive HR-02/CLAIRE production UI acceptance; signed GoTrue staging identity was not available, so nine-actor synthetic JWT/RLS and CAS rehearsals must not be described as a true signed-login test. The owner confirmed recent R-05 fixes work, not a full HR-02 session roundtrip. See [Phase 2 closeout](docs/HRMS_PHASE2_CLOSEOUT_2026-12-20.md).
+- Production currently has a leaked-password-protection advisor warning; official Supabase documentation places this option on Pro. Remains deferred by strict **$0** policy; do not activate billing to resolve it. Phase 3 requires its own authorization and reviewed client-alias decisions.
+
+
 ### 2026-12-19 — Phase 2 technical staging acceptance completed under $0 policy
 - Second $0 Supabase Free project `xrcdzupcjydowwdilmlh` is healthy; seven private HRMS staging tables default-deny. Real Supabase Postgres synthetic-claim RLS matrix **9 roles** and original Safwat load/save/CAS SQL **7 actors/two clients** passed with rollback. Zero synthetic Auth users, clients, employees, cases or assignments remain. Documented in `docs/HRMS_PHASE2_ACCEPTANCE.md`.
 - CI `tests/hrms-phase2-bootstrap.sql` now supplies only a disposable PostgreSQL Auth facade; `.github/workflows/hrms-phase2-ephemeral.yml` runs relation tests, authorization tests, versioned original RPC/CAS tests, and synthetic `pg_dump/pg_restore` recovery. Expanded PostgreSQL CI #50464571092 passed.
