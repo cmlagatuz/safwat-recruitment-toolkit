@@ -53,8 +53,10 @@
       }
       return images;
     }finally{
-      if(pdf)await pdf.destroy();
-      else await loading.destroy();
+      // Some PDF.js minor builds expose teardown only on the loading task.
+      // A missing document method must never mask the rendering error.
+      if(pdf&&typeof pdf.destroy==='function')await pdf.destroy();
+      else if(typeof loading.destroy==='function')await loading.destroy();
     }
   }
   root.SafwatVisaPdfRenderer=Object.freeze({render});
