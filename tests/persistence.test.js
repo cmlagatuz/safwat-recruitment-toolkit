@@ -127,3 +127,58 @@ test('Supabase CAS uses a verified snapshot without bypassing server transaction
    {code:'SAVE_CONFLICT'});
  assert.equal(fullReads,0);assert.equal(snapshotReads,1);
 });
+
+test('45-second uncertain Supabase save releases spinner and blocks silent replay until explicit revision check',async()=>{
+  const fs=require('node:fs'),vm=require('node:vm');
+  const source=fs.readFileSync('public/js/legacy/098-clairestep1.js','utf8');
+  const end=source.indexOf('  /* =====================================================================\n     2) EVENTS');
+  assert.ok(end>0);
+  const scope='safwat/databases/main',live=db();
+  const remote={version:10,data:structuredClone(live)};
+  let sent=0,serverVersion=10;
+  const ref={
+    once:async()=>({val:()=>remote}),
+    snapshotForSave:async()=>({val:()=>remote}),
+    transaction:async(callback)=>{
+      sent++;
+      if(sent===1)return new Promise(()=>{}); // missing HTTP acknowledgement
+      const next=callback(remote);
+      if(next===undefined)return{committed:false};
+      remote.version=next.version;remote.data=next.data;serverVersion=next.version;
+      return{committed:true};
+    },
+    on(){}
+  };
+  const timers=[];
+  const defer=(fn,delay)=>{const obj={fn,delay,active:true};timers.push(obj);return obj;};
+  const clear=obj=>{if(obj)obj.active=false;};
+  const fire=(delay)=>{
+    const timer=timers.find(t=>t.active&&t.delay===delay);
+    assert.ok(timer,'Expected timer '+delay);
+    timer.active=false;timer.fn();
+  };
+  const window={DB:live,_entCloudMode:true,SafwatPersistence:P,SafwatSupabaseBridge:{},
+    SafwatSupabase:{workspaceRevision:async()=>serverVersion},
+    dbSave(){},addEventListener(){}};
+  const context={window,SafwatPersistence:P,
+    firebase:{auth:()=>({currentUser:{uid:'synthetic-editor',email:'editor@example.invalid'}}),database:()=>({ref:()=>ref})},
+    localStorage:{getItem:()=>null},
+    document:{body:{classList:{contains:c=>c==='ent-authenticated'}},addEventListener(){}},
+    navigator:{onLine:true},console,setTimeout:defer,clearTimeout:clear,performance};
+  P.remember(live,structuredClone(live),10,scope);
+  vm.runInNewContext(source.slice(0,end)+'\nfunction emit(){};window.testSave={flush,verifyAndRetry,hold:()=>!!saveHold,saving:()=>!!inFlight,loadedRevision};})();',context);
+  live.recruitmentCases[0].name='UNSAVED DRAFT';
+  const pending=window.testSave.flush();
+  fire(50);
+  await new Promise(resolve=>setImmediate(resolve));
+  fire(45000);
+  await assert.rejects(pending,/not confirmed within 45 seconds/);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(window.testSave.hold(),true);
+  assert.equal(window.testSave.saving(),false);
+  await assert.rejects(window.testSave.flush(),/not confirmed within 45 seconds/);
+  assert.equal(sent,1,'failed write must not automatically replay');
+  serverVersion=11;
+  await assert.rejects(window.testSave.verifyAndRetry(),/cloud revision changed/i);
+  assert.equal(sent,1,'changed revision must reject overwrite');
+});

@@ -179,6 +179,18 @@ const vendor=[
      'Supabase revision protection replaces Force override');
    assert.equal(await page.locator('#vf_fullName').isEnabled(),true,
      'A verified administrator can edit without phantom legacy lock');
+   // Keep the currently open verified R-01 form, without a second open,
+   // to test the UNUSED/USED visual requirement without any real write.
+   await page.locator('#vf_fullName').fill('');
+   await page.locator('#vf_linkedCase').selectOption('');
+   await page.locator('#vf_statusVisa').selectOption('UNUSED');
+   assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),false,
+     'Unassigned UNUSED inventory visa needs no candidate name');
+   await page.locator('#vf_statusVisa').selectOption('USED');
+   assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),true,
+     'USED visa still needs a candidate name');
+   await page.locator('#vf_statusVisa').selectOption('UNUSED');
+   assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),false);
    await page.evaluate(()=>window.closeModal());
 
    await page.locator('[data-tab="client-status"]').first().click();

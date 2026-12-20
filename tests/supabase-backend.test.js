@@ -31,7 +31,12 @@ function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,
         update(){return this}
       };
     },
-    rpc:async(name,args)=>{calls.push({method:'rpc',name,args});return {data:rpcResult,error:null};},
+    rpc:async(name,args)=>{
+      calls.push({method:'rpc',name,args});
+      if(name==='safwat_workspace_save'&&(!profile||!['editor','admin','super_admin'].includes(profile.role)||profile.disabled||profile.approval_status!=='approved'||profile.client_scopes))
+        return{data:null,error:{message:'An approved unrestricted editor or admin is required'}};
+      return {data:rpcResult,error:null};
+    },
     storage:{from(bucket){return {
       upload:async(p)=>{calls.push({method:'upload',bucket,path:p});return {data:{path:p},error:null};},
       download:async(p)=>{calls.push({method:'download',bucket,path:p});return {data:'pdf-blob',error:null};},
@@ -101,7 +106,9 @@ test('RLS workspace revision check reads only a scalar, not a 5,000-record RPC',
 });
 test('saves require an approved editor and confirmed revision',async()=>{
  const viewer=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'viewer',approval_status:'approved',disabled:false}});
- await assert.rejects(viewer.api.saveWorkspace({},1),/Editor or administrator access/);
+ await assert.rejects(viewer.api.saveWorkspace({},1),/approved unrestricted editor or admin/);
+ assert.equal(viewer.calls.some(x=>x.name==='safwat_workspace_save'),true,
+  'only the authoritative server RPC rejects viewer writes; no duplicate network preflight');
  const editor=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'editor',approval_status:'approved',disabled:false}});
  await assert.rejects(editor.api.saveWorkspace({},0),/confirmed cloud revision/);
 });
@@ -150,8 +157,8 @@ test('Super Administrator can use all regular editor and administrator operation
   assert.equal(staffCall.args.p_changes.role,'admin');
   assert.equal(staffCall.args.p_changes.approval_status,'approved');
   assert.equal(staffCall.args.p_changes.client_scopes,null);
-  assert.equal(calls.filter(x=>x.method==='from'&&x.table==='staff_profiles').length,3,
-    'only read own profile; staff writes must use RPC');
+  assert.equal(calls.filter(x=>x.method==='from'&&x.table==='staff_profiles').length,2,
+    'save uses server-enforced authorization without redundant GoTrue/profile preflight');
 });
 
 test('Staff manager never exposes a client-side super_admin promotion',async()=>{
@@ -196,4 +203,14 @@ test('Legacy index redirects only Supabase verification hashes to the authentica
   assert.equal(destination(auth),'/supabase-workspace.html'+auth);
   assert.equal(destination('#r05/project/AMERICANA'),null);
   assert.equal(destination('#access_token=synthetic&type=other'),null);
+});
+test('Supabase save uses authoritative RPC without hanging on duplicate client-side auth and profile calls',async()=>{
+ const {api,calls}=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'editor',approval_status:'approved',disabled:false}});
+ const r=await api.saveWorkspace({recruitmentCases:[],visaRecords:[]},7);
+ assert.equal(r.version,1);
+ assert.deepEqual(calls.filter(x=>x.method==='rpc').map(x=>x.name),['safwat_workspace_save']);
+ assert.equal(calls.filter(x=>x.method==='from').length,0,
+  'No extra auth/profile roundtrips should be required to reach the server-enforced save RPC');
+ assert.match(source,/controller\.abort\(\)/);
+ assert.match(source,/SAVE_UNCERTAIN/);
 });

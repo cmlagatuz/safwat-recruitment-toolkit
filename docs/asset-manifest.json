@@ -1203,9 +1203,10 @@
       "kind": "js",
       "path": "public/js/legacy/090-crudvalidationv500.js",
       "sourceLine": 24336,
-      "sha256": "a4752a1e72d8576f63f8f0d6550a13ac63a5edf719d2cf0ef443ad4a2361d5c1",
-      "lines": 112,
-      "title": "crudvalidationv500"
+      "sha256": "263edea2efa06242e7007180199317ae17d9af72871ab06d1170349b98cef076",
+      "lines": 124,
+      "title": "crudvalidationv500",
+      "revisionNote": "2026-12-20 save guard: bounded Supabase save, explicit revision verification on uncertain writes, clear UI for unassigned UNUSED slots."
     },
     {
       "kind": "css",
@@ -1299,10 +1300,10 @@
       "kind": "js",
       "path": "public/js/legacy/098-clairestep1.js",
       "sourceLine": 25355,
-      "sha256": "85c603c6d196a3a463e9792dbd099d8a012290a21ad39c7deee2e8a72b510770",
-      "lines": 611,
+      "sha256": "9e2aad929abd680219843a563786163a1dfa65370f071b013e09f98d6c7464f7",
+      "lines": 671,
       "title": "clairestep1",
-      "revisionNote": "Phase 2: acknowledge matching remote CAS revision despite post-load normalization while rejecting stale account and unrelated DB."
+      "revisionNote": "2026-12-20 save guard: bounded Supabase save, explicit revision verification on uncertain writes, clear UI for unassigned UNUSED slots."
     },
     {
       "kind": "js",

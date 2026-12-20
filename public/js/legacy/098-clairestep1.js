@@ -134,7 +134,8 @@
   var ui = null;
   function pill(kind, text, autoHide){ if (ui) ui.state(kind, text, autoHide); }
 
-  var GATHER_MS = 50, FOLLOW_MS = 150, RETRY_MS = 15000, followTimer = null, retryTimer = null;
+  var GATHER_MS = 50, FOLLOW_MS = 150, RETRY_MS = 15000, SAVE_DEADLINE_MS = 45000;
+  var followTimer = null, retryTimer = null, saveHold = null;
   var lastSig = null, inFlight = null, queued = null, gatherTimer = null, gathering = null;
   var trackedUid = null, trackedDb = null;
   var saveLog = [], stats = { requested: 0, written: 0, skipped: 0, merged: 0, failed: 0 };
@@ -159,7 +160,7 @@
     if (trackedUid === uid && trackedDb === db) return;
     var hadSession = !!trackedUid || !!trackedDb;
     trackedUid = uid; trackedDb = db;
-    lastSig = null; lastVersion = null; lastMode = '';
+    lastSig = null; lastVersion = null; lastMode = ''; saveHold = null;
     if (hadSession) {
       clearTimeout(retryTimer); clearTimeout(followTimer); clearTimeout(gatherTimer);
       retryTimer = followTimer = gatherTimer = null;
@@ -179,6 +180,42 @@
     retryTimer = setTimeout(function(){ if (signature() !== lastSig) flush(); }, RETRY_MS);
   }
 
+  // A hung GoTrue token lock or missing HTTP response must not leave the
+  // page claiming "Saving" for minutes. An unknown result is never retried
+  // automatically: the previous request could have committed on the server.
+  function boundedCloudWrite(){
+    if (!window.SafwatSupabaseBridge) return Promise.resolve().then(cloudWrite);
+    return new Promise(function(resolve,reject){
+      var finished = false;
+      var timer = setTimeout(function(){
+        if (finished) return;
+        finished = true;
+        var err = new Error('Save was not confirmed within 45 seconds. Keep this tab and your draft; check the cloud revision before retrying.');
+        err.code = 'SAVE_UNCERTAIN';
+        reject(err);
+      }, SAVE_DEADLINE_MS);
+      Promise.resolve().then(cloudWrite).then(
+        function(value){ if(finished)return;finished=true;clearTimeout(timer);resolve(value); },
+        function(error){ if(finished)return;finished=true;clearTimeout(timer);reject(error); }
+      );
+    });
+  }
+  async function verifyAndRetry(){
+    if (!saveHold) return flush();
+    var db=getDb(),uid=currentUid(),version=loadedRevision(db);
+    if (!authorized() || !db || version===null ||
+        !window.SafwatSupabase || typeof window.SafwatSupabase.workspaceRevision!=='function')
+      throw new Error('Cannot verify the previous save. Export your unsaved backup before reloading.');
+    var remote=await window.SafwatSupabase.workspaceRevision();
+    if (!authorized() || currentUid()!==uid || getDb()!==db)
+      throw new Error('Your session or local draft changed during verification. Do not retry.');
+    if (remote!==version){
+      var conflict=new Error('The cloud revision changed. Your previous save may have succeeded, or another user saved. Export the unsaved draft and reconcile; do not overwrite.');
+      conflict.code='SAVE_CONFLICT';throw conflict;
+    }
+    saveHold=null;
+    return flush();
+  }
   function runBatch(batch){
     var t0 = performance.now(), sig = signature();
     var batchUid = currentUid(), batchEpoch = actionEpoch;
@@ -187,25 +224,41 @@
       stats.skipped++; record(batch, 'skipped', t0); batch.resolve(true); return Promise.resolve();
     }
     inFlight = batch; pill('saving', 'Saving…', false);
-    return Promise.resolve().then(cloudWrite).then(function(ret){
+    return boundedCloudWrite().then(function(ret){
       if (!activeBatch()) { batch.resolve(false); return; }
-      if (ret === false) { stats.failed++; record(batch, 'failed', t0); pill('err', 'Not saved — retrying', false); scheduleRetry(); }
+      if (ret === false) {
+        stats.failed++; record(batch, 'failed', t0);
+        if(window.SafwatSupabaseBridge){
+          saveHold=new Error('Save not confirmed. Check the cloud revision before retrying.');
+          pill('err','Not saved — review',false);
+        }else{pill('err','Not saved — retrying',false);scheduleRetry();}
+      }
       else { lastSig = sig; stats.written++; record(batch, 'written v' + (lastVersion || '?') + ' · ' + lastMode, t0); pill('saved', 'Saved ✓' + (writer === 'cloud' && /record/.test(lastMode) ? ' · ' + lastMode.split(' · ')[0] : ''), true); }
       batch.resolve(ret);
     }, function(err){
       if (!activeBatch() || err?.code === 'SESSION_CHANGED') { batch.resolve(false); return; }
       stats.failed++; record(batch, 'error: ' + (err && err.message || err), t0);
-      if (err && err.code === 'SAVE_CONFLICT') {
-        clearTimeout(retryTimer); pill('err', 'Save conflict — export unsaved work before reloading', false);
-        if (window.Toast) window.Toast.err('Save stopped', err.message);
-      } else {
-        pill(navigator.onLine === false ? 'queued' : 'err', navigator.onLine === false ? 'Offline — will save when back' : 'Not saved — retrying', false);
+      if(window.SafwatSupabaseBridge){
+        saveHold=err || new Error('Cloud save failed.');
+        clearTimeout(retryTimer);
+        pill('err',err?.code==='SAVE_CONFLICT' ? 'Save conflict — review draft' : 'Save not confirmed — review',false);
+        if(window.Toast)window.Toast.err('Save stopped',saveHold.message);
+      }else if(err&&err.code==='SAVE_CONFLICT'){
+        clearTimeout(retryTimer);pill('err','Save conflict — export unsaved work before reloading',false);
+        if(window.Toast)window.Toast.err('Save stopped',err.message);
+      }else{
+        pill(navigator.onLine===false?'queued':'err',navigator.onLine===false?'Offline — will save when back':'Not saved — retrying',false);
         scheduleRetry();
       }
       batch.reject(err);
     })
     .then(function(){
       if (!activeBatch() || inFlight !== batch) return;
+      if (saveHold) {
+        inFlight=null;
+        if(queued){var blocked=queued;queued=null;blocked.reject(saveHold);}
+        return;
+      }
       if (!queued) { inFlight = null; return; }
       inFlight = 'waiting';                  /* follow-ups land together in ONE write */
       followTimer = setTimeout(startQueued, FOLLOW_MS);
@@ -218,6 +271,7 @@
   }
   function startQueued(){ followTimer = null; inFlight = null; if (queued) { var q = queued; queued = null; runBatch(q); } }
   function flush(){
+    if (saveHold) return Promise.reject(saveHold);
     stats.requested++;
     if (inFlight) { if (!queued) queued = newBatch(); else stats.merged++; queued.callers++; return queued.promise; }
     if (gathering) { gathering.callers++; stats.merged++; return gathering.promise; }
@@ -377,6 +431,7 @@
   function status(){
     var sig = signature(), db = authorized() ? getDb() : null, rev = loadedRevision(db);
     return { version: VERSION, role: myRole(), dbLoaded: !!db, cloudReady: cloudReady(), loadedRevision: rev,
+      saveBlocked: !!saveHold, saveProblem: saveHold ? String(saveHold.message||'Cloud save not confirmed') : '',
       baselineVerified: !!db && lastSig !== null && (rev !== null || !window._entCloudMode),
       lastWrittenVersion: lastVersion, lastWrite: lastMode, deltaReady: false,
       unsavedChanges: !!db && lastSig !== null && sig !== lastSig, saving: !!inFlight && inFlight !== 'waiting', queued: !!queued,
@@ -502,6 +557,7 @@
       var hi = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (who ? ', ' + who : '') + '.';
       if (!getDb()) return hi + ' I’m waiting for the database to load.';
       var s = status();
+      if (s.saveBlocked) return hi + ' The previous save is unconfirmed. Keep your changes, check the revision and retry only if it is unchanged.';
       if (s.unsavedChanges) return hi + ' You have changes I haven’t saved yet — I’m on it.';
       return hi + (n ? ' I checked every record and found ' + n + ' thing' + (n === 1 ? '' : 's') + ' worth a look.' : ' I checked every record — everything is consistent.');
     }
@@ -516,13 +572,16 @@
         var row = function(k, v){ return '<div class="row"><span>' + k + '</span><span>' + esc(v) + '</span></div>'; };
         h += row('Connection', conn) + row('Your role', s.role)
           + row('Records', (db.visaRecords || []).length + ' visas · ' + (db.recruitmentCases || []).length + ' candidates')
-          + row('Unsaved changes', s.unsavedChanges ? 'Yes — saving' : 'None')
+          + row('Unsaved changes', s.saveBlocked ? 'Yes — previous save unconfirmed' : s.unsavedChanges ? (s.saving?'Yes — saving':'Yes') : 'None')
+          + (s.saveBlocked ? row('Save safety',s.saveProblem) : '')
           + row('Last save', ago(lastSavedAt) + (s.lastWrittenVersion ? ' · v' + s.lastWrittenVersion : ''))
           + row('Last write', s.lastWrite || '—')
           + row('Delta saves', s.deltaReady ? 'Ready (only changes are sent)' : 'After first save')
           + row('Saves this session', s.saves.written + ' written · ' + s.saves.skipped + ' skipped · ' + s.saves.merged + ' merged' + (s.saves.failed ? ' · ' + s.saves.failed + ' failed' : ''))
           + row('Last data check', ago(scannedAt));
-        h += '<div class="act"><button class="btn fill" data-do="save"' + (s.unsavedChanges ? '' : ' disabled') + '>Save now</button><button class="btn" data-do="scan">Re-check data</button></div>';
+        h += '<div class="act"><button class="btn fill" data-do="' + (s.saveBlocked?'retry':'save') + '"' +
+          (s.unsavedChanges||s.saveBlocked?'':' disabled') + '>' +
+          (s.saveBlocked?'Check revision & retry':'Save now') + '</button><button class="btn" data-do="scan">Re-check data</button></div>';
       } else if (tab === 'findings') {
         if (!findings.length) h = '<div class="empty">✓ No inconsistencies found.<br><small>Checked ' + ago(scannedAt) + '. I re-check after every save.</small></div>';
         else {
@@ -561,7 +620,8 @@
       if (!authorized()) return;
       var t = e.target.closest('button'); if (!t || t.disabled) return;
       if (t.dataset.open) { var p = t.dataset.open.split('|'); openRecord(p[0], p[1]); }
-      else if (t.dataset.do === 'save') { flush(); }
+      else if (t.dataset.do === 'save') { flush().catch(function(err){tell(err.message,'err',9000);}); }
+      else if (t.dataset.do === 'retry') { verifyAndRetry().catch(function(err){tell(err.message,'err',12000);}); }
       else if (t.dataset.do === 'scan') { scan(); tell(findings.length ? 'Re-checked — ' + findings.length + ' to review' : 'Re-checked — all consistent', findings.length ? 'queued' : 'saved', 3500); }
       else if (t.dataset.undo) { t.disabled = true; var ticket=actionEpoch, uid=currentUid(); undo(t.dataset.undo, { by: me() || 'unknown' }).then(function(r){ if(!authorized() || ticket!==actionEpoch || uid!==currentUid()) return; tell(r.say, r.ok ? 'saved' : 'err', 4000); render(); }); }
     });
@@ -600,7 +660,7 @@
 
   window.CLAIRE = {
     name: 'C.L.A.I.R.E.', version: VERSION,
-    do: run, undo: undo, register: register, guardian: guardian, on: on, flush: flush, toIso: toIso,
+    do: run, undo: undo, register: register, guardian: guardian, on: on, flush: flush, verifyAndRetry: verifyAndRetry, toIso: toIso,
     journal: function(){ return authorized() ? journal.slice() : []; },
     usage: function(){ return authorized() ? Object.assign({}, usage) : {}; },
     saves: function(){ console.table(saveLog.slice(-25)); return Object.assign({}, stats); },

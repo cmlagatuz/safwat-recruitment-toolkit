@@ -53,13 +53,25 @@
     if(el.id) rule=ruleForId(el.id);
     if(!rule && el.dataset && el.dataset.f) rule=ruleForDataF(el.dataset.f);
     if(!rule) return;
+    // Unassigned UNUSED visa slots are inventory, not candidates. Showing
+    // "Full Name required" for these records is misleading and encourages
+    // staff to invent a candidate just to save a visa document.
+    if(el.id==='vf_fullName'&&$('vf_statusVisa')?.value==='UNUSED'&&!$('vf_linkedCase')?.value){
+      applyState(el,null);return;
+    }
     const res=Validators[rule] ? Validators[rule](el.value) : null;
     applyState(el, res);
   }
 
   /* live validation on any matching input (event-delegated, capture) */
   document.addEventListener('input',(e)=>{ const el=e.target; if(el&&(el.tagName==='INPUT'||el.tagName==='SELECT')) validateField(el); }, true);
-  document.addEventListener('change',(e)=>{ const el=e.target; if(el&&(el.tagName==='INPUT'||el.tagName==='SELECT')) validateField(el); }, true);
+  document.addEventListener('change',(e)=>{
+    const el=e.target;
+    if(el&&(el.tagName==='INPUT'||el.tagName==='SELECT'))validateField(el);
+    if(el&&(el.id==='vf_statusVisa'||el.id==='vf_linkedCase')){
+      const name=$('vf_fullName');if(name)validateField(name);
+    }
+  },true);
 
   /* when a form opens, validate its current values once (so pre-filled edits show state) */
   function scanOpenForms(){
