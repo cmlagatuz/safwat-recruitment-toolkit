@@ -166,7 +166,7 @@ test('45-second uncertain Supabase save releases spinner and blocks silent repla
     document:{body:{classList:{contains:c=>c==='ent-authenticated'}},addEventListener(){}},
     navigator:{onLine:true},console,setTimeout:defer,clearTimeout:clear,performance};
   P.remember(live,structuredClone(live),10,scope);
-  vm.runInNewContext(source.slice(0,end)+'\nwindow.testSave={flush,verifyAndRetry,status,loadedRevision};})();',context);
+  vm.runInNewContext(source.slice(0,end)+'\nwindow.testSave={flush,verifyAndRetry,hold:()=>!!saveHold,saving:()=>!!inFlight,loadedRevision};})();',context);
   live.recruitmentCases[0].name='UNSAVED DRAFT';
   const pending=window.testSave.flush();
   fire(50);
@@ -174,8 +174,8 @@ test('45-second uncertain Supabase save releases spinner and blocks silent repla
   fire(45000);
   await assert.rejects(pending,/not confirmed within 45 seconds/);
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(window.testSave.status().saveBlocked,true);
-  assert.equal(window.testSave.status().saving,false);
+  assert.equal(window.testSave.hold(),true);
+  assert.equal(window.testSave.saving(),false);
   await assert.rejects(window.testSave.flush(),/not confirmed within 45 seconds/);
   assert.equal(sent,1,'failed write must not automatically replay');
   serverVersion=11;
