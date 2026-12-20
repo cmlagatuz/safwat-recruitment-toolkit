@@ -1,6 +1,9 @@
 'use strict';
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {PDFDocument}=require('pdf-lib');
 const core=require('../public/js/supabase-client-documentation-core.js');
 const tinyImage='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO/6E94AAAAASUVORK5CYII=';
 (async()=>{
@@ -44,6 +47,27 @@ const tinyImage='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1H
       'portable HTML must not fetch remote PDF bytes or require network');
     await page.locator('.visa-preview-close').click();
     await page.waitForFunction(()=>getComputedStyle(document.querySelector('.visa-preview')).display==='none');
-    console.log('R-05 portable HTML preview browser PASS: click View, image visible, close, no remote requests.');
+    // Render an actual, synthetic PDF with the pinned patched PDF.js engine.
+    // CDN routes serve local npm files: CI never needs a live external web call.
+    const pdf=await PDFDocument.create();
+    const pdfPage=pdf.addPage([440,620]);
+    pdfPage.drawText('SYNTHETIC VISA TEST ONLY',{x:45,y:560,size:16});
+    const bytes=await pdf.save();
+    const renderPage=await browser.newPage();
+    await renderPage.route(/^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js\/6\.5\.438\/pdf(?:\.worker)?\.min\.mjs$/,route=>{
+      const worker=route.request().url().endsWith('/pdf.worker.min.mjs');
+      const location=require.resolve(worker?'pdfjs-dist/build/pdf.worker.min.mjs':'pdfjs-dist/build/pdf.min.mjs');
+      return route.fulfill({status:200,body:fs.readFileSync(location),
+        contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
+    });
+    await renderPage.setContent('<!doctype html><html><body></body></html>');
+    await renderPage.addScriptTag({path:path.resolve(__dirname,'../public/js/visa-pdf-renderer.js')});
+    const rendered=await renderPage.evaluate(async data=>{
+      const blob=new Blob([new Uint8Array(data)],{type:'application/pdf'});
+      return window.SafwatVisaPdfRenderer.render(blob,{maxPages:5});
+    },Array.from(bytes));
+    assert.equal(rendered.length,1);
+    assert.match(rendered[0],/^data:image\/jpeg;base64,/);
+    console.log('R-05 portable HTML preview browser PASS: offline View opens and real PDF.js engine rasterizes synthetic PDF without plugins.');
   }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
