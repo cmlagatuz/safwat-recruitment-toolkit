@@ -166,7 +166,7 @@ test('45-second uncertain Supabase save releases spinner and blocks silent repla
     document:{body:{classList:{contains:c=>c==='ent-authenticated'}},addEventListener(){}},
     navigator:{onLine:true},console,setTimeout:defer,clearTimeout:clear,performance};
   P.remember(live,structuredClone(live),10,scope);
-  vm.runInNewContext(source.slice(0,end)+'\nwindow.testSave={flush,verifyAndRetry,hold:()=>!!saveHold,saving:()=>!!inFlight,loadedRevision};})();',context);
+  vm.runInNewContext(source.slice(0,end)+'\nfunction emit(){};window.testSave={flush,verifyAndRetry,hold:()=>!!saveHold,saving:()=>!!inFlight,loadedRevision};})();',context);
   live.recruitmentCases[0].name='UNSAVED DRAFT';
   const pending=window.testSave.flush();
   fire(50);
