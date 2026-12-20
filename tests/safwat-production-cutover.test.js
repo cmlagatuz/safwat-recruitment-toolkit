@@ -17,7 +17,7 @@ test('Safwat live root, explicit index and expired migration utility redirect to
 });
 test('Supabase target app contains no Firebase cloud Auth/RTDB SDK and supports staff approval',()=>{
  assert.match(full,/<script src="\/js\/supabase-firebase-bridge\.js\?v=[^"]+"/);
- assert.match(full,/<script src="\/js\/supabase-backend\.js\?v=20261219-r05-repair2"/);
+ assert.match(full,/<script src="\/js\/supabase-backend\.js\?v=20261220-progress1"/);
  assert.match(full,/client-documentation/);
  assert.doesNotMatch(full,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.match(code,/SafwatSupabaseBridge/);
