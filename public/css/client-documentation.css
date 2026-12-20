@@ -39,17 +39,11 @@
 @media(max-width:750px) { #panel-client-status #ctProfileBody { grid-template-columns:1fr; } #panel-client-status #ctProfile { padding:14px; } #panel-client-status .ct-profile-section dl { grid-template-columns:1fr; gap:4px; } #panel-client-status .ct-profile-section dt:not(:first-child) { margin-top:8px; } }
 @media print { body.cs-print #ctTracker, body.cs-print #ctProfile { display:none!important; visibility:hidden!important; } }
 
-/* R-05: honest indeterminate progress during private Supabase visa PDF upload. */
+/* Real progress: XHR upload bytes occupy 0–95%, link confirmation reaches 100%. */
 .ct-pdf-upload-progress{margin:10px 0 14px;padding:10px 12px;border:1px solid rgba(36,154,142,.25);border-radius:9px;background:rgba(36,154,142,.07)}
 .ct-pdf-upload-progress[hidden]{display:none!important}
-.ct-pdf-upload-progress p{margin:0 0 8px;font-size:12px;font-weight:600}
-.ct-pdf-upload-progress progress{display:block;width:100%;height:13px;accent-color:#169f91}
-
-/* Visible, reduced-motion-aware activity during verified Supabase Storage upload. */
+.ct-pdf-upload-progress p{margin:0 0 8px;font-size:12px;font-weight:700}
+.ct-upload-meter{height:14px;width:100%;overflow:hidden;background:#cce4df;border-radius:12px;border:1px solid #a6cbc2}
+.ct-pdf-upload-fill{display:block;height:100%;width:0;border-radius:12px;background:linear-gradient(90deg,#117b6e,#20b99d);transition:width .35s ease-out}
 #panel-client-status .ct-pdf-upload-global:not([hidden]){display:block;position:sticky;top:10px;z-index:65;margin:8px 0;padding:11px 14px;border:1px solid #178b77;border-radius:8px;background:var(--paper-raised,#fff);color:var(--text,#173044);font-weight:700;box-shadow:0 3px 12px #0002}
-#panel-client-status .ct-pdf-upload-global:not([hidden])::after{content:'';display:block;height:6px;margin-top:9px;border-radius:8px;background:linear-gradient(90deg,#128876 0%,#87dfc9 45%,#128876 90%);background-size:200% 100%;animation:ct-upload-activity 1.4s linear infinite}
-#panel-client-status .ct-pdf-upload-progress:not([hidden]) progress:indeterminate{background:#cee8e1;overflow:hidden}
-#panel-client-status .ct-pdf-upload-progress:not([hidden]) progress:indeterminate::-webkit-progress-bar{background:#cee8e1}
-#panel-client-status .ct-pdf-upload-progress:not([hidden]) progress:indeterminate::-webkit-progress-value{background:#128876}
-@keyframes ct-upload-activity{from{background-position:200% 0}to{background-position:0 0}}
-@media(prefers-reduced-motion:reduce){#panel-client-status .ct-pdf-upload-global:not([hidden])::after{animation:none;background:#128876}}
+@media(prefers-reduced-motion:reduce){.ct-pdf-upload-fill{transition:none}}
