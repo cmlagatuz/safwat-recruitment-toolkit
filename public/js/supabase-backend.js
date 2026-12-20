@@ -138,12 +138,35 @@
     return result;
   }
   async function saveWorkspace(data,expectedRevision){
-    await requireStaff('edit');
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<1)
       error('A confirmed cloud revision is required before saving.');
     const db=await instance();
-    return unwrap(await db.rpc('safwat_workspace_save',
-      {expected_revision:expectedRevision,incoming:data}),'Database save failed');
+    // Do not perform getSession -> getUser -> staff_profiles again before
+    // each write. The authenticated PostgREST RPC already validates the
+    // approved unrestricted editor, RLS, identity and row-locked revision.
+    // Extra auth locks before the request made an edit appear stuck without
+    // ever reaching PostgreSQL.
+    const controller=typeof root.AbortController==='function' ? new root.AbortController() : null;
+    let timer=null;
+    if(controller&&typeof root.setTimeout==='function')
+      timer=root.setTimeout(()=>controller.abort(),35000);
+    try{
+      const request=db.rpc('safwat_workspace_save',
+        {expected_revision:expectedRevision,incoming:data});
+      const result=await (controller&&typeof request.abortSignal==='function'
+        ? request.abortSignal(controller.signal) : request);
+      if(controller?.signal.aborted){
+        const e=new Error('Save acknowledgement timed out. The server may have committed; check its revision before retrying.');
+        e.code='SAVE_UNCERTAIN';throw e;
+      }
+      return unwrap(result,'Database save failed');
+    }catch(e){
+      if(controller?.signal.aborted && e?.code!=='SAVE_UNCERTAIN'){
+        const uncertain=new Error('Save acknowledgement timed out. Keep your draft and check the cloud revision before retrying.');
+        uncertain.code='SAVE_UNCERTAIN';throw uncertain;
+      }
+      throw e;
+    }finally{if(timer!==null)root.clearTimeout(timer);}
   }
   function randomToken(){
     if(!root.crypto?.getRandomValues)error('Secure random generation is unavailable.');

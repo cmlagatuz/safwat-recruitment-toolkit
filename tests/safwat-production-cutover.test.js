@@ -19,7 +19,7 @@ test('Supabase target app contains no Firebase cloud Auth/RTDB SDK and supports 
  assert.match(full,/<script src="\/js\/supabase-firebase-bridge\.js\?v=[^"]+"/);
  assert.match(full,/<script src="\/js\/persistence\.js\?v=20261220-fastsync1"/);
  assert.match(fs.readFileSync('.github/workflows/checks.yml','utf8'),/for asset in js\/persistence\.js/);
- assert.match(full,/<script src="\/js\/supabase-backend\.js\?v=20261220-fastsync1"/);
+ assert.match(full,/<script src="\/js\/supabase-backend\.js\?v=20261220-saveguard1"/);
  assert.match(full,/client-documentation/);
  assert.doesNotMatch(full,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.match(code,/SafwatSupabaseBridge/);

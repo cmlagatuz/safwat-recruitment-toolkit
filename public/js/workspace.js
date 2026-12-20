@@ -726,10 +726,10 @@
     const status = window.CLAIRE.status();
     // Connectivity is not a save acknowledgement. Show a cloud revision only
     // after the revision-bearing workspace baseline or a confirmed CAS write.
-    let text = !status.dbLoaded ? 'No database loaded' : status.saving ? 'Saving changes' : status.queued ? 'Save queued' : status.unsavedChanges ? 'Unsaved changes' : status.baselineVerified === false ? 'Save baseline not verified' : status.lastWrittenVersion != null ? 'Cloud revision ' + status.lastWrittenVersion : status.loadedRevision != null ? 'Cloud revision ' + status.loadedRevision : status.cloudReady ? 'Cloud connected' : 'Save status';
+    let text = !status.dbLoaded ? 'No database loaded' : status.saveBlocked ? 'Save not confirmed — review' : status.saving ? 'Saving changes' : status.queued ? 'Save queued' : status.unsavedChanges ? 'Unsaved changes' : status.baselineVerified === false ? 'Save baseline not verified' : status.lastWrittenVersion != null ? 'Cloud revision ' + status.lastWrittenVersion : status.loadedRevision != null ? 'Cloud revision ' + status.loadedRevision : status.cloudReady ? 'Cloud connected' : 'Save status';
     if (/^error:|^failed/.test(saveOutcome) && !status.saving) text = /conflict|another user|changed|baseline/i.test(saveOutcome) ? 'Save conflict — review' : 'Save failed — review';
     control.hidden = false; if (control.textContent !== text) control.textContent = text;
-    control.dataset.state = status.saving ? 'saving' : /^Save (?:failed|conflict)/.test(text) ? 'error' : status.unsavedChanges || status.queued || status.baselineVerified === false ? 'pending' : 'idle';
+    control.dataset.state = status.saveBlocked ? 'error' : status.saving ? 'saving' : /^Save (?:failed|conflict)/.test(text) ? 'error' : status.unsavedChanges || status.queued || status.baselineVerified === false ? 'pending' : 'idle';
     control.onclick = () => { if (signedIn() && typeof window.CLAIRE?.open === 'function') window.CLAIRE.open('status'); };
   }
   function session() {
