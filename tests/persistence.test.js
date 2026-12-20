@@ -157,7 +157,7 @@ test('45-second uncertain Supabase save releases spinner and blocks silent repla
     assert.ok(timer,'Expected timer '+delay);
     timer.active=false;timer.fn();
   };
-  const window={DB:live,_entCloudMode:true,SafwatSupabaseBridge:{},
+  const window={DB:live,_entCloudMode:true,SafwatPersistence:P,SafwatSupabaseBridge:{},
     SafwatSupabase:{workspaceRevision:async()=>serverVersion},
     dbSave(){},addEventListener(){}};
   const context={window,SafwatPersistence:P,
