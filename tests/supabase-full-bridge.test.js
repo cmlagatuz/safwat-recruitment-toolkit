@@ -33,7 +33,7 @@ function fixture(customData){
  return{root,backend,user,staff,saved,advance:ms=>time+=ms,failRead:v=>failRead=v,allow:v=>allowed=v,get loads(){return loads;},get checks(){return checks;},poll:async()=>{if(pollTick)await pollTick();},remoteEdit:fn=>{data=JSON.parse(JSON.stringify(data));fn(data);revision++;},login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
- assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-fastsync1"/);
+ assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-saveguard1"/);
  assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261220-fastsync1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
