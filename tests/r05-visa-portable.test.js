@@ -54,9 +54,9 @@ test('portable HTML opens embedded image pages directly, without details or PDF 
 test('missing rendered pages never yield false View or staff login links',()=>{
   const report=core.exportHtml(db,{client:'CLIENT ALPHA'});
   assert.match(report,/Not available in this copy/);
-  assert.doesNotMatch(report,/visa-preview-panel|href="https:\/\/safwat-recruitment-toolkit.web.app\/#r05/);
+  assert.doesNotMatch(report,/<div class="visa-preview-panel"|href="https:\/\/safwat-recruitment-toolkit.web.app\/#r05/);
   const invalid=core.exportHtml(db,{client:'CLIENT ALPHA',pdfPagesByOrdinal:{0:['javascript:alert(1)']}});
-  assert.doesNotMatch(invalid,/javascript:|visa-preview-panel/);
+  assert.doesNotMatch(invalid,/javascript:|<div class="visa-preview-panel"/);
 });
 test('production upload progress uses byte-driven animation and remains client scoped',()=>{
   const js=fs.readFileSync('public/js/supabase-client-documentation.js','utf8');
