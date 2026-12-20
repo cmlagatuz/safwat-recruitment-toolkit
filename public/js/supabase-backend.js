@@ -53,13 +53,22 @@
     return res.data?.user||null;
   }
   async function profile(){
-    const user=await currentUser();
-    if(!user)return null;
     const db=await instance();
-    const res=await db.from('staff_profiles')
-      .select('user_id,email,display_name,role,approval_status,disabled,client_scopes')
-      .eq('user_id',user.id).maybeSingle();
+    // A locally stored session UID is only a query hint, never authorization.
+    // Validate it against getUser() and the server-RLS-protected profile row.
+    // Run the independent network checks concurrently to remove one serial
+    // round trip from initial connection and every permission verification.
+    const session=unwrap(await db.auth.getSession(),'Cannot examine session')?.session;
+    if(!session?.user?.id)return null;
+    const [user,res]=await Promise.all([
+      currentUser(),
+      db.from('staff_profiles')
+        .select('user_id,email,display_name,role,approval_status,disabled,client_scopes')
+        .eq('user_id',session.user.id).maybeSingle()
+    ]);
+    if(!user||user.id!==session.user.id)return null;
     const data=unwrap(res,'Cannot retrieve staff approval');
+    if(data&&data.user_id!==user.id)return null;
     const emailMatches=String(user.email||'').trim().toLowerCase()===
       String(data?.email||'').trim().toLowerCase();
     return data?Object.freeze({...data,email_verified:!!user.email_confirmed_at&&emailMatches}):null;

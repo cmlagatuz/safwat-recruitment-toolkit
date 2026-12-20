@@ -14,7 +14,7 @@ function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,
   const fake={
     auth:{
       getUser:async()=>({data:{user},error:sessionError}),
-      getSession:async()=>({data:{session:{access_token:'synthetic-staff-token'}},error:null}),
+      getSession:async()=>({data:{session:user?{access_token:'synthetic-staff-token',user:{id:user.id}}:null},error:null}),
       signInWithPassword:async()=>({data:{user},error:null}),
       signUp:async(options)=>{calls.push({method:'signUp',options});return {data:{user},error:null};},
       signOut:async()=>({error:null}),
