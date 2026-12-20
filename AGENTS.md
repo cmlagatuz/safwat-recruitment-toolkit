@@ -18,6 +18,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-20 — R-01 indefinite save follow-up, safe timeout and recheck
+- User screenshot showed R-01 visa editor with both top status and CLAIRE reporting Save in progress for >4 minutes. Production read-only Supabase at 13:28 UTC still showed revision 21 last updated at 12:23 UTC and no new `safwat_workspace_save` RPC calls. The reported save was **not confirmed**; no live applicant mutation was performed by this investigation.
+- Root cause class: frontend stalled before the server RPC or awaiting acknowledgement; per-save redundant GoTrue/profile checks and absence of CLAIRE timeout are suspected contributors, but an exact live browser request trace was unavailable. Source now delegates write permission to the **unchanged server-guarded CAS RPC** without redundant client network preflight, caps RPC at 35s and CLAIRE attempt at 45s, and holds uncertain work with an explicit server-revision check before deliberate retry (no automatic unsafe retry).
+- UI corrects the false Required warning for an unassigned UNUSED visa slot while preserving USED candidate requirements. Save failure remains visible; never label "Saved" from a timeout, a cached snapshot or just a successful connectivity ping. Changes stay within $0 free tiers.
+- See [R-01 incident follow-up](docs/HRMS_PHASE2_SAVE_PERFORMANCE.md). Version both legacy validation and CLAIRE scripts in the Supabase shell and verify live bytes via CI. Actual authenticated end-user save latency remains unverified until the owner's next real edit.
+
+
 ### 2026-12-20 — Phase 2 database speed repair (existing free-tier architecture)
 - The owner reported long initial connection and saves despite functional HR-02 and R-05. `pg_stat_statements` observed historical 2,000 `safwat_workspace_load` calls (mean 1.24s DB time) and 20 `safwat_workspace_save` calls (mean 4.44s DB time). The bridge used full 15-second downloads and repeated pre-save and subscriber-refresh reads.
 - New Supabase bridge uses an existing RLS-protected `workspace_state.revision` scalar check; changed revision triggers one authorized full load. CAS saves reuse only a server-verified same-actor envelope; server stale-revision rejects and quarantined cross-client link rules remain intact. Supabase `getUser` and staff RLS profile retrieval run concurrently but still verify the identity, email and approved role.

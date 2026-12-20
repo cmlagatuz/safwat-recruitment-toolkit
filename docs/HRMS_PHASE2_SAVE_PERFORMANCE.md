@@ -41,3 +41,25 @@ The proposed wrapper was executed within the real free-tier staging project usin
 - Real user acceptance: owner measures perceived first connection and a genuine approved save with ordinary work after deployment; no synthetic edits to a real applicant purely for testing. No claim of an actual post-release latency benchmark without that measurement.
 
 **Explicit exclusions:** no automatic worker conversion, payroll, attendance, leave, paid security features, client billing, paid Gov API integrations, increased Supabase tier or cross-client data export. Historical 9 cross-client + 1 one-way visa links remain preserved, not auto-reconciled.
+
+## 20 December 2026 — R-01 save spinner incident follow-up
+
+The owner reported an R-01 Edit Visa Record pending **more than four minutes** in an authenticated Edge session, with the top bar and CLAIRE both saying **Saving**. Read-only production observations at 13:28 UTC: workspace revision 21, last recorded update 12:23 UTC (15:23 Asia/Riyadh), no active database save queries, and the same 20 historical `safwat_workspace_save` PostgREST RPC executions. This establishes **no confirmed save** for the reported attempt; it does not by itself prove whether the missing request was stalled in GoTrue, in transport, or in browser application code.
+
+Code investigation found an unnecessary `getSession()` → `getUser()` + separate staff profile query **before every** full-workspace save, even though the server's `safwat_private.commit_full_workspace` independently validates approved unrestricted editor/admin permissions, immutable identity and revision-locked CAS. A stalled frontend auth preflight could prevent any RPC from reaching Postgres. The CLAIRE save coordinator had no deadline and automatically retried failures without distinguishing an unknown completion.
+
+### Source-level correction
+
+- A revision-checked `safwat_workspace_save` now calls the existing server-enforced RPC **directly**, with no duplicate GoTrue/profile preflight. This is **not** a server permission relaxation; no SQL function, grants, RLS, or staff role was modified.
+- The browser supplies an AbortSignal to the **save** RPC with a 35-second abort. The coordinator independently caps the overall save attempt at 45 seconds, including auth/network delays. Because the request could have committed before acknowledgement, it reports `SAVE_UNCERTAIN` instead of `Saved`, retains unsaved memory and the editor, and **never automatically retries** an uncertain Supabase write.
+- After a failed or uncertain attempt, the CLAIRE status pane offers **Check revision & retry**. This rechecks the RLS-protected database revision. It may submit the draft only on deliberate user action if the same actor, draft object and known server revision are unchanged; any revision change blocks the write with explicit export-and-reconcile guidance.
+- The workspace save indicator now distinguishes **Save not confirmed — review** from actual saving; a prior in-flight write cannot leave the loading spinner indefinitely or silently queue another retry.
+- R-01's legacy visual validator now treats `Full Name` as optional only for an unassigned `UNUSED` visa inventory record. A visa switched to `USED` still flags missing candidate identity; no fabricated name, guessed link or server-side validity rule was introduced.
+- SHA256 asset manifest entries and versioned HTML for both changed classic legacy assets were updated. The GitHub-to-Firebase deployment gate now checks their live script bytes, in addition to the Supabase backend and workspace files.
+
+### Test and release boundaries
+
+Local/synthetic Node harness exercises an indefinitely unresolved save, the 45-second failure path, **no blind replay**, stale-revision rejection and failed-save UI. Supabase backend tests assert direct call to server-enforced RPC without client profile traffic and server denial for viewers. Chromium exercises R-01's unused-visa name validation without touching production data. Existing complete unit, Firebase emulator and Chromium checks must all pass before main deployment. After source release, an actual signed-in user's normal save is needed to verify perceived latency; **do not** claim measured improvement from a synthetic test.
+
+The affected Edge tab was already loaded with the older save code before deployment and cannot be modified retroactively. The owner should preserve the pending draft, use the existing local R-00 JSON backup where possible and only then reload the updated workspace. Do not auto-reconcile the historical quarantined visa links or restart the outstanding submission without comparing the authoritative revision.
+

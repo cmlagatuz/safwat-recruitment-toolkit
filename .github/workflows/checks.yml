@@ -154,7 +154,7 @@ jobs:
             "https://safwat-recruitment-toolkit.web.app/supabase-full.html?revision=$GITHUB_SHA" \
             --output /tmp/safwat-live-supabase.html
           cmp -s public/supabase-full.html /tmp/safwat-live-supabase.html || { echo "::error::Live Supabase shell differs from the committed source."; exit 1; }
-          for asset in js/persistence.js js/legacy/006-enterpriselayer.js js/legacy/007-enterprisev21.js js/legacy/013-hotfixv253.js js/legacy/015-accountapprovalv260.js js/supabase-firebase-bridge.js js/verified-access-status.js js/legacy/081-safwatfixesv411.js js/supabase-backend.js js/supabase-client-documentation-core.js js/visa-pdf-renderer.js js/supabase-client-documentation.js js/appearance.js js/workspace.js js/toolkit-guide.js js/interface-polish.js js/hrms-handover-core.js; do
+          for asset in js/persistence.js js/legacy/090-crudvalidationv500.js js/legacy/098-clairestep1.js js/legacy/006-enterpriselayer.js js/legacy/007-enterprisev21.js js/legacy/013-hotfixv253.js js/legacy/015-accountapprovalv260.js js/supabase-firebase-bridge.js js/verified-access-status.js js/legacy/081-safwatfixesv411.js js/supabase-backend.js js/supabase-client-documentation-core.js js/visa-pdf-renderer.js js/supabase-client-documentation.js js/appearance.js js/workspace.js js/toolkit-guide.js js/interface-polish.js js/hrms-handover-core.js; do
             # The version is read from the actual deployed shell, avoiding a second release identifier.
             version=$(grep -oF "src=\"/$asset?v=" public/supabase-full.html >/dev/null && sed -n "s|.*src=\"/$asset?v=\([^\"]*\)\".*|\1|p" public/supabase-full.html | head -n 1)
             test -n "$version"
