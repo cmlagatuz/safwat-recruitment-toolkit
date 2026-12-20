@@ -109,6 +109,17 @@
     unwrap(await db.auth.signOut(),'Sign out failed');
     return true;
   }
+  // A single RLS-protected scalar read replaces the repeated 5,000-record
+  // background download. No browser-owned identity is ever authoritative.
+  async function workspaceRevision(){
+    const db=await instance();
+    const row=unwrap(await db.from('workspace_state')
+      .select('revision').eq('id',1).maybeSingle(),'Cannot verify database revision');
+    const version=Number(row?.revision);
+    if(row===null||!Number.isSafeInteger(version)||version<1)
+      error('Workspace revision unavailable. Sign in again or retry.');
+    return version;
+  }
   async function loadWorkspace(){
     await requireStaff('read');
     const db=await instance();
@@ -302,7 +313,7 @@
   root.SafwatSupabase=Object.freeze({
     config:Object.freeze({url:URL,bucket:PDF_BUCKET,maxPdfBytes:MAX_PDF_BYTES}),
     client:instance,currentUser,profile,signIn,signUp,signOut,resetPassword,
-    loadWorkspace,saveWorkspace,candidateHistory,relinkCandidateProcess,
+    workspaceRevision,loadWorkspace,saveWorkspace,candidateHistory,relinkCandidateProcess,
     validatePdf,uploadVisaPdf,viewVisaPdf,uploadAndLinkVisa,pendingStaff,updateStaff
   });
 })(typeof window!=='undefined'?window:globalThis);

@@ -35,7 +35,10 @@
     // Copy before the first await: never capture later local edits as already persisted.
     const outgoing = clone(db);
     outgoing.meta = { ...(outgoing.meta || {}), savedAt };
-    const current = (await ref.once('value')).val();
+    // Supabase may reuse its verified envelope to propose an atomic CAS save.
+    // Firebase refs keep their original once('value') and transaction semantics.
+    const current = (await (typeof ref.snapshotForSave === 'function'
+      ? ref.snapshotForSave() : ref.once('value'))).val();
     const version = current && typeof current.version === 'number' ? current.version : 0;
     if (current && expectedVersion == null) throw conflict('No confirmed baseline. Export unsaved work, then reload the cloud database before saving.');
     if (expectedVersion != null && version !== expectedVersion) throw conflict('The cloud database changed. Export unsaved work and reload before reconciling your edits.');
