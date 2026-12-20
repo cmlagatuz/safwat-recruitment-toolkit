@@ -110,3 +110,20 @@ test('CLAIRE save path uses the loader revision even when its matching watcher n
   await window.testSave();
   assert.equal(ref.read().version, 9);
 });
+
+test('Supabase CAS uses a verified snapshot without bypassing server transaction checks',async()=>{
+ const current={version:11,data:db()},live=db();
+ let fullReads=0,snapshotReads=0;
+ const ref={
+   once:async()=>{fullReads++;return{val:()=>current};},
+   snapshotForSave:async()=>{snapshotReads++;return{val:()=>current};},
+   transaction:async(callback,_,applyLocally)=>{
+     assert.equal(applyLocally,false);
+     assert.equal(callback({version:12,data:db()}),undefined,'newer server revision always wins');
+     return{committed:false};
+   }
+ };
+ await assert.rejects(P.commit(ref,{db:live,expectedVersion:11,uid:'editor',actor:'Editor'}),
+   {code:'SAVE_CONFLICT'});
+ assert.equal(fullReads,0);assert.equal(snapshotReads,1);
+});

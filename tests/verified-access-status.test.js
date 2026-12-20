@@ -131,8 +131,13 @@ test('header writers and bridge load the same cache-busting release across both 
  const scripts=['legacy/006-enterpriselayer.js','legacy/007-enterprisev21.js','legacy/013-hotfixv253.js','legacy/015-accountapprovalv260.js','verified-access-status.js'];
  for(const file of ['public/index.html','public/supabase-full.html']){
   const html=fs.readFileSync(file,'utf8');
-  for(const script of [...scripts,...(file.includes('supabase-full')?['supabase-firebase-bridge.js']:[])]){
+  for(const script of scripts){
    assert.ok(html.includes('src="/js/'+script+'?v='+version+'"'),file+' '+script);
+  }
+  // The bridge is a distinct performance-sensitive module; it must use a
+  // verified release key but need not change the unchanged role-writer assets.
+  if(file.includes('supabase-full')){
+    assert.ok(html.includes('src="/js/supabase-firebase-bridge.js?v=20261220-fastsync1"'));
   }
  }
 });

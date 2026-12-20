@@ -18,6 +18,14 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-20 — Phase 2 database speed repair (existing free-tier architecture)
+- The owner reported long initial connection and saves despite functional HR-02 and R-05. `pg_stat_statements` observed historical 2,000 `safwat_workspace_load` calls (mean 1.24s DB time) and 20 `safwat_workspace_save` calls (mean 4.44s DB time). The bridge used full 15-second downloads and repeated pre-save and subscriber-refresh reads.
+- New Supabase bridge uses an existing RLS-protected `workspace_state.revision` scalar check; changed revision triggers one authorized full load. CAS saves reuse only a server-verified same-actor envelope; server stale-revision rejects and quarantined cross-client link rules remain intact. Supabase `getUser` and staff RLS profile retrieval run concurrently but still verify the identity, email and approved role.
+- A narrow production **existing-function-only** migration `20261220123849_optimize_safwat_workspace_save_validation` removed a duplicate quadratic JSON candidate scan. Real synthetic-claim staging CAS and rejected forged IDs/client/CAS tests passed with rollback and zero fixture residue. Production verified old SQL hash before change, and exact permissions/timeout/owner/security mode after.
+- Immediate production readback: revision 21, cases/profiles 2,203, visas 2,671, valid normalized links 1,217, staff profiles 2, zero new HRMS employee tables. No actual applicant data edited or copied. See [performance audit](docs/HRMS_PHASE2_SAVE_PERFORMANCE.md) and the committed versioned SQL.
+- Continue $0-only resources, no extra employee schema deployment, paid addons, workforce conversion, relationship guessing or role changes. Code can be considered deployed only after exact-main GitHub/Firebase CI and asset match. User-perceived speed requires the owner's own authenticated check.
+
+
 ### 2026-12-20 — Phase 2 engineering closeout and refreshed Supabase audit
 - **Current conclusion:** Phase 2 engineering/staging acceptance complete; **source release live**. PR #47 merged on 2026-12-19, and the latest `main` Firebase Hosting CI [#50593880671](https://github.com/cmlagatuz/safwat-recruitment-toolkit/actions/runs/50593880671) passed. HR-02 is in the served Supabase shell. This is NOT authorization to introduce HRMS employee tables or new client permissions in production.
 - Read-only production Supabase check on 2026-12-20: workspace revision **19**; recruitment cases **2,203**, permanent candidate profiles **2,203**, visa records **2,671**, normalized valid visa links **1,217**, zero null candidate FKs, zero duplicate candidate numbers, zero normalized-link orphans; production HRMS entity tables **0**. Previous baseline was 2,202 cases/profiles and 1,216 links; delta is observed but its cause is not inferred.

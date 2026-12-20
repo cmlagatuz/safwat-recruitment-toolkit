@@ -9,7 +9,7 @@
 const api=()=>root.SafwatSupabase;
 const authListeners=new Set(), subscriptions=new Set(), transient=new Map();
 const scope='safwat/databases/main';
-let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainReadAt=0,mainPending=null,revision=null,poll=null,authEpoch=0;
+let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainReadAt=0,mainPending=null,revision=null,poll=null,revisionPending=null,authEpoch=0;
 // Connection evidence is session-scoped and only successful workspace RPCs
 // update lastWorkspaceSuccess. Cached snapshots and browser network state do not.
 let lastWorkspaceSuccess=null,workspaceReadFailed=false;
@@ -89,7 +89,7 @@ function setEnvelope(envelope,raw){
 }
 async function prepareWorkspaceForSave(data,expectedRevision){
  guardSave();
- const env=await readMain(true);
+ const env=await readForSave();
  if(env.version!==expectedRevision||linkProtection?.revision!==expectedRevision)
    throw deny('Workspace revision changed. Reload before saving.');
  return restoreProtectedLinks(data,linkProtection);
@@ -125,7 +125,7 @@ async function readAuth(){
   updateProfile:async(changes)=>{const client=await backend.client();const r=await client.auth.updateUser({data:{full_name:changes?.displayName||''}});if(r.error)throw r.error;}
  });
 }
-async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revision=null;linkProtection=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
+async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revisionPending=null;revision=null;linkProtection=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
  if(!user){if(root.DB)root.DB=null;root._entCloudMode=false;root._entCloudOffline=false;root.document?.body?.classList.remove('ent-authenticated');}
  for(const fn of [...authListeners])try{fn(user);}catch(e){root.console?.warn('Auth listener:',e?.message);}
 }
@@ -183,7 +183,16 @@ async function readMain(force){
  mainPending=task;
  return task;
 }
-function splitMain(path){return path===scope?'':path.startsWith(scope+'/')?path.slice(scope.length+1):null;}
+// Use only the actor-scoped, server-confirmed snapshot to propose a CAS save.
+ // Supabase atomically rejects a stale expected_revision. No prior full
+ // download is needed: an intervening remote edit results in a conflict.
+ async function readForSave(){
+  guardSave();
+  if(mainEnvelope&&!workspaceReadFailed&&linkProtection?.revision===mainEnvelope.version)
+    return mainEnvelope;
+  return readMain(true);
+ }
+ function splitMain(path){return path===scope?'':path.startsWith(scope+'/')?path.slice(scope.length+1):null;}
 function propGet(object,path){for(const part of path.split('/').filter(Boolean)){if(object==null)return null;object=object[part];}return object===undefined?null:object;}
 async function read(path,force=false){
  const sub=splitMain(path);
@@ -207,7 +216,7 @@ async function write(path,value,action='set'){
  if(sub!==null){
   guardSave();
   if(sub&&(!sub.startsWith('data/')||sub.includes('candidateProfileId')))throw deny('Use revision-checked Supabase data saves for this operation.');
-  const env=await readMain(true);let next=clone(env);
+  const env=await readForSave();let next=clone(env);
   if(sub){
    const bits=sub.split('/');let item=next;
    for(let i=0;i<bits.length-1;i++){const k=bits[i];if(item[k]===undefined)item[k]={};item=item[k];}
@@ -220,7 +229,7 @@ async function write(path,value,action='set'){
   const out=await (await sdk()).saveWorkspace(raw,env.version);
   if(epoch!==authEpoch)throw deny('Session changed during save. Reload the verified workspace.');
   next.version=Number(out.version);setEnvelope(next,raw);
-  await notifyScope();return;
+  await notifyScope(true);return;
  }
  if(!signedIn)throw deny('Sign-in required');
  const p=path.split('/'),backend=await sdk();
@@ -246,28 +255,66 @@ async function write(path,value,action='set'){
  }
  throw deny('Unsupported legacy Firebase write: '+p.slice(0,2).join('/'));
 }
-async function notifyScope(){
- for(const x of [...subscriptions])if(x.path===scope&&x.event==='value')void emitSubscription(x);
+async function notifyScope(acceptedEnvelope=false){
+ // The accepted CAS result already contains the current snapshot; do not
+ // download it again merely to notify the existing workspace listeners.
+ for(const x of [...subscriptions])if(x.path===scope&&x.event==='value')
+   void emitSubscription(x,acceptedEnvelope);
 }
-async function emitSubscription(x){
+async function emitSubscription(x,acceptedEnvelope=false){
  if(!subscriptions.has(x)||!signedIn)return;
  const epoch=authEpoch;
- try{const value=await read(x.path, x.path===scope);if(subscriptions.has(x)&&epoch===authEpoch&&signedIn)x.fn(snapshot(value));}
- catch(e){if(x.error)try{x.error(e)}catch{}}
+ try{
+  const value=acceptedEnvelope&&mainEnvelope?mainEnvelope:await read(x.path);
+  if(subscriptions.has(x)&&epoch===authEpoch&&signedIn)x.fn(snapshot(value));
+ }catch(e){if(x.error)try{x.error(e)}catch{}}
+}
+function verifyRevision(){
+ if(revisionPending)return revisionPending;
+ if(!signedIn)return Promise.resolve();
+ const epoch=authEpoch,uid=signedIn.uid;
+ const current=()=>epoch===authEpoch&&signedIn?.uid===uid;
+ const task=Promise.resolve().then(async()=>{
+  const was=revision;
+  if(mainEnvelope&&!workspaceReadFailed&&was!==null){
+    const remote=await (await sdk()).workspaceRevision();
+    if(!current())return;
+    if(remote===was){
+      // An authenticated, RLS-enforced read is genuine connection evidence.
+      // It does not claim that unsaved local edits have been persisted.
+      lastWorkspaceSuccess=Date.now();workspaceReadFailed=false;
+      return;
+    }
+  }
+  await readMain(true);
+  if(current()&&was!==null&&was!==revision)await notifyScope(true);
+ }).catch(e=>{
+  if(current())workspaceReadFailed=true;
+  // The next poll retries; never claim a successful DB read on failure.
+ }).finally(()=>{if(revisionPending===task)revisionPending=null;});
+ revisionPending=task;return task;
 }
 function startPoll(){
- if(poll)return;poll=setInterval(async()=>{
-   if(!signedIn)return;
-   const hasMain=[...subscriptions].some(s=>splitMain(s.path)!==null);
-   if(hasMain){let was=revision;try{await readMain(true);if(was!==null&&revision!==was)await notifyScope();}catch(e){}}
-   for(const x of [...subscriptions])if(splitMain(x.path)===null)void emitSubscription(x);
+ if(poll)return;
+ poll=setInterval(async()=>{
+  if(!signedIn)return;
+  const hasMain=[...subscriptions].some(s=>splitMain(s.path)!==null);
+  if(hasMain&&root.document?.hidden!==true)await verifyRevision();
+  for(const x of [...subscriptions])if(splitMain(x.path)===null)void emitSubscription(x);
  },15000);
+ root.document?.addEventListener?.('visibilitychange',()=>{
+   if(root.document.hidden===false&&signedIn)void verifyRevision();
+ });
 }
 class Ref{
  constructor(path){this.path=cleanPath(path);this.key=this.path.split('/').at(-1)||null;}
  child(k){return new Ref(this.path+'/'+String(k));}
  toString(){return 'supabase://'+this.path;}
  async once(event){if(event!=='value')throw Error('Only value snapshots are supported');return snapshot(await read(this.path));}
+ async snapshotForSave(){
+  if(this.path!==scope)throw deny('Verified workspace only.');
+  return snapshot(await readForSave());
+ }
  on(event,fn,error){if(event!=='value')throw Error('Only value listeners are supported');
  const sub={path:this.path,event,fn,error};subscriptions.add(sub);startPoll();
  Promise.resolve().then(()=>emitSubscription(sub));return fn;}
@@ -278,7 +325,7 @@ class Ref{
  async transaction(updater){
   if(typeof updater!=='function')throw Error('Transaction callback required');
   if(splitMain(this.path)!==null){
-    guardSave();const current=clone(await readMain(true)),next=updater(clone(current));
+    guardSave();const current=clone(await readForSave()),next=updater(clone(current));
     if(next===undefined)return{committed:false,snapshot:snapshot(current)};
     if(!next?.data||next.version!==current.version+1)throw deny('Invalid revision-checked transaction.');
     try{
@@ -286,7 +333,7 @@ class Ref{
       const result=await (await sdk()).saveWorkspace(raw,current.version);
       if(epoch!==authEpoch)throw deny('Session changed during save. Reload the verified workspace.');
       next.version=Number(result.version);const view=setEnvelope(next,raw);
-      await notifyScope();return{committed:true,snapshot:snapshot(view)};
+      await notifyScope(true);return{committed:true,snapshot:snapshot(view)};
     }catch(e){if(/reload|revision|conflict|saved first/i.test(e.message||''))return{committed:false,snapshot:snapshot(current)};throw e;}
   }
   // Non-workspace locks are advisory only. DB writes are protected by CAS.

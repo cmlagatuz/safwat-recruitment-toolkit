@@ -7,7 +7,7 @@ const html=fs.readFileSync('public/supabase-full.html','utf8');
 const bridge=fs.readFileSync('public/js/supabase-firebase-bridge.js','utf8');
 const loader=fs.readFileSync('public/js/supabase-cloudfirst.js','utf8');
 function fixture(customData){
- let signedIn=false, revision=1, saved=[], listeners=[], time=100000, failRead=false;
+ let signedIn=false, revision=1, saved=[], listeners=[], time=100000, failRead=false, loads=0,checks=0,pollTick=null;
  class Clock extends Date {static now(){return time;}}
  const user={id:'11111111-1111-4111-8111-111111111111',email:'owner@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
  const staff={user_id:user.id,email:user.email,role:'super_admin',approval_status:'approved',disabled:false,client_scopes:null,email_verified:true};
@@ -22,18 +22,19 @@ function fixture(customData){
   signIn:async()=>{signedIn=true;return staff;},
   signOut:async()=>{signedIn=false;},
   signUp:async()=>({}),resetPassword:async()=>true,
-  loadWorkspace:async()=>{if(failRead)throw Error('Synthetic workspace unavailable');if(!signedIn||staff.approval_status!=='approved')throw Error('not approved');return{version:revision,data:JSON.parse(JSON.stringify(data))};},
+  workspaceRevision:async()=>{checks++;if(failRead||!signedIn||staff.approval_status!=='approved')throw Error('Synthetic revision unavailable');return revision;},
+  loadWorkspace:async()=>{loads++;if(failRead)throw Error('Synthetic workspace unavailable');if(!signedIn||staff.approval_status!=='approved')throw Error('not approved');return{version:revision,data:JSON.parse(JSON.stringify(data))};},
   saveWorkspace:async(value,expected)=>{if(expected!==revision)throw Error('Another staff member saved first; reload');saved.push(JSON.parse(JSON.stringify(value)));data=JSON.parse(JSON.stringify(value));revision++;return{version:revision};},
   pendingStaff:async()=>[],updateStaff:async()=>true
  };
  const root={SafwatSupabase:backend,document:{body:{classList:classes}},console:{warn:()=>{}},crypto:{randomUUID:()=>String(Date.now())},location:{origin:'https://safwat.test'},DB:{old:true}};
- const context=vm.createContext({window:root,console,Date:Clock,Promise,setInterval:()=>0});
+ const context=vm.createContext({window:root,console,Date:Clock,Promise,setInterval:fn=>{pollTick=fn;return 1;}});
  vm.runInContext(bridge,context,{filename:'supabase-firebase-bridge.js'});
- return{root,backend,user,staff,saved,advance:ms=>time+=ms,failRead:v=>failRead=v,allow:v=>allowed=v,login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
+ return{root,backend,user,staff,saved,advance:ms=>time+=ms,failRead:v=>failRead=v,allow:v=>allowed=v,get loads(){return loads;},get checks(){return checks;},poll:async()=>{if(pollTick)await pollTick();},remoteEdit:fn=>{data=JSON.parse(JSON.stringify(data));fn(data);revision++;},login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
- assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-progress1"/);
- assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261218-cutover1"/);
+ assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-fastsync1"/);
+ assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261220-fastsync1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
  assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
@@ -108,6 +109,45 @@ test('session-scoped workload connectivity is evidence-based and recovers after 
  assert.equal(bridge.workspaceStatus().state,'signed-out');
  assert.equal(bridge.workspaceStatus().lastSuccess,null);
  await f.login();assert.equal(bridge.workspaceStatus().state,'checking');
+});
+test('unchanged 15-second poll uses revision only; changed revision reloads exactly once',async()=>{
+ const f=fixture();await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ const events=[];
+ ref.on('value',s=>events.push(s.val()));
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(events.length,1);
+ const loaded=f.loads;
+ f.advance(60000);
+ assert.equal(f.root.SafwatSupabaseBridge.workspaceStatus().state,'stale');
+ await f.poll();
+ assert.equal(f.loads,loaded,'unchanged server revision must never download full workspace again');
+ assert.equal(f.checks,1);
+ assert.equal(f.root.SafwatSupabaseBridge.workspaceStatus().state,'connected','RLS revision read is genuine connectivity evidence');
+ f.remoteEdit(db=>{db.recruitmentCases[0].name='Synthetic remote edit';});
+ await f.poll();
+ assert.equal(f.loads,loaded+1);
+ assert.equal(events.at(-1).version,2);
+ assert.equal(events.at(-1).data.recruitmentCases[0].name,'Synthetic remote edit');
+ await f.poll();
+ assert.equal(f.loads,loaded+1);
+ ref.off('value');
+});
+test('normal CAS save uses confirmed in-memory version and never performs a full pre-save fetch',async()=>{
+ const f=fixture();await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ const current=(await ref.once('value')).val();const count=f.loads;
+ f.advance(15000);
+ const cached=await ref.snapshotForSave();
+ assert.equal(cached.val().version,current.version);
+ assert.equal(f.loads,count);
+ const result=await ref.transaction(envelope=>{envelope.version++;envelope.data.recruitmentCases[0].name='Synthetic edit';return envelope;});
+ assert.equal(result.committed,true);
+ assert.equal(f.loads,count,'neither transaction nor listener echo may refetch the full workspace');
+ f.remoteEdit(db=>{db.recruitmentCases[0].name='Another staff edit';});
+ const blocked=await ref.transaction(envelope=>{envelope.version++;envelope.data.recruitmentCases[0].name='Stale draft';return envelope;});
+ assert.equal(blocked.committed,false,'server CAS must reject stale versions');
+ assert.equal(f.saved.length,1,'no overwrite on conflict');
 });
 test('role alias retains effective rank for ordinary admins and scoped staff',async()=>{
  const f=fixture();await f.login();
