@@ -29,6 +29,14 @@ Historical raw links remain **1,226 case-side**, including **nine** cross-client
 
 The existing staging Free project `xrcdzupcjydowwdilmlh` is healthy: **seven protected HRMS tables / seven with RLS / zero rows / zero Auth users / zero browser table grants**. The production project `vmpgfvudnkuxqqwgyorh` contains **zero** new HRMS tables. No applicant payloads, names, passport details, salaries or credentials were copied from production to staging or checked into GitHub.
 
+## 20 December 2026 performance follow-up (post-closeout)
+
+The owner confirmed HR-02 and the existing system load, but reported slow initial connection and saves. Performance investigation found 15-second full-database refreshes, repeated full reads before and after CAS saves, sequential Auth/profile checks, and a redundant quadratic pre-save JSON identity scan. The authorized Phase 2 repair is documented in [save-performance audit](HRMS_PHASE2_SAVE_PERFORMANCE.md).
+
+The production function-only change was recorded as Supabase migration `20261220123849_optimize_safwat_workspace_save_validation`. After migration, revision **21**, case/profile count **2,203**, visa count **2,671**, normalized links **1,217**, staff profiles **2**, and HRMS production tables **0** remained unchanged. Original security-definer=false, grants, 30s timeout, and SQL owner remain unchanged. The faster frontend bridge is separately delivered via GitHub/Firebase CI; use its confirmed release run, not this database readback alone, to claim the site is updated.
+
+**Acceptance boundary:** staged CAS, account/privacy and Chromium checks are engineering evidence. The user's actual connection and save timing after release remains to be observed; do not claim it meets a measured speed target before user acceptance.
+
 ## Remaining human acceptance
 
 The owner's earlier confirmation that the latest R-05 functionality works is noted as **R-05 acceptance only**. The remaining minimal Phase 2 sign-off requires a normal owner session in the deployed Toolkit, confirming: (1) HR-02 Data Quality Review appears under the verified Super Administrator role and shows read-only counts; (2) CLAIRE has no fabricated clean/save claim after cloud hydration; (3) a permitted synthetic, nonproduction save/reload or CAS conflict retains honest dirty/failure states; (4) sign-out and account switches clear prior candidate data and revision state. The connected browser tab could not be accessed in this run. Do not ask for credentials, create test employees in production, or impersonate owners.

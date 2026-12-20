@@ -38,6 +38,14 @@ Both existing Safwat Supabase projects were `ACTIVE_HEALTHY`: production `vmpgfv
 
 **No live migration or employee provisioning:** zero new HRMS tables exist in production, and this review made no SQL writes, staff-role changes, employee conversions, client merges, historical relinks, Firebase source-rule edits, or new paid integrations. Actual authentication through Supabase GoTrue, as opposed to simulated JWT claims in Postgres, is **not verified** for staging. The connector did not expose the owner's signed-in browser session.
 
+## Phase 2 connection/save performance follow-up — 20 December 2026
+
+- Diagnosed repetitive 15-second full RPC refresh and duplicate full-payload reads before optimistic saves; new bridge performs RLS-verified scalar revision checks and reuses the session-scoped confirmed CAS envelope with no reduction to server version guarantees.
+- Existing Supabase Auth verification and staff profile checks now run concurrently, with a verified UID match required.
+- Applied and read back versioned **function-only** production Supabase migration `20261220123849_optimize_safwat_workspace_save_validation`. The duplicate candidate-JSON scan was removed; existing private row-locked CAS, immutable IDs, historical links, privileges, owner, SECURITY INVOKER and timeout remain intact.
+- Latest database readback after the function change: revision 21, 2,203 cases/profiles, 2,671 visas, 1,217 normalized verified links, 2 staff, zero new HRMS production tables; no data writes or staff permission changes in this change.
+- [Technical performance review](HRMS_PHASE2_SAVE_PERFORMANCE.md) documents staged rollback-only negative tests. No verified user-perceived post-release timing has yet been claimed.
+
 ## Outstanding acceptance and decisions — do not confuse with an engineering defect
 
 1. **Owner authenticated UAT (intervention required):** confirm HR-02 is accessible only to the unrestricted admin/super-admin, and that review counts load without editing. In the owner's authorized browser, verify CLAIRE starts clean after a fresh read and preserves real dirty/conflict feedback after a safe nonproduction test; sign-out/account change clears the old baseline. Never change a live applicant simply to exercise test coverage. The owner confirmed the recently released R-05 fixes, but not this complete HR-02/CLAIRE checklist.
