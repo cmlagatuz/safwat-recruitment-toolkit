@@ -72,29 +72,22 @@ end;
 $function$
 ;
 
+-- The original public wrapper performed a quadratic JSON array existence scan
+-- for every candidate. commit_full_workspace already checks every immutable
+-- row ordinal, candidate UUID, client and creation timestamp, with CAS locking.
+-- Keep the original invoker permission and delegate one authoritative check.
 CREATE OR REPLACE FUNCTION public.safwat_workspace_save(expected_revision bigint, incoming jsonb)
  RETURNS jsonb
- LANGUAGE plpgsql
+ LANGUAGE plpgsql SECURITY INVOKER
  SET search_path TO ''
+ SET statement_timeout TO '30s'
 AS $function$
-begin
- if incoming is null or jsonb_typeof(incoming->'recruitmentCases')<>'array' then
-  raise exception 'Invalid recruitment cases data' using errcode='22023';
- end if;
- if exists (
-  select 1 from public.recruitment_cases c
-  where not exists(
-   select 1 from jsonb_array_elements(incoming->'recruitmentCases') x(value)
-   where x.value->>'id'=c.case_id and x.value->>'client'=c.client
-    and x.value->>'createdAt'=c.data->>'createdAt'
-    and x.value->>'candidateProfileId'=c.candidate_profile_id::text
-  )
- ) then
-  raise exception 'An existing process is missing or its Candidate ID changed. Keep history intact; an administrator must review identity corrections.'
-   using errcode='23514';
- end if;
- return safwat_private.commit_full_workspace(expected_revision,incoming);
-end;
+BEGIN
+ IF incoming IS NULL OR jsonb_typeof(incoming->'recruitmentCases')<>'array' THEN
+   RAISE EXCEPTION 'Invalid recruitment cases data' USING ERRCODE='22023';
+ END IF;
+ RETURN safwat_private.commit_full_workspace(expected_revision,incoming);
+END;
 $function$
 ;
 
@@ -406,6 +399,14 @@ BEGIN
  BEGIN
    PERFORM public.safwat_workspace_save(2,jsonb_set(payload,'{recruitmentCases,0,candidateProfileId}','"00000000-0000-4000-8000-000000000999"'::jsonb));
    RAISE EXCEPTION 'Forged Candidate ID accepted';
+ EXCEPTION WHEN SQLSTATE '23514' THEN NULL; END;
+ BEGIN
+   PERFORM public.safwat_workspace_save(2,jsonb_set(payload,'{recruitmentCases,0,id}','"IMPOSTOR-CASE"'::jsonb));
+   RAISE EXCEPTION 'Forged process ID accepted after removing redundant wrapper scan';
+ EXCEPTION WHEN SQLSTATE '23514' THEN NULL; END;
+ BEGIN
+   PERFORM public.safwat_workspace_save(2,jsonb_set(payload,'{recruitmentCases,0,client}','"OTHER CLIENT"'::jsonb));
+   RAISE EXCEPTION 'Forged client accepted after removing redundant wrapper scan';
  EXCEPTION WHEN SQLSTATE '23514' THEN NULL; END;
  BEGIN
    PERFORM public.safwat_workspace_save(2,jsonb_set(payload,'{visaRecords}','[]'::jsonb));
