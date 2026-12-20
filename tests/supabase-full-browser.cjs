@@ -180,6 +180,20 @@ const vendor=[
    assert.equal(await page.locator('#vf_fullName').isEnabled(),true,
      'A verified administrator can edit without phantom legacy lock');
    await page.evaluate(()=>window.closeModal());
+   // An UNUSED unassigned inventory slot is not a candidate. Do not display
+   // a false "Full Name required" error or persist invented identities.
+   await page.evaluate(()=>window.openVisaForm('VR-000002'));
+   await page.waitForSelector('#vf_statusVisa:visible');
+   assert.equal(await page.locator('#vf_statusVisa').inputValue(),'UNUSED');
+   await page.waitForTimeout(1100);
+   assert.equal(await page.locator('#vf_fullName').getAttribute('class')?.includes('ent-field-error')||false,false,
+     'Empty candidate name is allowed for an unassigned unused visa slot');
+   await page.locator('#vf_statusVisa').selectOption('USED');
+   assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),true,
+     'Used visa requires candidate identity in the form');
+   await page.locator('#vf_statusVisa').selectOption('UNUSED');
+   assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),false);
+   await page.evaluate(()=>window.closeModal());
 
    await page.locator('[data-tab="client-status"]').first().click();
    await page.waitForSelector('.cs-project');

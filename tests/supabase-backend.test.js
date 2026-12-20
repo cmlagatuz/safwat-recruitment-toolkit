@@ -204,3 +204,13 @@ test('Legacy index redirects only Supabase verification hashes to the authentica
   assert.equal(destination('#r05/project/AMERICANA'),null);
   assert.equal(destination('#access_token=synthetic&type=other'),null);
 });
+\ntest('Supabase save uses authoritative RPC without hanging on duplicate client-side auth and profile calls',async()=>{
+ const {api,calls}=mockRuntime({profile:{user_id:verifiedUser.id,email:verifiedUser.email,role:'editor',approval_status:'approved',disabled:false}});
+ const r=await api.saveWorkspace({recruitmentCases:[],visaRecords:[]},7);
+ assert.equal(r.version,1);
+ assert.deepEqual(calls.filter(x=>x.method==='rpc').map(x=>x.name),['safwat_workspace_save']);
+ assert.equal(calls.filter(x=>x.method==='from').length,0,
+  'No extra auth/profile roundtrips should be required to reach the server-enforced save RPC');
+ assert.match(source,/controller\.abort\(\)/);
+ assert.match(source,/SAVE_UNCERTAIN/);
+});\n
