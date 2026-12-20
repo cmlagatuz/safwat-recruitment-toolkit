@@ -54,9 +54,9 @@ const tinyImage='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1H
     pdfPage.drawText('SYNTHETIC VISA TEST ONLY',{x:45,y:560,size:16});
     const bytes=await pdf.save();
     const renderPage=await browser.newPage();
-    await renderPage.route(/^https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/pdf\.js\/6\.5\.438\/pdf(?:\.worker)?\.min\.mjs$/,route=>{
+    await renderPage.route(url=>url.startsWith('https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf'),route=>{
       const worker=route.request().url().endsWith('/pdf.worker.min.mjs');
-      const location=require.resolve(worker?'pdfjs-dist/build/pdf.worker.min.mjs':'pdfjs-dist/build/pdf.min.mjs');
+      const location=require.resolve(worker?'pdfjs-dist/legacy/build/pdf.worker.min.mjs':'pdfjs-dist/legacy/build/pdf.min.mjs');
       return route.fulfill({status:200,body:fs.readFileSync(location),
         contentType:'text/javascript',headers:{'access-control-allow-origin':'*'}});
     });
