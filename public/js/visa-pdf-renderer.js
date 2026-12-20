@@ -1,12 +1,12 @@
 /* Free, browser-side visa PDF rasterization for portable, plugin-independent
  * R-05 viewing. Only static PDF.js code is fetched from the pinned CDN.
  * Private PDF bytes remain in this browser; output pages are ordinary images.
- * PDF.js 6.5.438 is used instead of the vulnerable old 3.x/5.x builds.
+ * PDF.js 6.5.438 legacy ESM includes modern Map-method compatibility polyfills.
  */
 (function(root){
   'use strict';
-  const PDFJS_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.min.mjs';
-  const WORKER_URL='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/6.5.438/pdf.worker.min.mjs';
+  const PDFJS_URL='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.min.mjs';
+  const WORKER_URL='https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/legacy/build/pdf.worker.min.mjs';
   let pending=null;
   async function library(){
     if(!pending){
