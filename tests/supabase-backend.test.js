@@ -8,11 +8,13 @@ const path=require('node:path');
 const source=fs.readFileSync(path.join(__dirname,'../public/js/supabase-backend.js'),'utf8');
 const verifiedUser={id:'11111111-1111-4111-8111-111111111111',email:'supervisor@example.invalid',email_confirmed_at:'2026-12-17T00:00:00Z'};
 function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,role:'admin',approval_status:'approved',disabled:false},
-  user=verifiedUser,sessionError=null,rpcResult={version:1,data:{recruitmentCases:[],visaRecords:[]}}}={}){
+  user=verifiedUser,sessionError=null,xhr=false,xhrStatus=200,
+  rpcResult={version:1,data:{recruitmentCases:[],visaRecords:[]}}}={}){
   const calls=[];
   const fake={
     auth:{
       getUser:async()=>({data:{user},error:sessionError}),
+      getSession:async()=>({data:{session:{access_token:'synthetic-staff-token'}},error:null}),
       signInWithPassword:async()=>({data:{user},error:null}),
       signUp:async(options)=>{calls.push({method:'signUp',options});return {data:{user},error:null};},
       signOut:async()=>({error:null}),
@@ -42,6 +44,23 @@ function mockRuntime({profile={user_id:verifiedUser.id,email:verifiedUser.email,
     location:{origin:'https://safwat-recruitment-toolkit.web.app',pathname:'/'},
     crypto:{getRandomValues(array){array.fill(42);return array;}}
   };
+  if(xhr){
+    root.XMLHttpRequest=class {
+      constructor(){this.upload={addEventListener:(_event,callback)=>{this.onprogress=callback;}};}
+      open(method,url){calls.push({method:'xhr-open',verb:method,url});}
+      setRequestHeader(key,value){
+        calls.push({method:'xhr-header',key,value:key.toLowerCase()==='authorization'?'[redacted]':value});
+      }
+      send(file){
+        calls.push({method:'xhr-send',size:file.size});
+        this.onprogress?.({lengthComputable:true,loaded:5,total:10});
+        this.onprogress?.({lengthComputable:true,loaded:10,total:10});
+        this.status=xhrStatus;
+        this.responseText=xhrStatus>=400?'{"message":"Upload refused"}':'{"Key":"synthetic"}';
+        this.onload();
+      }
+    };
+  }
   const context=vm.createContext({window:root,Uint8Array,Promise,Date,Error});
   new vm.Script(source).runInContext(context);
   return {api:root.SafwatSupabase,calls};
@@ -85,6 +104,21 @@ test('PDF upload validates signature and uses stable visa ID path',async()=>{
  const result=await api.uploadVisaPdf('VR-000291',pdf());
  assert.match(result.path,/^visas\/VR-000291\/visa-[0-9]+-[a-f0-9]{32}\.pdf$/);
  assert.ok(calls.some(x=>x.method==='upload'&&x.bucket==='visa-pdfs'));
+});
+test('real XHR upload progress uses authenticated Storage RLS and never reports fake 100%',async()=>{
+ const {api,calls}=mockRuntime({xhr:true});
+ const percentages=[];
+ const uploaded=await api.uploadVisaPdf('VR-000291',pdf(),percent=>percentages.push(percent));
+ assert.match(uploaded.path,/^visas\/VR-000291\/visa-/);
+ assert.deepEqual(percentages,[47,95]);
+ assert.ok(calls.some(x=>x.method==='xhr-open'&&x.verb==='POST'&&
+   x.url.includes('/storage/v1/object/visa-pdfs/visas/VR-000291/')));
+ assert.ok(calls.some(x=>x.method==='xhr-header'&&x.key==='Authorization'));
+ assert.ok(!calls.some(x=>x.method==='upload'),'browser uses actual XHR, not SDK with indeterminate progress');
+});
+test('Storage rejects a failed request without falsely linking or completing visa upload',async()=>{
+ const {api}=mockRuntime({xhr:true,xhrStatus:403});
+ await assert.rejects(()=>api.uploadVisaPdf('VR-000291',pdf()),/Visa PDF upload failed: Upload refused/);
 });
 test('PDF preview checks private path format without generating public URLs',async()=>{
  const {api,calls}=mockRuntime();
