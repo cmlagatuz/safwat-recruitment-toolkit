@@ -208,13 +208,13 @@ const vendor=[
    await page.locator('#ctEditApplicant').click();
    await page.waitForFunction(()=>!document.getElementById('rcOverlay').classList.contains('open'));
 
-   // Storage SDK has no byte-level onprogress event. The indeterminate
-   // bar remains visible throughout actual async transfer and linking.
+   // Fake real transferred-byte reports and confirm 100 only after the save.
    await page.evaluate(()=>{
      window.SafwatSupabase.uploadAndLinkVisa=async(data,rev,id,file,report)=>{
-       report('verifying');report('uploading');
+       report('verifying',0);report('uploading',0);report('uploading',70);
        await new Promise(resolve=>{window.__resolveVisaUpload=resolve;});
-       report('linking');return {commit:{version:rev+1},storagePath:'visas/VR-000001/synthetic.pdf'};
+       report('linking',97);report('saved',100);
+       return {commit:{version:rev+1},storagePath:'visas/VR-000001/synthetic.pdf'};
      };
    });
    await page.locator('#ctVisaPdfInput').setInputFiles({
@@ -223,9 +223,11 @@ const vendor=[
    });
    await page.waitForSelector('#ctPdfUploadProgress:not([hidden])');
    assert.match(await page.locator('#ctPdfUploadProgress').innerText(),/Uploading PDF/);
-   assert.equal(await page.locator('#ctPdfUploadProgress progress').getAttribute('value'),null,
-     'Do not report a fabricated transfer percentage');
+   assert.equal(await page.locator('#ctPdfUploadProgress [role="progressbar"]').getAttribute('aria-valuenow'),'70',
+     'Upload progress follows the transferred bytes, not fabricated completion');
+   assert.match(await page.locator('#ctPdfUploadGlobal').innerText(),/70%/);
    await page.evaluate(()=>window.__resolveVisaUpload());
+   await page.waitForFunction(()=>document.querySelector('#ctPdfUploadProgress [role="progressbar"]')?.getAttribute('aria-valuenow')==='100');
    await page.waitForFunction(()=>document.getElementById('ctPdfUploadProgress')?.hidden===true);
    assert.match(await page.locator('#ctPdfStatus').innerText(),/uploaded to Supabase and linked/);
    const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});

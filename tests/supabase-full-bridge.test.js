@@ -32,7 +32,7 @@ function fixture(customData){
  return{root,backend,user,staff,saved,advance:ms=>time+=ms,failRead:v=>failRead=v,allow:v=>allowed=v,login:async()=>{const result=await root.firebase.auth().signInWithEmailAndPassword(user.email,'synthetic');allowed=staff.approval_status==='approved';return result;},getData:()=>data};
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
- assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261219-r05-repair2"/);
+ assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-progress1"/);
  assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261218-cutover1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
@@ -78,9 +78,10 @@ test('Supabase R-05 uses private cloud PDFs and preserves exact linked visa iden
  assert.match(html,/\/js\/supabase-client-documentation\.js/);
  assert.match(html,/\/js\/supabase-client-documentation-core\.js/);
  assert.match(ui,/await window\.SafwatSupabase\.viewVisaPdf\(visa\.visaCopyStoragePath\)/);
- assert.match(ui,/await window\.SafwatSupabase\.uploadAndLinkVisa\(raw,version,visa\.id,file,phase=>/);
+ assert.match(ui,/await window\.SafwatSupabase\.uploadAndLinkVisa\(raw,version,visa\.id,file,\(phase,percent\)=>/);
  assert.match(ui,/ctPdfUploadProgress/);
- assert.match(ui,/busyBar\.removeAttribute\('value'\)/);
+ assert.match(ui,/busyBar\.setAttribute\('role','progressbar'\)/);
+ assert.match(html,/\/js\/visa-pdf-renderer\.js\?v=20261220-preview1/);
  assert.match(ui,/window\.EntCloud\._activate\(remote\.data,false,remote\.version\)/);
  assert.match(core,/visaPdfAvailable: !!\(v && trim\(v\.visaCopyStoragePath\)/);
  assert.doesNotMatch(ui,/getFileHandle\(/);

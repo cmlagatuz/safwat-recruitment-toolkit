@@ -13,8 +13,7 @@
   if (!core || !pdfCore || !panel || !picker || !report || !summary) return;
 
   const PER_PAGE = 25;
-  const displayColumns = core.columns.filter(([key]) =>
-    !['position','visaStatus'].includes(key));
+  const displayColumns = core.columns.filter(([key]) =>key!=='visaStatus');
   const statusKeys = new Set(['police','tasheer','mofa','training','manpower','medicalExpired',
     'medicalStatus','stage']);
   const privateKeys = new Set(['passport','birthDate','passportIssue','passportExpiry',
@@ -54,7 +53,7 @@
     const text=String(value).toLowerCase().trim();
     if(/^(completed|complete|approved|verified|passed|fit|done|cleared)$/.test(text)) return 'ct-status-good';
     if(/rejected|failed|expired|unfit|cancelled/.test(text)) return 'ct-status-bad';
-    if(/progress|processing|under review|scheduled/.test(text)) return 'ct-status-info';
+    if(/ongoing|on going|progress|processing|under review|scheduled/.test(text)) return 'ct-status-info';
     if(/pending|awaiting|hold/.test(text)) return 'ct-status-wait';
     return 'ct-status-neutral';
   }
@@ -117,9 +116,10 @@
   profile.hidden=true;
   const pdfDialog=node('dialog',undefined,'ct-pdf-dialog');
   pdfDialog.id='ctPdfDialog';
-  pdfDialog.innerHTML='<div class="ct-pdf-head"><strong>Visa PDF preview — internal staff only</strong>'+
-    '<button type="button" id="ctPdfClose" class="secondary">Close</button></div>'+
-    '<iframe id="ctPdfFrame" title="Selected visa PDF" referrerpolicy="no-referrer"></iframe>';
+  pdfDialog.innerHTML='<div class="ct-pdf-head"><strong>Visa preview — internal staff only</strong>'+
+    '<div class="ct-pdf-head-actions"><a id="ctPdfDownload" download="visa.pdf" hidden>Download original PDF</a>'+
+    '<button type="button" id="ctPdfClose" class="secondary">Close</button></div></div>'+
+    '<div id="ctPdfPages" class="ct-pdf-pages" role="region" aria-label="Visa document pages"></div>';
   const pdfFileInput=node('input');
   pdfFileInput.id='ctVisaPdfInput';
   pdfFileInput.type='file';pdfFileInput.accept='.pdf,application/pdf';pdfFileInput.hidden=true;
@@ -321,7 +321,9 @@
   let currentPdfUrl=null;
   function closePdf(){
     if(pdfDialog.open)pdfDialog.close();
-    $('ctPdfFrame').removeAttribute('src');
+    $('ctPdfPages').replaceChildren();
+    $('ctPdfDownload').removeAttribute('href');
+    $('ctPdfDownload').hidden=true;
     if(currentPdfUrl){URL.revokeObjectURL(currentPdfUrl);currentPdfUrl=null;}
   }
   function pdfMessage(message){
@@ -344,27 +346,66 @@
          state.client!==client||pdfVisaForOrdinal(ordinal)!==visa)return;
       closePdf();
       currentPdfUrl=URL.createObjectURL(blob);
-      $('ctPdfFrame').src=currentPdfUrl;
+      $('ctPdfDownload').href=currentPdfUrl;
+      $('ctPdfDownload').hidden=false;
       pdfDialog.showModal();
+      const destination=$('ctPdfPages');
+      destination.textContent='Rendering visa pages securely…';
+      try{
+        const images=await window.SafwatVisaPdfRenderer.render(blob,{
+          isCurrent:()=>authenticated()&&window.firebase?.auth?.().currentUser?.uid===userId&&
+            state.client===client&&pdfDialog.open,
+          onPage:(page,total)=>{if(pdfDialog.open)destination.textContent='Rendering page '+page+' of '+total+'…';}
+        });
+        if(!pdfDialog.open||!authenticated()||window.firebase?.auth?.().currentUser?.uid!==userId||
+           state.client!==client)return;
+        destination.replaceChildren(...images.map((src,i)=>{
+          const figure=node('figure'),img=node('img');
+          img.src=src;img.alt='Visa page '+(i+1);img.loading='lazy';
+          figure.append(img,node('figcaption','Page '+(i+1)+' of '+images.length));
+          return figure;
+        }));
+      }catch(renderError){
+        if(pdfDialog.open)destination.textContent='Cannot render this visa in the viewer: '+
+          renderError.message+'. Use Download original PDF instead.';
+      }
     }catch(error){
       if(authenticated())pdfMessage('Private visa PDF unavailable: '+(error?.message||'unknown error'));
     }
   }
   let visaPdfUploadActive=false;
-  function pdfUploadStage(stage){
+  let lastUploadPercent=0;
+  function pdfUploadStage(stage,actualPercent){
     const indicator=$('ctPdfUploadProgress');
     const persistent=$('ctPdfUploadGlobal');
-    if(persistent){ persistent.hidden=!stage; persistent.setAttribute('aria-busy',stage?'true':'false');
-      persistent.textContent=stage ? ({preparing:'Preparing secure PDF upload…',verifying:'Verifying staff permissions…',uploading:'Uploading PDF to private Supabase Storage…',linking:'Linking PDF and saving visa record…',saved:'PDF saved. Refreshing records…',cleanup:'Removing unlinked PDF…'}[stage]||'Processing visa PDF…') : ''; }
+    if(!stage)lastUploadPercent=0;
+    else if(stage==='saved')lastUploadPercent=100;
+    else if(stage==='linking')lastUploadPercent=Math.max(lastUploadPercent,97);
+    else if(stage==='preparing'||stage==='verifying')lastUploadPercent=0;
+    else if(stage==='uploading'&&Number.isFinite(actualPercent))
+      lastUploadPercent=Math.max(lastUploadPercent,Math.min(95,Math.max(0,actualPercent)));
+    const labels={preparing:'Preparing secure PDF upload',verifying:'Verifying staff permissions',
+      uploading:'Uploading PDF to private Supabase Storage',
+      linking:'Upload received. Linking PDF and saving visa record',
+      saved:'Visa PDF successfully uploaded and saved',
+      cleanup:'Save rejected. Removing temporary upload'};
+    const title=(labels[stage]||'')+(stage?' — '+lastUploadPercent+'%':'');
+    if(persistent){
+      persistent.hidden=!stage;
+      persistent.setAttribute('aria-busy',stage&&stage!=='saved'?'true':'false');
+      persistent.textContent=title;
+    }
     if(!indicator)return;
-    const labels={preparing:'Preparing secure PDF upload…',verifying:'Verifying staff permissions…',
-      uploading:'Uploading PDF to private Supabase Storage…',
-      linking:'Linking the PDF and saving the visa record…',
-      saved:'PDF saved. Refreshing applicant record…',
-      cleanup:'Save rejected. Removing temporary upload…'};
     indicator.hidden=!stage;
     const label=indicator.querySelector('[data-ct-upload-label]');
-    if(label)label.textContent=labels[stage]||'';
+    if(label)label.textContent=title;
+    const meter=indicator.querySelector('[role="progressbar"]');
+    if(meter){
+      meter.setAttribute('aria-valuenow',String(lastUploadPercent));
+      meter.setAttribute('aria-valuetext',title);
+      const fill=meter.querySelector('.ct-pdf-upload-fill');
+      if(fill)fill.style.width=lastUploadPercent+'%';
+    }
   }
   async function uploadVisaPdf(file){
     if(visaPdfUploadActive)return;
@@ -386,8 +427,8 @@
       // The shared backend validates PDF bytes, uploads a private object, saves
       // with CAS, and removes the new object if the DB transaction fails.
       const raw=await window.SafwatSupabaseBridge.prepareWorkspaceForSave(data,version);
-      await window.SafwatSupabase.uploadAndLinkVisa(raw,version,visa.id,file,phase=>{
-        if(authenticated()&&state.client===client&&state.ordinal===ordinal)pdfUploadStage(phase);
+      await window.SafwatSupabase.uploadAndLinkVisa(raw,version,visa.id,file,(phase,percent)=>{
+        if(authenticated()&&state.client===client&&state.ordinal===ordinal)pdfUploadStage(phase,percent);
       });
       if(!editable()||window.firebase?.auth?.().currentUser?.uid!==uid||
          state.client!==client||state.ordinal!==ordinal)return;
@@ -395,6 +436,9 @@
       if(!remote?.data)throw Error('Attachment saved but database refresh was unavailable.');
       window.EntCloud._activate(remote.data,false,remote.version);
       if(typeof window._entRefreshAllViews==='function')window._entRefreshAllViews();
+      pdfUploadStage('saved',100);
+      // Let the completed bar reach 100% before clearing the indicator.
+      await new Promise(resolve=>setTimeout(resolve,650));
       visaPdfUploadActive=false;
       pdfUploadStage(null);
       refreshFromLoaded(true);
@@ -752,10 +796,14 @@
     uploadProgress.id='ctPdfUploadProgress';uploadProgress.hidden=!visaPdfUploadActive;
     const uploadLabel=node('p','Uploading PDF to private storage…');
     uploadLabel.dataset.ctUploadLabel='true';
-    const busyBar=document.createElement('progress');
-    busyBar.setAttribute('aria-label','Visa PDF upload in progress');
-    busyBar.removeAttribute('value'); // SDK offers no trustworthy bytes-complete API.
-    uploadProgress.append(uploadLabel,busyBar);
+    const busyBar=node('div',undefined,'ct-upload-meter');
+    busyBar.setAttribute('role','progressbar');
+    busyBar.setAttribute('aria-label','Visa PDF upload and database save progress');
+    busyBar.setAttribute('aria-valuemin','0');busyBar.setAttribute('aria-valuemax','100');
+    busyBar.setAttribute('aria-valuenow',String(lastUploadPercent));
+    const fill=node('span',undefined,'ct-pdf-upload-fill');
+    fill.style.width=lastUploadPercent+'%';
+    busyBar.append(fill);uploadProgress.append(uploadLabel,busyBar);
     if(!linkedVisaForCurrent()){
       pdfStatus.textContent='Link an R-01 visa record to this applicant before attaching its PDF.';
     }else{
@@ -779,7 +827,7 @@
       }
     }
     visaCard.append(pdfTools,pdfStatus,uploadProgress);
-    if(visaPdfUploadActive)pdfUploadStage('uploading');
+    if(visaPdfUploadActive)pdfUploadStage('uploading',lastUploadPercent);
     card('Flight Information',[
       ['Deployment Date',row.confirmedFlight],
       ['Arrived in Saudi Arabia',row.arrival]
@@ -954,14 +1002,7 @@
     if(exportingPortable)return;
     const client=state.client,uid=window.firebase?.auth?.().currentUser?.uid;
     exportingPortable=true;$('ctDownload').disabled=true;
-    const pdfDataByOrdinal={};let bytesTotal=0,missing=0;
-    const toBase64=async blob=>{
-      const bytes=new Uint8Array(await blob.arrayBuffer());
-      // Chunked conversion avoids exceeding the JS call-stack with 15 MB PDFs.
-      let text='';for(let i=0;i<bytes.length;i+=32768)
-        text+=String.fromCharCode(...bytes.subarray(i,i+32768));
-      return 'data:application/pdf;base64,'+btoa(text);
-    };
+    const pdfPagesByOrdinal={};let bytesTotal=0,renderedBytes=0,missing=0;
     try{
       const rows=core.tracking(window.DB,{client,includeNames:true,revealIdentifiers:true}).rows;
       for(const row of rows){
@@ -970,26 +1011,33 @@
           throw Error('Your account or client changed; no report was created.');
         const visa=pdfVisaForOrdinal(row.ordinal);
         if(!visa?.visaCopyStoragePath){missing++;continue;}
-        $('csStatus').textContent='Preparing portable report: retrieving visa PDF '+
-          (Object.keys(pdfDataByOrdinal).length+missing+1)+'…';
+        $('csStatus').textContent='Preparing portable report: reading visa '+
+          (Object.keys(pdfPagesByOrdinal).length+missing+1)+'…';
         try{
           const blob=await window.SafwatSupabase.viewVisaPdf(visa.visaCopyStoragePath);
-          if(blob.size>15*1024*1024 || bytesTotal+blob.size>45*1024*1024){missing++;continue;}
-          bytesTotal+=blob.size;
-          pdfDataByOrdinal[row.ordinal]=await toBase64(blob);
+          if(blob.size>15*1024*1024||bytesTotal+blob.size>45*1024*1024){missing++;continue;}
+          const pages=await window.SafwatVisaPdfRenderer.render(blob,{
+            maxPages:30,
+            isCurrent:()=>authenticated()&&state.client===client&&window.firebase?.auth?.().currentUser?.uid===uid,
+            onPage:(page,total)=>{$('csStatus').textContent='Rendering offline visa pages: '+page+' / '+total;}
+          });
+          const size=pages.reduce((sum,page)=>sum+page.length,0);
+          if(renderedBytes+size>60*1024*1024){missing++;continue;}
+          bytesTotal+=blob.size;renderedBytes+=size;
+          pdfPagesByOrdinal[row.ordinal]=pages;
         }catch(_){missing++;}
       }
       if(!authenticated()||state.client!==client||window.firebase?.auth?.().currentUser?.uid!==uid)
         throw Error('The current account/client changed; report export cancelled.');
-      const html=core.exportHtml(window.DB,{client,includeNames:true,pdfDataByOrdinal});
+      const html=core.exportHtml(window.DB,{client,includeNames:true,pdfPagesByOrdinal});
       revoke();state.download=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
       const a=document.createElement('a');
       a.download='Safwat-Applicants-'+client.replace(/[^a-z0-9_-]/gi,'-').slice(0,60)+'.html';
       a.href=state.download;a.click();
       $('csStatus').textContent='Downloaded confidential portable HTML with '+
-        Object.keys(pdfDataByOrdinal).length+' embedded visa PDF(s)'+
-        (missing?' ('+missing+' unavailable or excluded by the 45 MB size cap).':'')+
-        '. Anyone with this HTML can view included visas offline; share only with authorized recipients.';
+        Object.keys(pdfPagesByOrdinal).length+' visa document(s) with plugin-free image previews'+
+        (missing?' ('+missing+' unavailable, oversized or beyond the page limit).':'')+
+        '. Anyone with this HTML can click View immediately offline; share only with authorized recipients.';
     }catch(e){$('csStatus').textContent='Unable to export: '+e.message;}
     finally{exportingPortable=false;$('ctDownload').disabled=false;}
   });

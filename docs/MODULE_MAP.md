@@ -15,6 +15,7 @@ The application shell loads classic scripts in the same order as before extracti
 | `public/js/client-bulk-core.js`, `public/js/client-bulk.js`, `public/css/client-bulk.css` | R-05 multi-passport exact matching, approved editor/admin selection, reviewed multi-field patch preview and single revision-checked bulk save |
 | `public/js/client-quick-core.js`, `public/js/client-quick.js`, `public/css/client-quick.css` | R-05 per-candidate Quick Edit, pasted Excel/CSV columns or local spreadsheet import with old/new preview, validation and confirmed shared save |
 | `public/js/client-documentation-core.js`, `public/js/client-documentation.js`, `public/js/visa-pdf-core.js`, `public/css/client-documentation.css`, `public/css/client-portal-v2.css` | R-05 client-directory → applicant tracker → full applicant profile navigation, internal history, safe dated client export |
+| `public/js/visa-pdf-renderer.js`, `public/js/supabase-client-documentation-core.js`, `public/js/supabase-client-documentation.js` | Supabase R-05 private PDF rendering, offline plugin-free client reports and live project viewer; see [Visa View](R05_PORTABLE_VISA_VIEW.md) |
 | `public/js/toolkit-guide.js` | Searchable permission-aware tool directory |
 | `public/js/workspace.js`, `public/css/workspace.css` | Overview, navigation, record search/scopes, Pipeline board, table controls and record inspectors |
 | `public/js/hrms-handover-core.js`, `public/css/hrms-workspace.css` | Read-only handover calculation and original HR-oriented interface theme |

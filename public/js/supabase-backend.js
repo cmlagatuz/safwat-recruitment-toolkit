@@ -142,15 +142,58 @@
       error('The selected file does not have a valid PDF header.');
     return true;
   }
-  async function uploadVisaPdf(visaId,file){
+  async function uploadVisaPdf(visaId,file,onProgress){
     await requireStaff('edit');
     if(!validVisaId(visaId))error('Invalid visa record identifier.');
     await validatePdf(file);
     const db=await instance();
     const path='visas/'+visaId+'/visa-'+Date.now()+'-'+randomToken()+'.pdf';
-    const res=await db.storage.from(PDF_BUCKET).upload(path,file,
-      {contentType:'application/pdf',upsert:false,cacheControl:'0'});
-    unwrap(res,'Visa PDF upload failed');
+    if(typeof root.XMLHttpRequest==='function'){
+      // Supabase JS standard Storage upload uses fetch and does not report
+      // transport bytes. Authenticated XHR uses the exact same private bucket
+      // and server RLS but provides genuine upload.loaded/total progress.
+      const session=unwrap(await db.auth.getSession(),'Cannot verify upload session')?.session;
+      if(!session?.access_token)error('Your session expired. Sign in before uploading.');
+      const endpoint=URL+'/storage/v1/object/'+[PDF_BUCKET,...path.split('/')]
+        .map(encodeURIComponent).join('/');
+      await new Promise((resolve,reject)=>{
+        const request=new root.XMLHttpRequest();
+        let settled=false;
+        const fail=message=>{if(!settled){settled=true;reject(Error(message));}};
+        request.open('POST',endpoint,true);
+        request.timeout=180000;
+        request.setRequestHeader('apikey',PUBLISHABLE);
+        request.setRequestHeader('Authorization','Bearer '+session.access_token);
+        request.setRequestHeader('Content-Type','application/pdf');
+        request.setRequestHeader('cache-control','0');
+        request.upload.addEventListener('progress',event=>{
+          if(settled||!event.lengthComputable||event.total<=0||typeof onProgress!=='function')return;
+          // 0..95 is actual bytes sent; the last 5% is reserved for the
+          // confirmed Storage response + version-checked database link.
+          const percent=Math.max(0,Math.min(95,Math.floor(event.loaded/event.total*95)));
+          try{onProgress(percent,event.loaded,event.total);}catch(_){}
+        });
+        request.onerror=()=>fail('Visa PDF upload connection failed.');
+        request.onabort=()=>fail('Visa PDF upload was cancelled.');
+        request.ontimeout=()=>fail('Visa PDF upload timed out. Check your connection and retry.');
+        request.onload=()=>{
+          if(request.status<200||request.status>=300){
+            let explanation='HTTP '+request.status;
+            try{const data=JSON.parse(request.responseText||'{}');
+              explanation=String(data.message||data.error||explanation).slice(0,160);
+            }catch(_){}
+            return fail('Visa PDF upload failed: '+explanation);
+          }
+          if(!settled){settled=true;resolve();}
+        };
+        try{request.send(file);}catch(e){fail('Visa PDF upload failed: '+e.message);}
+      });
+    }else{
+      // Non-browser/testing fallback; do not invent transport percentage.
+      const res=await db.storage.from(PDF_BUCKET).upload(path,file,
+        {contentType:'application/pdf',upsert:false,cacheControl:'0'});
+      unwrap(res,'Visa PDF upload failed');
+    }
     return Object.freeze({path,originalName:file.name,uploadedAt:new Date().toISOString()});
   }
   async function viewVisaPdf(path){
@@ -163,17 +206,17 @@
       'Visa PDF download failed');
   }
   async function uploadAndLinkVisa(dbData,expectedRevision,visaId,file,onStage){
-    // Only verified phases, not invented upload percentages: the Storage SDK
-    // does not expose transport-byte progress to this upload method.
-    const stage=name=>{if(typeof onStage==='function')try{onStage(name);}catch(_){}};
+    // Transport percentage is based on XHR bytes, never a simulated timer.
+    // 100% is emitted only after the Storage object AND CAS save succeed.
+    const stage=(name,percent)=>{if(typeof onStage==='function')try{onStage(name,percent);}catch(_){}};
     stage('verifying');
     await requireStaff('edit');
     if(!dbData||!Array.isArray(dbData.visaRecords))error('No current visa records.');
     const matches=dbData.visaRecords.filter(v=>v&&v.id===visaId);
     if(matches.length!==1)error('Visa record is missing or ambiguous.');
-    stage('uploading');
-    const uploaded=await uploadVisaPdf(visaId,file);
-    stage('linking');
+    stage('uploading',0);
+    const uploaded=await uploadVisaPdf(visaId,file,percent=>stage('uploading',percent));
+    stage('linking',97);
     const copy=JSON.parse(JSON.stringify(dbData));
     const visa=copy.visaRecords.find(v=>v&&v.id===visaId);
     visa.visaCopyStoragePath=uploaded.path;
@@ -182,7 +225,7 @@
     visa.visaCopyUploadedAt=uploaded.uploadedAt;
     try{
       const commit=await saveWorkspace(copy,expectedRevision);
-      stage('saved');
+      stage('saved',100);
       return {commit,storagePath:uploaded.path};
     }catch(e){
       stage('cleanup');
