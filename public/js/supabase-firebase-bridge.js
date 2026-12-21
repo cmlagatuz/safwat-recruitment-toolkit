@@ -68,7 +68,10 @@ function restoreProtectedLinks(data,protection){
      throw deny('A historical link requires review before changing its record identity or client.');
    // Some legacy forms normalize an empty select on an unrelated edit.
    // Preserve the exact original reference for empty/untouched controls.
-   if(row[q.field]!==marker&&hasLink(row[q.field]))
+   // A legacy accepted-save echo can expose the exact original raw ID.
+   // That exact historical reference is not a new association and is safe
+   // to restore unchanged. Other nonempty values remain strictly denied.
+   if(row[q.field]!==marker&&row[q.field]!==q.original&&hasLink(row[q.field]))
      throw deny('A historical link requires review before changing its visa association.');
    row[q.field]=q.original;
  }
