@@ -308,3 +308,27 @@ test('new visas append after existing positions even when client display is sort
   {id:'V2',client:'A',createdAt:'2026-12-17T02:00:00Z'});return e;});
  assert.deepEqual(f.saved[0].visaRecords.map(v=>v.id),['V1','V2']);
 });
+
+
+test('accepted remote echoes preserve exact historical raw link without relinking candidates',async()=>{
+ const raw={meta:{audit:[]},recruitmentCases:[
+  {id:'C1',client:'A',linkedVisaId:'V1',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
+  visaRecords:[
+   {id:'V1',client:'B',linkedRecruitmentCaseId:'C1',createdAt:'2026-12-17T01:00:00Z'},
+   {id:'V2',client:'A',createdAt:'2026-12-17T01:00:00Z'}],
+  campaigns:[],ceoCases:[],customStages:[]};
+ const f=fixture(raw);await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ await ref.once('value');
+ const saved=await ref.transaction(env=>{
+  env.version++;
+  // Same exact historic reference can appear from a legacy accepted-save echo.
+  env.data.visaRecords[0].linkedRecruitmentCaseId='C1';
+  env.data.visaRecords[1].visaCategory='ROW-2-ONLY';
+  return env;
+ });
+ assert.equal(saved.committed,true);
+ assert.equal(f.saved[0].visaRecords[0].linkedRecruitmentCaseId,'C1');
+ assert.equal(f.saved[0].visaRecords[1].visaCategory,'ROW-2-ONLY');
+ assert.equal(f.saved[0].recruitmentCases[0].linkedVisaId,'V1');
+});
