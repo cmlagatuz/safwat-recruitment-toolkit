@@ -1,0 +1,128 @@
+'use strict';
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {chromium}=require('playwright');
+
+(async()=>{
+ const browser=await chromium.launch({headless:true});
+ const page=await browser.newPage();
+ const errs=[];
+ page.on('pageerror',e=>errs.push(e.message));
+ await page.addInitScript(()=>{
+  const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+  const data={
+   clients:[],aliases:[],contacts:[],workUnits:[],requests:[],requestLines:[],
+   agencies:[],sourcing:[],interviews:[],requestHistory:[]
+  };
+  let active=null,verified=true,canWrite=true,seq=100;
+  const audit=[];
+  const copy=x=>JSON.parse(JSON.stringify(x));
+  const rpc=async(name,args)=>{
+    if(!active||!verified)return{error:{message:'Not verified by staging server'}};
+    if(name==='hrms_phase3_catalog'){
+      audit.push({kind:'catalog'});
+      return{data:copy(data),error:null};
+    }
+    if(name!=='hrms_phase3_command')return{error:{message:'Unknown RPC'}};
+    if(!canWrite)return{error:{message:'Simulated server CAS rejection'}};
+    const {p_entity,p_data:v}=args;
+    audit.push({kind:'command',entity:p_entity,data:copy(v)});
+    const id=uuid(++seq);
+    if(p_entity==='client.create')data.clients.push({
+      id,client_code:v.clientCode,legal_name:v.legalName,status:'active',created_at:'2026-12-21T00:00:00Z'
+    });
+    else if(p_entity==='request.create')data.requests.push({
+      id,client_id:v.clientId,request_number:v.requestNumber,status:'draft',requested_on:v.requestedOn,
+      created_at:'2026-12-21T00:00:00Z'
+    });
+    else if(p_entity==='agency.create')data.agencies.push({
+      id,agency_code:v.agencyCode,legal_name:v.legalName,country:v.country,status:'active',
+      created_at:'2026-12-21T00:00:00Z'
+    });
+    else throw Error('Unknown synthetic Phase 3 command: '+p_entity);
+    return {data:{id,entity:p_entity,confirmed:true},error:null};
+  };
+  window.__mockSupabase={
+    createClient(){return{
+      auth:{
+        async signInWithPassword({email}){active={id:uuid(1),email,email_confirmed_at:'2026-12-21T00:00:00Z'};return{data:{user:active},error:null}},
+        async getUser(){return {data:{user:active},error:null}},
+        async signOut(){active=null;return{data:{},error:null}}
+      },rpc
+    }}
+  };
+  window.__p3Fixture={
+    data,audit,
+    setAccess(x){verified=x},
+    setWrites(x){canWrite=x},
+    count(){return audit.filter(x=>x.kind==='command').length}
+  };
+ });
+ await page.route('https://cdn.jsdelivr.net/**',route=>route.fulfill({
+   status:200,contentType:'application/javascript',body:'window.supabase=window.__mockSupabase;'
+ }));
+ await page.goto('file://'+path.resolve('public/hrms-phase3-staging.html'));
+ await page.waitForSelector('#p3AuthForm');
+ assert.equal(await page.locator('#p3Workspace').isVisible(),false,'No business records on signed-out staging page');
+ assert.equal(await page.locator('#p3Save').isVisible(),false);
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),0);
+ await page.locator('#p3Email').fill('synthetic.admin@example.test');
+ await page.locator('#p3Password').fill('synthetic');
+ await page.locator('#p3SignIn').click();
+ await page.waitForFunction(()=>window.SafwatHrmsPhase3Staging?.getStatus().authenticated===true);
+ assert.equal(await page.locator('#p3Counts').innerText().then(x=>/Clients/.test(x)),true);
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),0,'Hydration must never write');
+ await page.locator('#p3field-clientCode').fill('DEMO-CLIENT');
+ await page.locator('#p3field-legalName').fill('Synthetic Client');
+ await page.locator('#p3field-evidenceRef').fill('Verified signed evidence');
+ await page.locator('#p3Save').click();
+ await page.waitForFunction(()=>window.__p3Fixture.count()===1);
+ await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Confirmed saved'));
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.data.clients.length),1);
+ const client=await page.evaluate(()=>window.__p3Fixture.data.clients[0]);
+ assert.equal(client.client_code,'DEMO-CLIENT');
+ assert.equal(client.legal_name,'Synthetic Client');
+
+ // Two different forms cannot accidentally mutate client identity during
+ // an unrelated request edit. The request is owned by the explicit UUID.
+ await page.locator('#p3Action').selectOption('request.create');
+ await page.locator('#p3field-clientId').selectOption(client.id);
+ await page.locator('#p3field-requestNumber').fill('REQ-SYN-01');
+ await page.locator('#p3Save').click();
+ await page.waitForFunction(()=>window.__p3Fixture.count()===2);
+ const check=await page.evaluate(()=>({clients:window.__p3Fixture.data.clients,
+   requests:window.__p3Fixture.data.requests}));
+ assert.equal(check.clients.length,1);
+ assert.equal(check.requests[0].client_id,client.id);
+ assert.equal(check.requests[0].status,'draft');
+
+ await page.locator('#p3Action').selectOption('agency.create');
+ await page.locator('#p3field-agencyCode').fill('AG-SYN-01');
+ await page.locator('#p3field-legalName').fill('Synthetic PH Agency');
+ await page.locator('#p3field-country').fill('Philippines');
+ await page.evaluate(()=>window.__p3Fixture.setWrites(false));
+ await page.locator('#p3Save').click();
+ await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Not confirmed'));
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),2,
+   'Rejected database save must not report confirmation or mutate rows');
+ assert.equal(await page.locator('#p3field-legalName').inputValue(),'Synthetic PH Agency',
+   'Failed save must retain unsaved draft');
+
+ await page.evaluate(()=>window.__p3Fixture.setAccess(false));
+ await page.locator('#p3Refresh').click();
+ await page.waitForFunction(()=>document.querySelector('#p3Workspace').hidden);
+ assert.equal(await page.locator('#p3Workspace').isVisible(),false,'Revoked access must clear all data');
+
+ await page.locator('#p3Email').fill('synthetic.admin@example.test');
+ await page.locator('#p3Password').fill('synthetic');
+ await page.evaluate(()=>window.__p3Fixture.setAccess(true));
+ await page.locator('#p3SignIn').click();
+ await page.waitForFunction(()=>window.SafwatHrmsPhase3Staging?.getStatus().authenticated===true);
+ await page.locator('#p3SignOut').click();
+ await page.waitForFunction(()=>document.querySelector('#p3Workspace').hidden);
+ assert.equal(await page.locator('#p3Workspace').isVisible(),false);
+ assert.equal(await page.locator('#p3Password').inputValue(),'');
+ assert.deepEqual(errs,[],'No uncaught JavaScript errors');
+ console.log('Phase 3 staging Chromium PASS: authenticated catalog, independent client/request saves, rejected write preserved, revocation and sign-out isolation.');
+ await browser.close();
+})().catch(e=>{console.error(e);process.exitCode=1});
