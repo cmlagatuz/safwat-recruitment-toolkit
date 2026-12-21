@@ -13,7 +13,7 @@ let signedIn=null,initialized=false,initializing=null,mainEnvelope=null,mainRead
 // Connection evidence is session-scoped and only successful workspace RPCs
 // update lastWorkspaceSuccess. Cached snapshots and browser network state do not.
 let lastWorkspaceSuccess=null,workspaceReadFailed=false;
-let linkProtection=null;
+let linkProtection=null,visaAnchors=null;
 const now=()=>new Date().toISOString();
 function workspaceStatus(){
  const state=!signedIn?'signed-out':workspaceReadFailed?'unavailable':
@@ -80,8 +80,48 @@ function restoreProtectedLinks(data,protection){
    throw deny('Only unique, reciprocal links within the same client can be saved. Historical links require individual review.');
  return raw;
 }
+// SQL assigns permanent row_no positions to every imported visa. Some legacy
+// table handlers may reorder their working array; sorting that display data
+// must not turn an unrelated visa edit into a rejected full-workspace save.
+// Capture the exact authenticated RPC order, not IDs derived from a local cache.
+function captureVisaAnchors(data){
+ const rows=data?.visaRecords;
+ if(!Array.isArray(rows))throw deny('Reload the verified visa inventory before saving.');
+ const seen=new Set();
+ return rows.map(row=>{
+  const id=String(row?.id??'');
+  if(!id||seen.has(id))throw deny('The loaded visa identities are ambiguous; ask an administrator to review them.');
+  seen.add(id);
+  return Object.freeze({id,client:String(row.client??''),createdAt:String(row.createdAt??'')});
+ });
+}
+function preserveVisaPositions(data){
+ const rows=data?.visaRecords;
+ if(!Array.isArray(rows)||!visaAnchors)throw deny('Reload the verified visa inventory before saving.');
+ const baseline=new Map(visaAnchors.map(row=>[row.id,row]));
+ const existing=new Map(),added=[],seen=new Set();
+ for(const row of rows){
+  const id=String(row?.id??'');
+  if(!id||seen.has(id))throw deny('Duplicate or missing visa identity in the pending edit. No data was saved.');
+  seen.add(id);
+  const original=baseline.get(id);
+  if(!original){added.push(row);continue;}
+  if(String(row.client??'')!==original.client)
+   throw deny('Visa '+id+' has a changed Client. Restore its original Client; transfers need an approved separate process.');
+  if(String(row.createdAt??'')!==original.createdAt)
+   throw deny('Visa '+id+' has a changed creation timestamp. Reload and review before saving.');
+  existing.set(id,row);
+ }
+ for(const original of visaAnchors)if(!existing.has(original.id))
+  throw deny('An existing visa was removed or its identity changed. Restore the original record before saving.');
+ // Rebuild the *outgoing clone* only. All edited fields stay with their
+ // original record, and genuinely new visas remain appended in arrival order.
+ data.visaRecords=visaAnchors.map(a=>existing.get(a.id)).concat(added);
+ return data;
+}
 function setEnvelope(envelope,raw){
  const protectedView=protectLinks(raw);
+ visaAnchors=captureVisaAnchors(raw);
  linkProtection={...protectedView,revision:envelope.version};
  mainEnvelope={...envelope,data:protectedView.data};
  mainReadAt=Date.now();revision=envelope.version;
@@ -92,7 +132,7 @@ async function prepareWorkspaceForSave(data,expectedRevision){
  const env=await readForSave();
  if(env.version!==expectedRevision||linkProtection?.revision!==expectedRevision)
    throw deny('Workspace revision changed. Reload before saving.');
- return restoreProtectedLinks(data,linkProtection);
+ return preserveVisaPositions(restoreProtectedLinks(data,linkProtection));
 }
 function cleanPath(p){return String(p||'').replace(/^\/+|\/+$/g,'');}
 function snapshot(value,key){return Object.freeze({key:key||null,val:()=>clone(value),exists:()=>value!==null&&value!==undefined,forEach:fn=>{if(!value||typeof value!=='object')return false;for(const [k,v]of Object.entries(value))if(fn(snapshot(v,k))===true)return true;return false;}});}
@@ -125,7 +165,7 @@ async function readAuth(){
   updateProfile:async(changes)=>{const client=await backend.client();const r=await client.auth.updateUser({data:{full_name:changes?.displayName||''}});if(r.error)throw r.error;}
  });
 }
-async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revisionPending=null;revision=null;linkProtection=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
+async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revisionPending=null;revision=null;linkProtection=null;visaAnchors=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
  if(!user){if(root.DB)root.DB=null;root._entCloudMode=false;root._entCloudOffline=false;root.document?.body?.classList.remove('ent-authenticated');}
  for(const fn of [...authListeners])try{fn(user);}catch(e){root.console?.warn('Auth listener:',e?.message);}
 }
@@ -224,7 +264,7 @@ async function write(path,value,action='set'){
   }else if(action==='remove')throw deny('Operational database cannot be removed.');
   else if(action==='update'){Object.assign(next,value);}else next=value;
   if(!next?.data||next.version!==env.version&&next.version!==env.version+1)throw deny('Invalid versioned workspace write.');
-  const raw=restoreProtectedLinks(next.data,linkProtection);
+  const raw=preserveVisaPositions(restoreProtectedLinks(next.data,linkProtection));
   const epoch=authEpoch;
   const out=await (await sdk()).saveWorkspace(raw,env.version);
   if(epoch!==authEpoch)throw deny('Session changed during save. Reload the verified workspace.');
@@ -329,7 +369,7 @@ class Ref{
     if(next===undefined)return{committed:false,snapshot:snapshot(current)};
     if(!next?.data||next.version!==current.version+1)throw deny('Invalid revision-checked transaction.');
     try{
-      const raw=restoreProtectedLinks(next.data,linkProtection),epoch=authEpoch;
+      const raw=preserveVisaPositions(restoreProtectedLinks(next.data,linkProtection)),epoch=authEpoch;
       const result=await (await sdk()).saveWorkspace(raw,current.version);
       if(epoch!==authEpoch)throw deny('Session changed during save. Reload the verified workspace.');
       next.version=Number(result.version);const view=setEnvelope(next,raw);
