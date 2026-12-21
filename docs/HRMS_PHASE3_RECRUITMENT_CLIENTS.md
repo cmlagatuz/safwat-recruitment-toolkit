@@ -42,13 +42,21 @@ Phase 2 source stabilization, HR-02 Data Quality Review and private schema rehea
 - Production remains on its current schema. Staging rollback is the isolated database snapshot/transaction rollback (verified against synthetic data). For a future production release, take a verified schema/backup snapshot, record migration checksum and grants, use additive migrations, and disable the feature with an application flag if UAT fails—never delete the existing candidate or visa records to roll back.
 - $0 limit is absolute. Existing staging Supabase Free/PostgreSQL and standard GitHub CI only; avoid paid storage, addons, scheduled jobs, Microsoft/WhatsApp charges.
 
+## Implemented staging progress (21 December 2026)
+
+- The existing $0 **Supabase HRMS Staging** project now has 12 distinct RLS-protected private HRMS tables (seven Phase 2 + five Phase 3), verified zero stored business rows, and zero created Auth users or staff. Three additive staging migrations are recorded in this project. No production SQL/table/role change.
+- `docs/HRMS_PHASE3_AUTHENTICATED_API_STAGING.sql` supplies one verified-unrestricted-administrator catalog RPC and one atomic command RPC; it checks real Supabase Auth users, email confirmation, approved staff profile, immutable actor and unrestricted role **on the server**. Only `authenticated` may call these RPCs; `anon` cannot. Neither role receives raw table access. Scoped editors and external clients remain denied until a separate verified client-scope design.
+- `docs/HRMS_PHASE3_CLIENT_EVIDENCE_STAGING.sql` stores verified legal-client identity evidence, recorded approving actor and verification time on the canonical master. No auto-generated alias mapping.
+- `public/hrms-phase3-staging.html`, `public/js/hrms-phase3-staging.js`, `public/css/hrms-phase3-staging.css`: isolated staging-only administration UI for clients, aliases, contacts, projects, requests, positions, agencies, sourcing and interviews. Explicit Save uses the Phase 3 server RPC and visible confirmations; rejected writes retain the entered draft. The UI is **not linked to the live workspace** or an entitlement available to ordinary staff.
+- `tests/hrms-phase3-authenticated.sql` verifies simulated approved admin CRUD/catalog and viewer, unverified, client-scoped and missing-JWT denials; the independent PostgreSQL 17 job runs against synthetic data and rolls back all test records.
+- `tests/hrms-phase3-browser.cjs` exercises the actual staged form controls with a network-isolated mock and checks confirmed server saves, same-client ownership, failed writes retaining a draft, sign-out and revoked access. This proves UI behavior, **not** a signed-in GoTrue production/staging acceptance.
+
 ## Remaining Phase 3 gates (not completed)
 
-1. Finish **server-enforced** scoped RPCs, minimal staff grants and GoTrue authenticated admin/editor/viewer/cross-client negative tests against synthetic staging.
-2. Implement connected Phase 3 internal UI with verified role gating, per-field authorization, candidate/requisition linking, revision conflict protection and explicit saved/failed feedback. No preview masquerading as saved data.
-3. Review legal client master/aliases with the owner using actual evidence in restricted production context; **no automatic production alias matches**.
-4. Stage and verify interview, agency, request and sourcing browser CRUD workflows; record both unit and SQL coverage plus accessibility, empty/error states.
-5. Obtain owner authenticated Phase 2 HR-02/CLAIRE UAT, Phase 3 UAT and a **specific production schema/roles and merge authorization** before running any production migration or publishing this Phase 3 UI.
-6. Add retention notice, backups, safe free-tier capacity check, and a reversible feature flag for the eventual controlled launch.
+1. The server-enforced **client-scoped editor** RPC, field-level grants and real GoTrue admin/editor/viewer/cross-client authenticated test identities must be approved, implemented and tested before making Phase 3 operational for the whole recruitment team. The current staging RPC is **admin-only** and safely denies other staff.
+2. The staged staff page requires a real approved staging test account and authenticated acceptance. It has no active users yet. Until then synthetic claims and mocked browser tests are **not** proof of real signed GoTrue UAT.
+3. Review and approve legal client identity/alias evidence with a designated data controller. No similarity-based auto-merge, no employee conversion, and no historic cross-client visa relink.
+4. Supply an approved data retention policy for client contacts, backup/recovery, free-tier capacity readback, and a reversible production feature flag. A live portal, agency self-service and external invitations are not in this Phase 3 release.
+5. Obtain owner authenticated Phase 2 HR-02/CLAIRE sign-off, Phase 3 staff UAT, and **specific production schema/roles plus main-merge authorization** before any production migration or publication. Production recruitment/visa records remain unchanged by this staging development.
 
-**The current branch does not deploy or create production HRMS entities, and does not mark Phase 3 complete.**
+**The current PR remains draft and does not deploy Phase 3 to the live Toolkit. Phase 3 engineering implementation is in progress, not complete.**
