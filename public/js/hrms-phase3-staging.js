@@ -8,7 +8,7 @@ const STAGING_URL='https://xrcdzupcjydowwdilmlh.supabase.co';
 const STAGING_KEY='sb_publishable_soDJ8pV14e2iiMYHQ5m-Tw_9HyGhvBX';
 const api=root.SafwatHrmsPhase3Core;
 if(!api)throw Error('Phase 3 validation module unavailable');
-const state={db:null,catalog:null,tab:'clients',userId:null,busy:false};
+const state={db:null,catalog:null,tab:'clients',userId:null,busy:false,mode:null,role:null,selectedClient:null,allowedClients:[]};
 const kind={
  clients:[['code','client_code'],['name','legal_name'],['status','status']],
  aliases:[['recorded label','legacy_label'],['source','source'],['review','review_status'],['legal client','client_id']],
@@ -38,7 +38,7 @@ function el(tag,text){const n=root.document.createElement(tag);if(text!==undefin
 function text(v){return String(v??'—')}
 function rows(name){return Array.isArray(state.catalog?.[name])?state.catalog[name]:[]}
 function allowed(){return !!state.db&&!!state.userId&&!!state.catalog}
-function lock(b){state.busy=b;['p3Save','p3Refresh','p3SignIn','p3SignOut'].forEach(id=>{if($(id))$(id).disabled=b})}
+function lock(b){state.busy=b;['p3Save','p3Refresh','p3SignIn','p3SignOut','p3Grant','p3ClientSelect'].forEach(id=>{if($(id))$(id).disabled=b})}
 async function supa(){
  if(state.db)return state.db;
  if(!root.supabase?.createClient)throw Error('Supabase SDK unavailable; check your network connection.');
@@ -59,30 +59,89 @@ async function verifiedUser(){
 async function catalog(){
  const user=await verifiedUser();
  const db=await supa();
- const data=errorOf(await db.rpc('hrms_phase3_catalog'),'Read Phase 3 catalog');
- if(!data||!Array.isArray(data.clients)||!Array.isArray(data.requests))throw Error('Server response did not contain a valid Phase 3 catalog.');
  if(state.userId&&state.userId!==user.id)throw Error('Account changed during catalog load. Sign in again.');
- state.userId=user.id;
- state.catalog=data;
- $('p3Workspace').hidden=false;
- $('p3SignOut').hidden=false;
- status('p3Session','Approved staging session • '+user.email+' • server-authorized admin catalog');
+ const admin=await db.rpc('hrms_phase3_catalog');
+ let data,mode,role,selected=state.selectedClient,clients=[];
+ if(!admin.error){
+  data=admin.data;mode='admin';role='admin';selected=null;
+  clients=(data?.clients||[]).map(c=>({id:c.id,client_code:c.client_code,legal_name:c.legal_name}));
+ }else{
+  // Fallback is permitted ONLY for an explicit permission denial, not a
+  // timeout, protocol error or unknown failure.
+  const denied=admin.error?.code==='42501'||/administrator|required|permission denied/i.test(admin.error?.message||'');
+  if(!denied)throw Error('Read Phase 3 catalog: '+admin.error.message);
+  const mine=errorOf(await db.rpc('hrms_phase3_my_clients'),'Read approved client memberships');
+  if(!['editor','viewer'].includes(mine?.role)||!Array.isArray(mine.clients))
+    throw Error('No approved Phase 3 scoped staff role.');
+  clients=mine.clients;
+  if(!clients.length)throw Error('No approved client assignment is available to this account.');
+  if(!clients.some(c=>c.id===selected))selected=clients[0].id;
+  data=errorOf(await db.rpc('hrms_phase3_scoped_catalog',{p_client_id:selected}),
+    'Read approved client records');
+  mode='scoped';role=mine.role;
+ }
+ if(!data||!Array.isArray(data.clients)||!Array.isArray(data.requests))
+   throw Error('Server did not confirm a valid authorized Phase 3 catalog.');
+ state.userId=user.id;state.mode=mode;state.role=role;state.selectedClient=selected;
+ state.allowedClients=clients;state.catalog=data;
+ if(mode==='scoped'&&state.tab==='aliases')state.tab='clients';
+ $('p3Workspace').hidden=false;$('p3SignOut').hidden=false;
+ status('p3Session','Approved staging session • '+user.email+' • '+(mode==='admin'?'administrator':role+' / reviewed client only'));
  render();
  return data;
 }
+async function switchClient(clientId){
+ if(state.busy||state.mode!=='scoped')return;
+ if(!state.allowedClients.some(c=>c.id===clientId))throw Error('Client is not authorized for this account.');
+ lock(true);
+ // Hide old client data before the first new scoped RPC is issued.
+ state.catalog=null;$('p3Workspace').hidden=true;
+ try{
+  const user=await verifiedUser();
+  if(user.id!==state.userId)throw Error('Account changed while loading client scope');
+  const next=errorOf(await state.db.rpc('hrms_phase3_scoped_catalog',{p_client_id:clientId}),
+    'Load selected client');
+  if(!next||!Array.isArray(next.clients))throw Error('No verified client catalog');
+  state.selectedClient=clientId;state.catalog=next;state.tab='clients';
+  $('p3Workspace').hidden=false;
+  status('p3SaveStatus','Switched to a different authorized client. Draft fields were reset.');
+  render();
+ }catch(e){privateReset('Client scope could not be verified: '+e.message)}
+ finally{lock(false)}
+}
 function privateReset(message){
- state.userId=null;state.catalog=null;state.tab='clients';
+ state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];
  $('p3Workspace').hidden=true;
  $('p3SignOut').hidden=true;
+ $('p3ScopeSection').hidden=true;$('p3AccessSection').hidden=true;
  $('p3TableHead').replaceChildren();$('p3TableBody').replaceChildren();
  $('p3Counts').replaceChildren();$('p3CommandFields').replaceChildren();
+ $('p3ClientSelect').replaceChildren();$('p3AccessClient').replaceChildren();
  $('p3Search').value='';
  $('p3Password').value='';
  status('p3Session',message);
  status('p3SaveStatus','No pending changes.');
+ status('p3AccessStatus','No staff access changes.');
 }
 function render(){
  if(!allowed())return;
+ const scoped=state.mode==='scoped',reader=scoped&&state.role==='viewer';
+ $('p3ScopeSection').hidden=!scoped;
+ $('p3AccessSection').hidden=scoped;
+ $('p3CommandSection').hidden=reader;
+ const clientPicker=$('p3ClientSelect'),accessPicker=$('p3AccessClient');
+ clientPicker.replaceChildren(...state.allowedClients.map(c=>new Option(c.client_code+' — '+c.legal_name,c.id)));
+ if(scoped)clientPicker.value=state.selectedClient;
+ accessPicker.replaceChildren(new Option('Select verified legal client',''),
+   ...state.allowedClients.map(c=>new Option(c.client_code+' — '+c.legal_name,c.id)));
+ const adminOnly=new Set(['client.create','alias.review','agency.create']);
+ for(const option of $('p3Action').options){
+  option.hidden=scoped&&adminOnly.has(option.value);
+  option.disabled=scoped&&adminOnly.has(option.value);
+ }
+ if($('p3Action').selectedOptions[0]?.disabled)$('p3Action').value='workUnit.create';
+ $('p3Tabs').querySelectorAll('[data-p3-tab="aliases"]').forEach(btn=>btn.hidden=scoped);
+ if(scoped&&state.tab==='aliases')state.tab='clients';
  $('p3Tabs').querySelectorAll('[data-p3-tab]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.p3Tab===state.tab)));
  const counts=[['Clients',rows('clients').length],['Requests',rows('requests').length],['Positions',rows('requestLines').length],['Agencies',rows('agencies').length],['Interviews',rows('interviews').length]];
  $('p3Counts').replaceChildren(...counts.map(([name,n])=>{const box=el('div');box.className='metric';box.append(el('strong',n),el('span',name));return box}));
@@ -158,7 +217,7 @@ function values(){
  return out;
 }
 function prevalidate(action,v){
- const actor={role:'super_admin',clientScopes:null};
+ const actor={role:state.mode==='admin'?'super_admin':state.role,clientScopes:state.mode==='admin'?null:[state.selectedClient]};
  const clients=rows('clients').map(c=>({id:c.id,status:c.status}));
  const units=rows('workUnits').map(x=>({id:x.id,clientId:x.client_id}));
  const requests=rows('requests').map(x=>({id:x.id,clientId:x.client_id,status:x.status}));
@@ -202,10 +261,17 @@ async function submit(command,data){
  try{
   const user=await verifiedUser();
   if(!state.userId||state.userId!==user.id)throw Error('Account switched; reload authorized records before saving');
-  const saved=errorOf(await state.db.rpc('hrms_phase3_command',{p_entity:command,p_data:data}),'Save rejected');
+  const operation=state.mode==='admin'?'hrms_phase3_command':'hrms_phase3_scoped_command';
+  const args=state.mode==='admin'?
+    {p_entity:command,p_data:data}:
+    {p_client_id:state.selectedClient,p_entity:command,p_data:data};
+  const saved=errorOf(await state.db.rpc(operation,args),'Save rejected');
   if(saved?.confirmed!==true||!saved.id)throw Error('Database did not confirm the change');
   status('p3SaveStatus','Confirmed saved to staging • '+command+' • record '+saved.id);
-  const next=errorOf(await state.db.rpc('hrms_phase3_catalog'),'Reload saved staging data');
+  const readOperation=state.mode==='admin'?'hrms_phase3_catalog':'hrms_phase3_scoped_catalog';
+  const next=errorOf(await state.db.rpc(readOperation,
+    state.mode==='admin'?undefined:{p_client_id:state.selectedClient}),
+    'Reload saved staging data');
   if(!next||!Array.isArray(next.clients))throw Error('Save confirmed; refresh failed. Reopen the authorized catalog.');
   state.catalog=next;
   render();
@@ -238,12 +304,39 @@ $('p3Tabs').addEventListener('click',e=>{
  state.tab=tab; $('p3Search').value='';render();
 });
 $('p3Search').addEventListener('input',()=>{if(allowed())render()});
+$('p3ClientSelect').addEventListener('change',e=>{
+ switchClient(e.target.value).catch(err=>privateReset('Client access denied: '+err.message));
+});
+$('p3AccessForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ if(!allowed()||state.mode!=='admin'||state.busy)return;
+ const userId=$('p3AccessUser').value.trim(),clientId=$('p3AccessClient').value;
+ const action=$('p3AccessLevel').value,evidence=$('p3AccessEvidence').value.trim();
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)
+  ||!state.allowedClients.some(c=>c.id===clientId)||evidence.length<3)
+  return status('p3AccessStatus','Invalid staff UUID, verified client or evidence reference.',true);
+ lock(true);
+ status('p3AccessStatus','Checking verified account and saving authorization — not confirmed.');
+ try{
+  const actor=await verifiedUser();
+  if(actor.id!==state.userId)throw Error('Session changed before approval');
+  const reply=errorOf(await state.db.rpc('hrms_phase3_manage_access',{
+    p_user_id:userId,p_client_id:clientId,p_level:action,p_evidence_ref:evidence
+  }),'Client access decision rejected');
+  if(reply?.confirmed!==true)throw Error('Server did not confirm staff scope decision');
+  status('p3AccessStatus','Confirmed '+action+' • '+clientId+' • evidence saved with server actor');
+  $('p3AccessEvidence').value='';
+ }catch(err){status('p3AccessStatus','Not confirmed: '+err.message,true)}
+ finally{lock(false)}
+});
 $('p3Action').addEventListener('change',buildFields);
 $('p3CommandForm').addEventListener('submit',async e=>{
  e.preventDefault();
  if(!allowed()||state.busy)return;
  try{
   const action=$('p3Action').value,data=values();
+  if(state.mode==='scoped'&&state.role==='viewer')throw Error('Viewer cannot save');
+  if(state.mode==='scoped'&&['contact.create','workUnit.create','request.create'].includes(action))data.clientId=state.selectedClient;
   prevalidate(action,data);
   await submit(action,data);
  }catch(err){if(!String($('p3SaveStatus').textContent).startsWith('Not confirmed:'))status('p3SaveStatus','Not saved: '+err.message,true)}
@@ -254,7 +347,7 @@ root.addEventListener('pageshow',()=>{
 root.addEventListener('beforeunload',()=>{state.catalog=null;state.userId=null});
 privateReset('Staging sign-in required. No business records shown.');
 root.SafwatHrmsPhase3Staging=Object.freeze({
- getStatus:()=>Object.freeze({authenticated:allowed(),tab:state.tab,records:rows(state.tab).length}),
+ getStatus:()=>Object.freeze({authenticated:allowed(),mode:state.mode,role:state.role,clientId:state.selectedClient,tab:state.tab,records:rows(state.tab).length}),
  refresh:()=>catalog()
 });
 })(window);
