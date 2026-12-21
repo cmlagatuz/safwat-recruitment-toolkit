@@ -121,6 +121,8 @@ SELECT public.hrms_phase3_manage_access(
  '00000000-0000-4000-8000-000000002002',
  pg_catalog.current_setting('phase3.test_client_a')::uuid,
  'editor','second synthetic review after revocation');
+-- Inspector role restored only inside synthetic PostgreSQL CI fixture.
+RESET ROLE;
 DO $t$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM safwat_private.hrms_staff_client_access
