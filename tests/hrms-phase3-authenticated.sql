@@ -44,12 +44,14 @@ BEGIN
  result:=public.hrms_phase3_command('client.create',
   '{"clientCode":"SYN-ADMIN","legalName":"Synthetic Verified Client","evidenceRef":"signed-contract-reference"}'::jsonb);
  c:=(result->>'id')::uuid;
+ doc:=public.hrms_phase3_catalog();
  IF NOT EXISTS (
-  SELECT 1 FROM safwat_private.hrms_clients c0
-  WHERE c0.id=c AND c0.verification_evidence_ref='signed-contract-reference'
-   AND c0.verified_by='00000000-0000-4000-8000-000000001001'::uuid
-   AND c0.verified_at IS NOT NULL
- ) THEN RAISE EXCEPTION 'Client identity evidence or actor not persisted';END IF;
+  SELECT 1 FROM pg_catalog.jsonb_array_elements(doc->'clients') v(value)
+  WHERE v.value->>'id'=c::text
+   AND v.value->>'verification_evidence_ref'='signed-contract-reference'
+   AND v.value->>'verified_by'='00000000-0000-4000-8000-000000001001'
+   AND v.value->>'verified_at' IS NOT NULL
+ ) THEN RAISE EXCEPTION 'Client identity evidence or actor not persisted in authorized catalog';END IF;
  IF result->>'confirmed'<>'true' THEN RAISE EXCEPTION 'No server confirmation';END IF;
  PERFORM public.hrms_phase3_command('alias.review',
   pg_catalog.jsonb_build_object('clientId',c,'source','case',
