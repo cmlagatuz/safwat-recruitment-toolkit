@@ -143,7 +143,7 @@
       if(!tr||!el?.dataset?.f)return;
       // Ignore synthetic events sent by legacy auto-aligners on other rows.
       // Custom calendar/paste controls set this flag explicitly.
-      if(e.isTrusted)el.dataset.edited='1';
+      if(e.isTrusted||el===document.activeElement)el.dataset.edited='1';
     };
     grid.addEventListener('input',markEdited,true);
     grid.addEventListener('change',markEdited,true);
