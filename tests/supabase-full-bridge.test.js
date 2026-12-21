@@ -34,7 +34,7 @@ function fixture(customData){
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
  assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-saveguard1"/);
- assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261220-fastsync1"/);
+ assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261221-visa-order1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
  assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
@@ -201,4 +201,65 @@ test('historical cross-client and one-way links are quarantined without changing
  assert.equal(f.saved.length,1);
  await f.root.firebase.auth().signOut();
  assert.equal(bridge.protectedLinkCount(),0);
+});
+
+
+test('reordered working visa list is saved in its authenticated permanent row positions',async()=>{
+ const f=fixture({meta:{audit:[]},recruitmentCases:[
+  {id:'C1',client:'A',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
+  visaRecords:[
+  {id:'V1',client:'A',createdAt:'2026-12-17T01:00:00Z',notes:'first'},
+  {id:'V2',client:'B',createdAt:'2026-12-17T02:00:00Z',notes:'second'},
+  {id:'V3',client:'A',createdAt:'2026-12-17T03:00:00Z',notes:'third'}],
+  campaigns:[],ceoCases:[],customStages:[]});
+ await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ await ref.once('value');
+ const result=await ref.transaction(e=>{
+  e.version++;
+  e.data.visaRecords.reverse(); // A legacy table sort must not rewrite SQL row_no.
+  e.data.visaRecords.find(v=>v.id==='V2').notes='Edited from R-01';
+  return e;
+ });
+ assert.equal(result.committed,true);
+ assert.deepEqual(f.saved[0].visaRecords.map(v=>v.id),['V1','V2','V3']);
+ assert.equal(f.saved[0].visaRecords[1].notes,'Edited from R-01');
+ const view=(await ref.once('value')).val();
+ assert.deepEqual(Array.from(view.data.visaRecords,v=>v.id),['V1','V2','V3']);
+});
+
+test('visa identity, client, creation timestamp and deletion are still rejected',async()=>{
+ const original={meta:{audit:[]},recruitmentCases:[
+  {id:'C1',client:'A',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
+  visaRecords:[
+  {id:'V1',client:'A',createdAt:'2026-12-17T01:00:00Z'},
+  {id:'V2',client:'B',createdAt:'2026-12-17T02:00:00Z'}],
+  campaigns:[],ceoCases:[],customStages:[]};
+ for(const change of [
+  rows=>{rows[0].id='NEW-ID';},
+  rows=>{rows[0].client='B';},
+  rows=>{rows[0].createdAt='2026-12-18T01:00:00Z';},
+  rows=>{rows.pop();}
+ ]){
+  const f=fixture(original);await f.login();
+  const ref=f.root.firebase.database().ref('safwat/databases/main');
+  await ref.once('value');
+  let blocked=false;
+  try {const result=await ref.transaction(e=>{e.version++;change(e.data.visaRecords);return e;});blocked=result.committed===false;}
+  catch(e){blocked=/visa|Visa|Reload/i.test(e.message);}
+  assert.equal(blocked,true,'immutable visa edits must be rejected');
+  assert.equal(f.saved.length,0,'a rejected edit must not reach the database RPC');
+ }
+});
+
+test('new visas append after existing positions even when client display is sorted',async()=>{
+ const f=fixture({meta:{audit:[]},recruitmentCases:[
+  {id:'C1',client:'A',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
+  visaRecords:[{id:'V1',client:'A',createdAt:'2026-12-17T01:00:00Z'}],
+  campaigns:[],ceoCases:[],customStages:[]});await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ await ref.once('value');
+ await ref.transaction(e=>{e.version++;e.data.visaRecords.unshift(
+  {id:'V2',client:'A',createdAt:'2026-12-17T02:00:00Z'});return e;});
+ assert.deepEqual(f.saved[0].visaRecords.map(v=>v.id),['V1','V2']);
 });
