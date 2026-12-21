@@ -137,7 +137,7 @@ test('header writers and bridge load the same cache-busting release across both 
   // The bridge is a distinct performance-sensitive module; it must use a
   // verified release key but need not change the unchanged role-writer assets.
   if(file.includes('supabase-full')){
-    assert.ok(html.includes('src="/js/supabase-firebase-bridge.js?v=20261221-visa-client2"'));
+    assert.ok(html.includes('src="/js/supabase-firebase-bridge.js?v=20261221-row-edit1"'));
   }
  }
 });
