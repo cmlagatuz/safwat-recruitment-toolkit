@@ -26,7 +26,9 @@
   let MODE='hijri';
   const GREG_ONLY=new Set(['delegationDate','candVisaIssuance']);
   /* autofill: QIWA date propagates; delegationDate does NOT */
-  const DOC_FIELDS=new Set(['sponsorId','crNumber','visaCategory','gender','qiwaVisaDate','expirationDate','visaNumber','mofaNumber','client']);
+  // Supabase edits are row-specific: never fan out Client, visa number, or any
+  // other cell to all visas sharing one document number.
+  const DOC_FIELDS=window.SafwatSupabaseBridge ? new Set() : new Set(['sponsorId','crNumber','visaCategory','gender','qiwaVisaDate','expirationDate','visaNumber','mofaNumber','client']);
 
   function setupRow(tr){
     const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate');
@@ -118,6 +120,9 @@
   function restoreCanonicalForSave(){ const g=grid(); if(!g) return; g.querySelectorAll('tbody tr').forEach(tr=>{ const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate'); if(q) q.value = q.dataset.canonH ? slash(q.dataset.canonH) : ''; if(e) e.value = e.dataset.canonH ? slash(e.dataset.canonH) : ''; }); }
   /* (b) bubble-phase (runs AFTER v3.1.1 saveEditor): persist the corrected fields it misses */
   function persistCorrectedFields(){
+    // The Supabase grid has a single awaited, row-scoped save handler.
+    // Do not launch a second save or update untouched visa rows here.
+    if(window.SafwatSupabaseBridge)return;
     const g=grid(); if(!g||!window.DB||!Array.isArray(window.DB.visaRecords)) return;
     const byId={}; window.DB.visaRecords.forEach(v=>byId[v.id]=v);
     let fixed=0;
