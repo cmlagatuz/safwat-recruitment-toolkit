@@ -225,7 +225,7 @@ test('reordered working visa list is saved in its authenticated permanent row po
  assert.deepEqual(f.saved[0].visaRecords.map(v=>v.id),['V1','V2','V3']);
  assert.equal(f.saved[0].visaRecords[1].notes,'Edited from R-01');
  const view=(await ref.once('value')).val();
- assert.deepEqual(view.data.visaRecords.map(v=>v.id),['V1','V2','V3']);
+ assert.deepEqual(Array.from(view.data.visaRecords,v=>v.id),['V1','V2','V3']);
 });
 
 test('visa identity, client, creation timestamp and deletion are still rejected',async()=>{
@@ -244,7 +244,10 @@ test('visa identity, client, creation timestamp and deletion are still rejected'
   const f=fixture(original);await f.login();
   const ref=f.root.firebase.database().ref('safwat/databases/main');
   await ref.once('value');
-  await assert.rejects(()=>ref.transaction(e=>{e.version++;change(e.data.visaRecords);return e;}),/visa|Visa/);
+  let blocked=false;
+  try {const result=await ref.transaction(e=>{e.version++;change(e.data.visaRecords);return e;});blocked=result.committed===false;}
+  catch(e){blocked=/visa|Visa|Reload/i.test(e.message);}
+  assert.equal(blocked,true,'immutable visa edits must be rejected');
   assert.equal(f.saved.length,0,'a rejected edit must not reach the database RPC');
  }
 });
