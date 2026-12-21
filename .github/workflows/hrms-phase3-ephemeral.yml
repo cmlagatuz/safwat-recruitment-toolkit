@@ -1,0 +1,42 @@
+name: HRMS Phase 3 isolated PostgreSQL review
+on:
+  pull_request:
+    paths:
+      - 'docs/HRMS_PHASE3_STAGING_EXTENSION.sql'
+      - 'docs/HRMS_PHASE2_STAGING_SCHEMA.sql'
+      - 'tests/hrms-phase3-staging.sql'
+      - 'tests/hrms-phase2-bootstrap.sql'
+      - '.github/workflows/hrms-phase3-ephemeral.yml'
+permissions:
+  contents: read
+jobs:
+  postgres17:
+    name: Phase 3 synthetic relationships, privacy and rollback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: hrms_phase3
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hrms_phase3"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Phase 2 base and additive Phase 3 schema against synthetic Postgres
+        env:
+          PGPASSWORD: synthetic_fixture_only
+        run: |
+          set -euo pipefail
+          for path in tests/hrms-phase2-bootstrap.sql docs/HRMS_PHASE2_STAGING_SCHEMA.sql docs/HRMS_PHASE3_STAGING_EXTENSION.sql tests/hrms-phase3-staging.sql; do
+            docker run --rm --network host -v "$PWD":/work -w /work \
+              -e PGPASSWORD postgres:17 \
+              psql -h 127.0.0.1 -U postgres -d hrms_phase3 -v ON_ERROR_STOP=1 -f "$path"
+          done
