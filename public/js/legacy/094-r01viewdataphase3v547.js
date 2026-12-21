@@ -53,7 +53,7 @@
     /* clear (✕) for QIWA so you can remove the date */
     if(withClear && !td.querySelector('.vd-qclr')){ const c=document.createElement('span'); c.className='vd-qclr'; c.textContent='✕'; c.title='Clear this date'; td.appendChild(c); c.addEventListener('click',(ev)=>{ ev.preventDefault(); ev.stopPropagation(); clearQiwa(inp); }); }
   }
-  function clearQiwa(inp){ inp.value=''; inp.dataset.canonH=''; const tr=inp.closest('tr'); if(tr){ syncExpiration(tr); autofillFromEdit(tr,'qiwaVisaDate','',true); } log('Cleared QIWA date (+ same-Doc# rows)'); }
+  function clearQiwa(inp){ inp.value=''; inp.dataset.canonH=''; inp.dataset.edited='1'; const tr=inp.closest('tr'); if(tr){ syncExpiration(tr); autofillFromEdit(tr,'qiwaVisaDate','',true); } log('Cleared QIWA date (+ same-Doc# rows)'); }
   function syncExpiration(tr){ const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate'); if(!q||!e) return; const canonH=q.dataset.canonH||''; const hExp = canonH ? addHijriYears(canonH,2) : ''; e.dataset.canonH=hExp; e.value = hExp ? ((MODE==='hijri')?slash(hExp):slash(toGregISO(hExp))) : ''; }
   function applyDisplay(tr){ const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate'); if(q){ q.value = q.dataset.canonH ? ((MODE==='hijri')?slash(q.dataset.canonH):slash(toGregISO(q.dataset.canonH))) : ''; } if(e){ e.value = e.dataset.canonH ? ((MODE==='hijri')?slash(e.dataset.canonH):slash(toGregISO(e.dataset.canonH))) : ''; } }
 
@@ -83,11 +83,11 @@
     const isoInMode=y+'-'+m+'-'+d; const tr=dpTarget.closest('tr');
     if(dpKind==='qiwa'){
       const canonH = MODE==='hijri' ? isoInMode : toHijriISO(isoInMode);
-      dpTarget.dataset.canonH=canonH; dpTarget.value = MODE==='hijri' ? slash(canonH) : slash(isoInMode);
+      dpTarget.dataset.canonH=canonH; dpTarget.dataset.edited='1'; dpTarget.value = MODE==='hijri' ? slash(canonH) : slash(isoInMode);
       if(tr){ applyDisplay(tr); syncExpiration(tr); autofillFromEdit(tr,'qiwaVisaDate',canonH,true); }
       log('Picked QIWA ('+MODE+') → '+canonH);
     } else {
-      dpTarget.value = d+'/'+m+'/'+y; dpTarget.dispatchEvent(new Event('input',{bubbles:true})); dpTarget.dispatchEvent(new Event('change',{bubbles:true}));
+      dpTarget.value = d+'/'+m+'/'+y; dpTarget.dataset.edited='1'; dpTarget.dispatchEvent(new Event('input',{bubbles:true})); dpTarget.dispatchEvent(new Event('change',{bubbles:true}));
       log('Picked '+dpTarget.getAttribute('data-f')+' → '+dpTarget.value);
     }
     dp.classList.remove('open');
