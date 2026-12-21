@@ -95,6 +95,15 @@ function captureVisaAnchors(data){
   return Object.freeze({id,client:String(row.client??''),createdAt:String(row.createdAt??'')});
  });
 }
+// Only a confirmed authenticated workspace may supply the original client.
+// The legacy R-01 form may hold a dirty local draft after a failed save;
+// using that mutable draft as the Client source repeats the rejection.
+function verifiedVisaClient(visaId){
+ if(!authorized()||!mainEnvelope||!visaAnchors||linkProtection?.revision!==mainEnvelope.version)return null;
+ const id=String(visaId??'');
+ const anchor=visaAnchors.find(row=>row.id===id);
+ return anchor ? anchor.client : null;
+}
 function preserveVisaPositions(data){
  const rows=data?.visaRecords;
  if(!Array.isArray(rows)||!visaAnchors)throw deny('Reload the verified visa inventory before saving.');
@@ -389,7 +398,7 @@ function database(){return{ref:(path)=>new Ref(path),goOnline(){},goOffline(){}}
 const app={name:'supabase-bridge'};
 const firebase={apps:[app],app:()=>app,initializeApp:()=>app,auth:authFactory,database,SDK_VERSION:'supabase-compat'};
 root.firebase=firebase;
-root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,workspaceStatus,prepareWorkspaceForSave,protectedLinkCount:()=>linkProtection?.issues.length||0,signOut:()=>auth.signOut(),read:read,auth});
+root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,workspaceStatus,prepareWorkspaceForSave,verifiedVisaClient,protectedLinkCount:()=>linkProtection?.issues.length||0,signOut:()=>auth.signOut(),read:read,auth});
 // Recovery after a network interruption requires a fresh workspace response.
 root.addEventListener?.('offline',()=>{lastWorkspaceSuccess=null;workspaceReadFailed=false;});
 void initAuth();

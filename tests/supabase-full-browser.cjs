@@ -193,6 +193,28 @@ const vendor=[
    assert.equal(await page.locator('#vf_fullName').evaluate(el=>el.classList.contains('ent-field-error')),false);
    await page.evaluate(()=>window.closeModal());
 
+   // Recreate the reported production failure: a prior rejected local draft
+   // changed the Client, while the original Supabase visa identity is intact.
+   // Opening the R-01 editor must recover the verified Client WITHOUT writing
+   // until the user explicitly saves their other form changes.
+   await page.evaluate(()=>{
+     window.DB.visaRecords.find(v=>v.id==='VR-000001').client='MISTAKEN CLIENT';
+     window.openVisaForm('VR-000001');
+   });
+   await page.waitForFunction(()=>document.getElementById('modalOverlay')?.style.display==='flex');
+   assert.equal(await page.locator('#vf_client').inputValue(),'DEMO CLIENT');
+   assert.equal(await page.locator('#vf_client').isEditable(),false,'Existing visa client must be read-only');
+   assert.match(await page.locator('[data-safwat-client-lock]').innerText(),/previous unsaved edit/i);
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0,'Form open must not silently save');
+   await page.locator('#vf_notes').fill('Synthetic visa note after Client recovery');
+   await page.locator('#vf_saveBtn').click();
+   await page.waitForFunction(()=>window.__supabaseTest.writes>0);
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.saved.at(-1).visaRecords.find(v=>v.id==='VR-000001').client),
+     'DEMO CLIENT','Server CAS must receive the original Client');
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.saved.at(-1).visaRecords.find(v=>v.id==='VR-000001').notes),
+     'Synthetic visa note after Client recovery','Other edited visa fields must be persisted');
+   await page.evaluate(()=>window.closeModal());
+
    await page.locator('[data-tab="client-status"]').first().click();
    await page.waitForSelector('.cs-project');
    await page.locator('.cs-project').filter({hasText:'DEMO CLIENT'}).first().click();
