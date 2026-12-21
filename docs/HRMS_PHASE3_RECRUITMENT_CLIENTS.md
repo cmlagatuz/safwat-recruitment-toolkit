@@ -60,3 +60,16 @@ Phase 2 source stabilization, HR-02 Data Quality Review and private schema rehea
 5. Obtain owner authenticated Phase 2 HR-02/CLAIRE sign-off, Phase 3 staff UAT, and **specific production schema/roles plus main-merge authorization** before any production migration or publication. Production recruitment/visa records remain unchanged by this staging development.
 
 **The current PR remains draft and does not deploy Phase 3 to the live Toolkit. Phase 3 engineering implementation is in progress, not complete.**
+
+
+## Scoped access engineering extension — 21 December 2026
+
+The owner authorized continued Phase 3 development; this does **not** constitute consent to impersonate employees, change real production staff/client access, import private personnel files or activate paid integrations.
+
+- `docs/HRMS_PHASE3_SCOPED_ACCESS_STAGING.sql` adds **one** auditable private `hrms_staff_client_access` membership table; each grant or revocation records the verifying administrator, evidence and timestamp. This is not a duplicate HRMS employee/client identity. Approved editors and viewers can see only explicit client memberships, intersected with any earlier text-based staff scope; neither client names nor matching strings alone create access.
+- Six exposed Phase 3 RPCs exist in isolated staging: administrator catalogue/commands; client membership admin approvals; approved membership selection; per-client scoped catalogue and per-client editor commands. All verify the Supabase Auth and approved staff profile on the server. Anonymous execution and private-table browser grants remain denied.
+- `public/hrms-phase3-staging.html` and `public/js/hrms-phase3-staging.js` now offer a client selector for approved scoped editors/viewers. Viewer write controls, unrestricted alias/agency/client master creation by editors, and cross-client catalogues are blocked. A revoked/stale actor clears private UI state. Admins may review client assignments with evidence through a dedicated form.
+- `tests/hrms-phase3-scoped.sql` tests synthetic editor/viewer/disabled/stale/no membership, cross-client access refusal, legacy scope intersection and revocation history; all tests run under a transaction and roll back. `tests/hrms-phase3-scoped-browser.cjs` checks real form event handlers with simulated network denial, write acknowledgment and account reset; synthetic browser passes must not be described as signed GoTrue acceptance.
+- Existing staging Supabase now has **13** RLS-protected HRMS tables and no stored Auth users, staff, client grants, client master records or requisitions. There are no production Phase 3 changes, no external client accounts, and no employee conversion.
+
+**Outstanding:** real signed-in staging acceptance using independently established approved test accounts; legal-client alias/evidence approvals; privacy/retention and production rollback review; explicit production authorization. A reader role cannot be promoted through the client membership endpoint. The only future role-dependent views are already restricted by server verification, not the browser.
