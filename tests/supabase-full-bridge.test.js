@@ -34,13 +34,32 @@ function fixture(customData){
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
  assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-saveguard1"/);
- assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261221-visa-order1"/);
+ assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261221-visa-client2"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
  assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
  assert.match(loader,/if \(window\.SafwatSupabaseBridge\) return null;/);
  assert.match(loader,/if \(window\.SafwatSupabaseBridge\) return;/);
 });
+test('R-01 existing visa client is the immutable authenticated original, not an unsaved draft',async()=>{
+ const f=fixture();await f.login();
+ const bridge=f.root.SafwatSupabaseBridge;
+ assert.equal(bridge.verifiedVisaClient('VR-000001'),null,'No client identity before verified workspace load');
+ await f.root.firebase.database().ref('safwat/databases/main').once('value');
+ assert.equal(bridge.verifiedVisaClient('VR-000001'),'DEMO CLIENT');
+ assert.equal(bridge.verifiedVisaClient('unknown'),null);
+ await f.root.firebase.auth().signOut();
+ assert.equal(bridge.verifiedVisaClient('VR-000001'),null,'Sign-out must erase verified identity evidence');
+});
+test('Supabase shell includes the client guard only after all legacy visa form hooks',()=>{
+ const guard=fs.readFileSync('public/js/supabase-visa-client-guard.js','utf8');
+ assert.match(html,/\/js\/supabase-visa-client-guard\.js\?v=20261221-client-lock1/);
+ assert.ok(html.indexOf('/js/supabase-visa-client-guard.js')>html.indexOf('/js/verified-access-status.js'));
+ assert.match(guard,/input\.readOnly=true/);
+ assert.match(guard,/bridge\.verifiedVisaClient\(id\)/);
+ assert.doesNotMatch(guard,/saveWorkspace\(|\.client\s*=\s*client/,'The guard never writes directly to Supabase or resets other records');
+});
+
 test('approved Supabase staff sees existing records through same R-00/ R-01/ R-02 cloud path',async()=>{
  const f=fixture();await f.login();
  const auth=f.root.firebase.auth();
