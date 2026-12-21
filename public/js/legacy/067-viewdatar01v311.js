@@ -141,7 +141,9 @@
     const markEdited=e=>{
       const el=e.target, tr=el?.closest?.('tr');
       if(!tr||!el?.dataset?.f)return;
-      el.dataset.edited='1';
+      // Ignore synthetic events sent by legacy auto-aligners on other rows.
+      // Custom calendar/paste controls set this flag explicitly.
+      if(e.isTrusted)el.dataset.edited='1';
     };
     grid.addEventListener('input',markEdited,true);
     grid.addEventListener('change',markEdited,true);
