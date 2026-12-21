@@ -34,7 +34,7 @@ function fixture(customData){
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
  assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-saveguard1"/);
- assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261220-fastsync1"/);
+ assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261221-visa-order1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
  assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
