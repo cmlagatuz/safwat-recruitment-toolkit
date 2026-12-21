@@ -233,6 +233,13 @@ const vendor=[
    await categories.nth(1).fill('SECOND-ROW-ONLY');
    const beforeGrid=await page.evaluate(()=>window.__supabaseTest.writes);
    await page.locator('#vdSave').click();
+   await page.waitForTimeout(1400);
+   console.log('R01 grid save diagnostic (synthetic only):',JSON.stringify(await page.evaluate(()=>({
+     writes:window.__supabaseTest.writes,
+     state:window.CLAIRE?.status?.(),
+     changed:[...document.querySelectorAll('#vdGrid [data-edited]')].map(e=>({field:e.dataset.f,rec:e.closest('tr')?.dataset.rec,value:e.value})),
+     second:window.DB.visaRecords[1]?.visaCategory
+   }))));
    await page.waitForFunction(n=>window.__supabaseTest.writes>n,beforeGrid);
    const snapshot=await page.evaluate(()=>window.__supabaseTest.saved.at(-1).visaRecords.map(
      v=>({id:v.id,client:v.client,category:v.visaCategory})));
