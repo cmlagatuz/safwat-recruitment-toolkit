@@ -223,10 +223,10 @@ const vendor=[
    await page.waitForFunction(()=>document.querySelectorAll('#vdGrid tbody tr').length===2);
    await page.waitForTimeout(1100); // ensure Phase 3 auto-fill hook is installed
    const clients=page.locator('#vdGrid tbody tr [data-f="client"]');
-   assert.deepEqual(await clients.allInputValues(),['DEMO CLIENT','OTHER CLIENT']);
+   assert.deepEqual(await clients.evaluateAll(nodes=>nodes.map(n=>n.value)),['DEMO CLIENT','OTHER CLIENT']);
    await clients.nth(1).fill('ONE ROW ONLY');
    await clients.nth(1).press('Tab');
-   assert.deepEqual(await clients.allInputValues(),['DEMO CLIENT','ONE ROW ONLY'],
+   assert.deepEqual(await clients.evaluateAll(nodes=>nodes.map(n=>n.value)),['DEMO CLIENT','ONE ROW ONLY'],
      'Client must never autofill across rows sharing a document');
    await clients.nth(1).fill('OTHER CLIENT');
    const categories=page.locator('#vdGrid tbody tr [data-f="visaCategory"]');
