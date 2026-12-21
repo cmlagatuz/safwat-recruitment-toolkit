@@ -15,7 +15,7 @@
 <main>
  <section class="box" id="p3AuthSection" aria-label="Staff sign-in">
   <h2>Verified staff access</h2>
-  <p>This uses the isolated Supabase staging project. Only an administrator with verified email and an approved staging staff profile can access the new records. No staging staff accounts exist by default.</p>
+  <p>This uses the isolated Supabase staging project. Verified, approved administrators and explicitly assigned staff may access only their approved client records. No staging staff accounts exist by default.</p>
   <form id="p3AuthForm" class="fields" autocomplete="on">
    <label>Work email<input id="p3Email" name="email" type="email" required autocomplete="username" placeholder="name@company.com"></label>
    <label>Password<input id="p3Password" name="password" type="password" required autocomplete="current-password"></label>
@@ -24,7 +24,11 @@
   </form>
   <p id="p3Session" role="status" aria-live="polite">Not signed in. Staging access only.</p>
  </section>
- <section id="p3Workspace" hidden aria-label="Phase 3 administration">
+ <section id="p3Workspace" hidden aria-label="Phase 3 recruitment and client workspace">
+  <section class="box" id="p3ScopeSection" hidden>
+   <h2>Authorized client scope</h2><p>Only reviewed, explicitly approved client records appear in this view.</p>
+   <label class="scope-select">Selected client<select id="p3ClientSelect" aria-label="Authorized client"></select></label>
+  </section>
   <section class="box">
    <div class="row-between"><div><h2>Client and recruitment workspace</h2><p>Changes are saved only after server confirmation. No client names are automatically matched or converted.</p></div><button type="button" id="p3Refresh" class="secondary">Refresh verified records</button></div>
    <div id="p3Counts" class="metrics" aria-live="polite"></div>
@@ -44,7 +48,7 @@
    <p id="p3RecordInfo" role="status"></p>
    <div class="scroll"><table><thead id="p3TableHead"></thead><tbody id="p3TableBody"></tbody></table></div>
   </section>
-  <section class="box">
+  <section class="box" id="p3CommandSection">
    <h2>Record an authorized change</h2>
    <p>Every action is independent. Choose a verified client UUID from the directory, not a similar-looking legacy name. Changing a client on one visa does not alter other visa records.</p>
    <form id="p3CommandForm">
@@ -64,6 +68,18 @@
     <button id="p3Save" type="submit">Save to staging database</button>
    </form>
    <p id="p3SaveStatus" role="status" aria-live="assertive">No pending changes.</p>
+  </section>
+  <section class="box" id="p3AccessSection" hidden>
+   <h2>Approve scoped staff membership</h2>
+   <p>Administrator-only. The target must already be an approved verified account in staging. Every grant or revocation records review evidence.</p>
+   <form id="p3AccessForm" class="fields">
+    <label>Verified staff User ID<input type="text" id="p3AccessUser" required placeholder="Staff UUID" autocomplete="off"></label>
+    <label>Reviewed canonical client<select id="p3AccessClient" required></select></label>
+    <label>Access action<select id="p3AccessLevel" required><option value="viewer">Viewer (read-only)</option><option value="editor">Editor</option><option value="revoke">Revoke client access</option></select></label>
+    <label>Approval/revocation evidence<input type="text" id="p3AccessEvidence" required maxlength="250" placeholder="Internal approval reference"></label>
+    <button type="submit" id="p3Grant">Confirm client membership</button>
+   </form>
+   <p id="p3AccessStatus" role="status" aria-live="assertive">No staff access changes.</p>
   </section>
  </section>
 </main>
