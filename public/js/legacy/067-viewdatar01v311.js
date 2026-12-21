@@ -61,7 +61,7 @@
   /* ===== columns ===== */
   function deriveField(headerText){
     const H=upc(headerText);
-    const map=[[['CANDIDATE','NAME'],'fullName','text'],[['VISA DOC'],'visaDocumentNumber','text'],[['SPONSOR ID'],'sponsorId','text'],[['CR NUMBER','CR #'],'crNumber','text'],[['CATEGORY'],'visaCategory','text'],[['NATIONALITY'],'nationality','text'],[['STAMPING'],'stampingCity','text'],[['GENDER'],'gender','text'],[['QIWA VISA DATE','QIWA DATE'],'qiwaVisaDate','date'],[['QIWA EXPIRATION','QIWA EXP'],'expirationDate','date'],[['CAND. VISA ISSUANCE','VISA ISSUANCE','ISSUANCE'],'candVisaIssuance','date'],[['CAND. VISA EXPIRATION','VISA EXPIRATION'],'candVisaExpiration','date'],[['AGENCY'],'registeredAgencyName','text'],[['PASSPORT'],'passport','text'],[['MOFA'],'mofaNumber','text'],[['VISA NUMBER'],'visaNumber','text'],[['STATUS'],'statusVisa','status'],[['CLIENT'],'client','text'],[['LINKED CASE','LINKED'],'linkedRecruitmentCaseId','linkedcase'],[['SPONSOR '],'sponsor','text']];
+    const map=[[['CANDIDATE','NAME'],'fullName','text'],[['VISA DOC'],'visaDocumentNumber','text'],[['SPONSOR ID'],'sponsorId','text'],[['CR NUMBER','CR #'],'crNumber','text'],[['CATEGORY'],'visaCategory','text'],[['NATIONALITY'],'nationality','text'],[['STAMPING'],'stampingCity','text'],[['GENDER'],'gender','text'],[['QIWA VISA DATE','QIWA DATE'],'qiwaVisaDate','date'],[['QIWA EXPIRATION','QIWA EXP'],'expirationDate','date'],[['CAND. VISA ISSUANCE','VISA ISSUANCE','ISSUANCE'],'candVisaIssuance','date'],[['CAND. VISA EXPIRATION','VISA EXPIRATION'],'candVisaExpiration','date'],[['AGENCY DELEG'],'agencyDelegationNumber','text'],[['REGISTERED AGENCY','AGENCY NAME'],'registeredAgencyName','text'],[['AGENCY'],'registeredAgencyName','text'],[['PASSPORT'],'passport','text'],[['MOFA'],'mofaNumber','text'],[['VISA NUMBER'],'visaNumber','text'],[['STATUS'],'statusVisa','status'],[['CLIENT'],'client','text'],[['LINKED CASE','LINKED'],'linkedRecruitmentCaseId','linkedcase'],[['SPONSOR '],'sponsor','text']];
     for(const [keys,field,type] of map){ if(keys.some(k=>H.includes(k))) return {field,type}; }
     const type=/DATE|EXPIR|ISSUANCE/.test(H)?'date':'text';
     const field=headerText.trim().toLowerCase().replace(/[^a-z0-9]+(.)/g,(m,c)=>c.toUpperCase()).replace(/[^a-zA-Z0-9]/g,'');
@@ -136,6 +136,17 @@
   function wireGrid(){
     const grid=$('vdGrid');
     if(grid._wired) return; grid._wired=true;
+    // Each edited cell belongs to its own visa ID. Legacy SQL bulk saves must
+    // never re-serialize every untouched row when one user changes a cell.
+    const markEdited=e=>{
+      const el=e.target, tr=el?.closest?.('tr');
+      if(!tr||!el?.dataset?.f)return;
+      // Ignore synthetic events sent by legacy auto-aligners on other rows.
+      // Custom calendar/paste controls set this flag explicitly.
+      if(e.isTrusted||el===document.activeElement)el.dataset.edited='1';
+    };
+    grid.addEventListener('input',markEdited,true);
+    grid.addEventListener('change',markEdited,true);
     /* auto-link when passport changes */
     grid.addEventListener('input',(e)=>{ const el=e.target; if(el.dataset&&el.dataset.f==='passport'){ const tr=el.closest('tr'); const lc=tr&&tr.querySelector('[data-f="linkedRecruitmentCaseId"]'); if(lc && !lc.value.trim()){ const c=CASE_BY_PASS[upc(el.value).replace(/\s/g,'')]; if(c){ lc.value=c.label; lc.closest('td').classList.add('auto'); } } } });
     /* Enter → next row same column */
@@ -175,7 +186,7 @@
     /* grow rows in one batch */
     if(gridRows().length<need){ let html=''; for(let k=gridRows().length;k<need;k++) html+=rowHtml(null,k+1); tbody().insertAdjacentHTML('beforeend', html); }
     rows=gridRows();
-    lines.forEach((line,ri)=>{ const tr=rows[startRow+ri]; if(!tr) return; const cells=line.split('\t'); cells.forEach((raw,ci)=>{ const f=fo[startCol+ci]; if(!f) return; const el=tr.querySelector('[data-f="'+f+'"]'); if(!el) return; el.value=String(raw).trim(); }); });
+    lines.forEach((line,ri)=>{ const tr=rows[startRow+ri]; if(!tr) return; const cells=line.split('\t'); cells.forEach((raw,ci)=>{ const f=fo[startCol+ci]; if(!f) return; const el=tr.querySelector('[data-f="'+f+'"]'); if(!el) return; el.value=String(raw).trim(); el.dataset.edited='1'; }); });
     renumber(); updateCount(); Toast().ok('Pasted '+lines.length+' row(s)');
   }
 
@@ -199,25 +210,64 @@
   function readRow(tr){ const o={}; COLS.forEach(col=>{ const el=tr.querySelector('[data-f="'+col.field+'"]'); if(el) o[col.field]=el.value; }); return o; }
   function resolveLinked(v){ if(!v) return ''; const t=upc(v); if(CASE_BY_LABEL[t]) return CASE_BY_LABEL[t].id; const m=/([A-Z]+-\d+)/.exec(t); if(m && CASE_BY_ID[m[1]]) return m[1]; if(CASE_BY_ID[v]) return v; return v; }
 
-  function saveEditor(){
+  async function saveEditor(){
     if(!window.DB){ Toast().err('Database not open'); return; }
+    const button=$('vdSave');
+    if(button?.disabled)return;
     window.DB.visaRecords=window.DB.visaRecords||[];
-    const byId={}; window.DB.visaRecords.forEach(v=>byId[v.id]=v);
-    let updated=0, inserted=0;
+    const byId=Object.create(null); window.DB.visaRecords.forEach(v=>byId[v.id]=v);
+    let updated=0,inserted=0;
+    const touched=[];
+    const oldValues=[];
+    // Only explicitly edited cells are sent to the shared workspace. This
+    // prevents untouched date displays and unrelated Client cells from being
+    // silently rewritten when a filtered grid is saved.
     gridRows().forEach(tr=>{
+      const recId=tr.dataset.rec,rec=recId&&byId[recId];
       const vals=readRow(tr);
-      if('linkedRecruitmentCaseId' in vals) vals.linkedRecruitmentCaseId=resolveLinked(vals.linkedRecruitmentCaseId);
-      const hasAny=Object.values(vals).some(v=>String(v||'').trim()!=='');
-      const recId=tr.dataset.rec;
-      if(!recId && !hasAny) return;
-      if(recId && byId[recId]){ const rec=byId[recId]; let changed=false; COLS.forEach(col=>{ if(col.field in vals){ const nv=vals[col.field]; if(String(rec[col.field]==null?'':rec[col.field])!==String(nv==null?'':nv)){ rec[col.field]=nv; changed=true; } } }); if(changed){ rec.updatedAt=nowIso(); updated++; } }
-      else if(hasAny){ const rec={}; COLS.forEach(col=>{ rec[col.field]=vals[col.field]; }); rec.id=genVisaId(); rec.createdAt=nowIso(); rec.updatedAt=nowIso(); window.DB.visaRecords.push(rec); byId[rec.id]=rec; tr.dataset.rec=rec.id; inserted++; }
+      const dirty=COLS.filter(col=>tr.querySelector('[data-f="'+col.field+'"]')?.dataset.edited==='1');
+      if(rec){
+        const qiwaTouched=dirty.some(col=>col.field==='qiwaVisaDate');
+        if(qiwaTouched){
+          const exp=COLS.find(col=>col.field==='expirationDate');
+          if(exp && !dirty.includes(exp))dirty.push(exp);
+        }
+        let changed=false;
+        dirty.forEach(col=>{
+          let nv=vals[col.field];
+          if(col.field==='linkedRecruitmentCaseId')nv=resolveLinked(nv);
+          if(String(rec[col.field]??'')!==String(nv??'')){
+            oldValues.push({rec,field:col.field,old:rec[col.field]});
+            rec[col.field]=nv;changed=true;
+          }
+        });
+        if(changed){oldValues.push({rec,field:'updatedAt',old:rec.updatedAt});rec.updatedAt=nowIso();updated++;}
+        touched.push(tr);
+      }else if(!recId){
+        if(!Object.values(vals).some(v=>String(v??'').trim()))return;
+        const recNew={};
+        COLS.forEach(col=>{recNew[col.field]=col.field==='linkedRecruitmentCaseId'?resolveLinked(vals[col.field]):vals[col.field];});
+        recNew.id=genVisaId();recNew.createdAt=nowIso();recNew.updatedAt=nowIso();
+        window.DB.visaRecords.push(recNew);byId[recNew.id]=recNew;tr.dataset.rec=recNew.id;
+        touched.push(tr);inserted++;
+      }
     });
-    if(typeof window.makeIdCounter==='function'&&window.DB){ try{ window.DB_ID_COUNTER=window.makeIdCounter(window.DB); }catch{} }
-    if(window.dbSave){ try{ window.dbSave(); }catch(e){ log('save err '+e.message); } }
-    if(window.refreshVisaView){ try{ window.refreshVisaView(); }catch{} }
-    if(window.Audit&&window.Audit.push){ try{ window.Audit.push('bulk','visaRecord',null,null,'View-Data edit: '+updated+' updated, '+inserted+' added'); }catch{} }
-    Toast().ok('Saved', updated+' updated · '+inserted+' added'); log('Saved '+updated+' updated, '+inserted+' inserted');
+    if(!updated&&!inserted){Toast().info('No changes','Edit a cell first, then Save.');return;}
+    if(typeof window.makeIdCounter==='function'){try{window.DB_ID_COUNTER=window.makeIdCounter(window.DB);}catch{}}
+    if(button)button.disabled=true;
+    try{
+      if(typeof window.dbSave!=='function')throw new Error('Cloud save is unavailable');
+      const outcome=await window.dbSave();
+      if(outcome===false)throw new Error('Database did not confirm the save');
+      touched.forEach(tr=>tr.querySelectorAll('[data-edited]').forEach(el=>delete el.dataset.edited));
+      if(window.refreshVisaView)window.refreshVisaView();
+      Toast().ok('Saved to database',updated+' updated · '+inserted+' added');
+    }catch(e){
+      // A rejected save stays visibly unconfirmed. Preserve the local draft
+      // and do not label it Saved or silently retry.
+      Toast().err('Not saved',e.message||String(e));
+      log('View Data save rejected',e);
+    }finally{if(button)button.disabled=false;}
   }
   function genVisaId(){ if(window.DB_ID_COUNTER&&typeof window.DB_ID_COUNTER.nextVisa==='number'){ const n=window.DB_ID_COUNTER.nextVisa++; return (typeof window.padId==='function')?window.padId('V',n):('V-'+String(n).padStart(6,'0')); } const recs=(window.DB&&window.DB.visaRecords)||[]; let max=0; recs.forEach(v=>{ const m=/(\d+)/.exec(v.id||''); if(m) max=Math.max(max,parseInt(m[1],10)); }); return 'V-'+String(max+1).padStart(6,'0'); }
 

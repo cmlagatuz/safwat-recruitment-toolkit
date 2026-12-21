@@ -34,7 +34,7 @@ function fixture(customData){
 }
 test('full staff page uses only Supabase publishable client, no Firebase network SDK',()=>{
  assert.match(html,/<script src="\/js\/supabase-backend\.js\?v=20261220-saveguard1"/);
- assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261221-visa-client2"/);
+ assert.match(html,/<script src="\/js\/supabase-firebase-bridge\.js\?v=20261221-row-edit1"/);
  assert.doesNotMatch(html,/<script[^>]+(?:firebase-app-compat|firebase-auth-compat|firebase-database-compat)/);
  assert.doesNotMatch(bridge,/https:\/\/[^\s'"]*firebasedatabase/);
  assert.doesNotMatch(bridge,/sb_secret_|service_role|AIzaSy[A-Za-z0-9_-]+/);
@@ -53,11 +53,11 @@ test('R-01 existing visa client is the immutable authenticated original, not an 
 });
 test('Supabase shell includes the client guard only after all legacy visa form hooks',()=>{
  const guard=fs.readFileSync('public/js/supabase-visa-client-guard.js','utf8');
- assert.match(html,/\/js\/supabase-visa-client-guard\.js\?v=20261221-client-lock1/);
+ assert.match(html,/\/js\/supabase-visa-client-guard\.js\?v=20261221-row-edit1/);
  assert.ok(html.indexOf('/js/supabase-visa-client-guard.js')>html.indexOf('/js/verified-access-status.js'));
- assert.match(guard,/input\.readOnly=true/);
- assert.match(guard,/bridge\.verifiedVisaClient\(id\)/);
- assert.doesNotMatch(guard,/saveWorkspace\(|\.client\s*=\s*client/,'The guard never writes directly to Supabase or resets other records');
+ assert.match(guard,/input\.readOnly=false/);
+ assert.match(guard,/bridge\.verifiedVisaClient\?\.\(visaId\)/);
+ assert.doesNotMatch(guard,/saveWorkspace\(|input\.value=client/,'The guard never writes directly to Supabase or resets other records');
 });
 
 test('approved Supabase staff sees existing records through same R-00/ R-01/ R-02 cloud path',async()=>{
@@ -247,7 +247,7 @@ test('reordered working visa list is saved in its authenticated permanent row po
  assert.deepEqual(Array.from(view.data.visaRecords,v=>v.id),['V1','V2','V3']);
 });
 
-test('visa identity, client, creation timestamp and deletion are still rejected',async()=>{
+test('visa ID, creation timestamp and deletion stay immutable',async()=>{
  const original={meta:{audit:[]},recruitmentCases:[
   {id:'C1',client:'A',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
   visaRecords:[
@@ -256,7 +256,6 @@ test('visa identity, client, creation timestamp and deletion are still rejected'
   campaigns:[],ceoCases:[],customStages:[]};
  for(const change of [
   rows=>{rows[0].id='NEW-ID';},
-  rows=>{rows[0].client='B';},
   rows=>{rows[0].createdAt='2026-12-18T01:00:00Z';},
   rows=>{rows.pop();}
  ]){
@@ -271,6 +270,33 @@ test('visa identity, client, creation timestamp and deletion are still rejected'
  }
 });
 
+test('one explicitly edited unlinked visa Client stays isolated to that row',async()=>{
+ const raw={meta:{audit:[]},recruitmentCases:[
+  {id:'C1',client:'A',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
+  visaRecords:[
+  {id:'V1',client:'A',createdAt:'2026-12-17T01:00:00Z'},
+  {id:'V2',client:'A',createdAt:'2026-12-17T01:00:00Z'}],
+  campaigns:[],ceoCases:[],customStages:[]};
+ const f=fixture(raw);await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ await ref.once('value');
+ const saved=await ref.transaction(e=>{e.version++;e.data.visaRecords[1].client='B';return e;});
+ assert.equal(saved.committed,true);
+ assert.deepEqual(f.saved[0].visaRecords.map(v=>v.client),['A','B']);
+ await assert.rejects(()=>ref.transaction(e=>{
+  e.version++;e.data.visaRecords[0].client='C';e.data.visaRecords[1].client='D';return e;
+ }),/one visa Client/i);
+});
+test('candidate-linked visa Client cannot be reassigned',async()=>{
+ const raw={meta:{audit:[]},recruitmentCases:[
+  {id:'C1',client:'A',linkedVisaId:'V1',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
+  visaRecords:[{id:'V1',client:'A',linkedRecruitmentCaseId:'C1',createdAt:'2026-12-17T01:00:00Z'}],
+  campaigns:[],ceoCases:[],customStages:[]};
+ const f=fixture(raw);await f.login();const ref=f.root.firebase.database().ref('safwat/databases/main');
+ await ref.once('value');
+ await assert.rejects(()=>ref.transaction(e=>{e.version++;e.data.visaRecords[0].client='B';return e;}),/link|reciprocal/i);
+ assert.equal(f.saved.length,0);
+});
 test('new visas append after existing positions even when client display is sorted',async()=>{
  const f=fixture({meta:{audit:[]},recruitmentCases:[
   {id:'C1',client:'A',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
@@ -281,4 +307,28 @@ test('new visas append after existing positions even when client display is sort
  await ref.transaction(e=>{e.version++;e.data.visaRecords.unshift(
   {id:'V2',client:'A',createdAt:'2026-12-17T02:00:00Z'});return e;});
  assert.deepEqual(f.saved[0].visaRecords.map(v=>v.id),['V1','V2']);
+});
+
+
+test('accepted remote echoes preserve exact historical raw link without relinking candidates',async()=>{
+ const raw={meta:{audit:[]},recruitmentCases:[
+  {id:'C1',client:'A',linkedVisaId:'V1',candidateProfileId:'22222222-2222-4222-8222-222222222222',createdAt:'2026-12-17T00:00:00Z'}],
+  visaRecords:[
+   {id:'V1',client:'B',linkedRecruitmentCaseId:'C1',createdAt:'2026-12-17T01:00:00Z'},
+   {id:'V2',client:'A',createdAt:'2026-12-17T01:00:00Z'}],
+  campaigns:[],ceoCases:[],customStages:[]};
+ const f=fixture(raw);await f.login();
+ const ref=f.root.firebase.database().ref('safwat/databases/main');
+ await ref.once('value');
+ const saved=await ref.transaction(env=>{
+  env.version++;
+  // Same exact historic reference can appear from a legacy accepted-save echo.
+  env.data.visaRecords[0].linkedRecruitmentCaseId='C1';
+  env.data.visaRecords[1].visaCategory='ROW-2-ONLY';
+  return env;
+ });
+ assert.equal(saved.committed,true);
+ assert.equal(f.saved[0].visaRecords[0].linkedRecruitmentCaseId,'C1');
+ assert.equal(f.saved[0].visaRecords[1].visaCategory,'ROW-2-ONLY');
+ assert.equal(f.saved[0].recruitmentCases[0].linkedVisaId,'V1');
 });

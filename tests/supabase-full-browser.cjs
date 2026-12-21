@@ -31,13 +31,13 @@ const vendor=[
      createdAt:'2026-12-17T00:00:00Z',updatedAt:'2026-12-17T00:00:00Z',
      requestDate:'2026-12-17'
    }));
-   const visas=[{id:'VR-000001',client:'DEMO CLIENT',visaCategory:'ENGINEER',fullName:'SYNTHETIC CANDIDATE 0',
+   const visas=[{id:'VR-000001',client:'DEMO CLIENT',visaCategory:'ENGINEER',visaDocumentNumber:'DOC-SHARED-001',fullName:'SYNTHETIC CANDIDATE 0',
      sponsorId:'FAKE-123',visaDocumentNumber:'FAKE-789',passport:'SYNTHETIC-0',
      linkedRecruitmentCaseId:'RC-000001',statusVisa:'UNUSED',expirationDate:'2025-01-01',
      candVisaIssuance:'2026-12-01',createdAt:'2026-12-17T00:00:00Z'}];
    cases[0].linkedVisaId='VR-000001';
    cases[1].linkedVisaId='VR-000002';
-   visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
+   visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',visaDocumentNumber:'DOC-SHARED-001',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
    let signedIn=false,revision=1,failWorkspace=false,fullLoads=0,revisionChecks=0;
    let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:4,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
    window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;},get fullLoads(){return fullLoads;},get revisionChecks(){return revisionChecks;}};
@@ -202,9 +202,10 @@ const vendor=[
      window.openVisaForm('VR-000001');
    });
    await page.waitForFunction(()=>document.getElementById('modalOverlay')?.style.display==='flex');
-   assert.equal(await page.locator('#vf_client').inputValue(),'DEMO CLIENT');
-   assert.equal(await page.locator('#vf_client').isEditable(),false,'Existing visa client must be read-only');
-   assert.match(await page.locator('[data-safwat-client-lock]').innerText(),/previous unsaved edit/i);
+   assert.equal(await page.locator('#vf_client').inputValue(),'MISTAKEN CLIENT');
+   assert.equal(await page.locator('#vf_client').isEditable(),true,'Existing visa Client must be editable');
+   assert.match(await page.locator('[data-safwat-client-edit]').innerText(),/this visa only/i);
+   await page.locator('#vf_client').fill('DEMO CLIENT');
    assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0,'Form open must not silently save');
    await page.locator('#vf_notes').fill('Synthetic visa note after Client recovery');
    await page.locator('#vf_saveBtn').click();
@@ -214,6 +215,39 @@ const vendor=[
    assert.equal(await page.evaluate(()=>window.__supabaseTest.saved.at(-1).visaRecords.find(v=>v.id==='VR-000001').notes),
      'Synthetic visa note after Client recovery','Other edited visa fields must be persisted');
    await page.evaluate(()=>window.closeModal());
+
+   // Both visas share one document number. Editing Client on one visible row
+   // must NOT modify the other, and Save must persist only explicitly edited
+   // fields (including no date rewrites).
+   await page.evaluate(()=>window._entViewData());
+   await page.waitForFunction(()=>document.querySelectorAll('#vdGrid tbody tr').length===2);
+   await page.waitForTimeout(1100); // ensure Phase 3 auto-fill hook is installed
+   const clients=page.locator('#vdGrid tbody tr [data-f="client"]');
+   assert.deepEqual(await clients.evaluateAll(nodes=>nodes.map(n=>n.value)),['DEMO CLIENT','OTHER CLIENT']);
+   await clients.nth(1).fill('ONE ROW ONLY');
+   await clients.nth(1).press('Tab');
+   assert.deepEqual(await clients.evaluateAll(nodes=>nodes.map(n=>n.value)),['DEMO CLIENT','ONE ROW ONLY'],
+     'Client must never autofill across rows sharing a document');
+   await clients.nth(1).fill('OTHER CLIENT');
+   const categories=page.locator('#vdGrid tbody tr [data-f="visaCategory"]');
+   await categories.nth(1).fill('SECOND-ROW-ONLY');
+   const beforeGrid=await page.evaluate(()=>window.__supabaseTest.writes);
+   await page.locator('#vdSave').click();
+   await page.waitForTimeout(1400);
+   console.log('R01 grid save diagnostic (synthetic only):',JSON.stringify(await page.evaluate(()=>({
+     writes:window.__supabaseTest.writes,
+     state:window.CLAIRE?.status?.(),
+     changed:[...document.querySelectorAll('#vdGrid [data-edited]')].map(e=>({field:e.dataset.f,rec:e.closest('tr')?.dataset.rec,value:e.value})),
+     second:window.DB.visaRecords[1]?.visaCategory
+   }))));
+   await page.waitForFunction(n=>window.__supabaseTest.writes>n,beforeGrid);
+   const snapshot=await page.evaluate(()=>window.__supabaseTest.saved.at(-1).visaRecords.map(
+     v=>({id:v.id,client:v.client,category:v.visaCategory})));
+   assert.deepEqual(snapshot,[
+     {id:'VR-000001',client:'DEMO CLIENT',category:'ENGINEER'},
+     {id:'VR-000002',client:'OTHER CLIENT',category:'SECOND-ROW-ONLY'}
+   ],'Only edited visa row must change in the confirmed cloud save');
+   await page.locator('#vdClose').click();
 
    await page.locator('[data-tab="client-status"]').first().click();
    await page.waitForSelector('.cs-project');

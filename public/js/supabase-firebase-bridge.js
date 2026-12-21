@@ -68,7 +68,10 @@ function restoreProtectedLinks(data,protection){
      throw deny('A historical link requires review before changing its record identity or client.');
    // Some legacy forms normalize an empty select on an unrelated edit.
    // Preserve the exact original reference for empty/untouched controls.
-   if(row[q.field]!==marker&&hasLink(row[q.field]))
+   // A legacy accepted-save echo can expose the exact original raw ID.
+   // That exact historical reference is not a new association and is safe
+   // to restore unchanged. Other nonempty values remain strictly denied.
+   if(row[q.field]!==marker&&row[q.field]!==q.original&&hasLink(row[q.field]))
      throw deny('A historical link requires review before changing its visa association.');
    row[q.field]=q.original;
  }
@@ -88,11 +91,13 @@ function captureVisaAnchors(data){
  const rows=data?.visaRecords;
  if(!Array.isArray(rows))throw deny('Reload the verified visa inventory before saving.');
  const seen=new Set();
+ const caseRefs=new Set((data?.recruitmentCases||[]).map(c=>String(c?.linkedVisaId??'')).filter(Boolean));
  return rows.map(row=>{
   const id=String(row?.id??'');
   if(!id||seen.has(id))throw deny('The loaded visa identities are ambiguous; ask an administrator to review them.');
   seen.add(id);
-  return Object.freeze({id,client:String(row.client??''),createdAt:String(row.createdAt??'')});
+  return Object.freeze({id,client:String(row.client??''),createdAt:String(row.createdAt??''),
+   linked:!!String(row.linkedRecruitmentCaseId??'').trim()||caseRefs.has(id)});
  });
 }
 // Only a confirmed authenticated workspace may supply the original client.
@@ -109,18 +114,26 @@ function preserveVisaPositions(data){
  if(!Array.isArray(rows)||!visaAnchors)throw deny('Reload the verified visa inventory before saving.');
  const baseline=new Map(visaAnchors.map(row=>[row.id,row]));
  const existing=new Map(),added=[],seen=new Set();
+ let changedClients=0;
  for(const row of rows){
   const id=String(row?.id??'');
   if(!id||seen.has(id))throw deny('Duplicate or missing visa identity in the pending edit. No data was saved.');
   seen.add(id);
   const original=baseline.get(id);
   if(!original){added.push(row);continue;}
-  if(String(row.client??'')!==original.client)
-   throw deny('Visa '+id+' has a changed Client. Restore its original Client; transfers need an approved separate process.');
+  if(String(row.client??'')!==original.client){
+   // A visa without any linked candidate is an independent inventory slot.
+   // The SQL RPC checks the same source and enforces single-row changes.
+   if(original.linked||String(row.linkedRecruitmentCaseId??'').trim()||
+      !String(row.client??'').trim())
+    throw deny('Visa '+id+' is linked or its Client is blank. Unlink safely before changing the Client.');
+   changedClients++;
+  }
   if(String(row.createdAt??'')!==original.createdAt)
    throw deny('Visa '+id+' has a changed creation timestamp. Reload and review before saving.');
   existing.set(id,row);
  }
+ if(changedClients>1)throw deny('Change one visa Client per save. Other Client cells were not changed automatically.');
  for(const original of visaAnchors)if(!existing.has(original.id))
   throw deny('An existing visa was removed or its identity changed. Restore the original record before saving.');
  // Rebuild the *outgoing clone* only. All edited fields stay with their

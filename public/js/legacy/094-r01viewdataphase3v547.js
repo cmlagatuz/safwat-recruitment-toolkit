@@ -26,7 +26,9 @@
   let MODE='hijri';
   const GREG_ONLY=new Set(['delegationDate','candVisaIssuance']);
   /* autofill: QIWA date propagates; delegationDate does NOT */
-  const DOC_FIELDS=new Set(['sponsorId','crNumber','visaCategory','gender','qiwaVisaDate','expirationDate','visaNumber','mofaNumber','client']);
+  // Supabase edits are row-specific: never fan out Client, visa number, or any
+  // other cell to all visas sharing one document number.
+  const DOC_FIELDS=window.SafwatSupabaseBridge ? new Set() : new Set(['sponsorId','crNumber','visaCategory','gender','qiwaVisaDate','expirationDate','visaNumber','mofaNumber','client']);
 
   function setupRow(tr){
     const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate');
@@ -51,7 +53,7 @@
     /* clear (✕) for QIWA so you can remove the date */
     if(withClear && !td.querySelector('.vd-qclr')){ const c=document.createElement('span'); c.className='vd-qclr'; c.textContent='✕'; c.title='Clear this date'; td.appendChild(c); c.addEventListener('click',(ev)=>{ ev.preventDefault(); ev.stopPropagation(); clearQiwa(inp); }); }
   }
-  function clearQiwa(inp){ inp.value=''; inp.dataset.canonH=''; const tr=inp.closest('tr'); if(tr){ syncExpiration(tr); autofillFromEdit(tr,'qiwaVisaDate','',true); } log('Cleared QIWA date (+ same-Doc# rows)'); }
+  function clearQiwa(inp){ inp.value=''; inp.dataset.canonH=''; inp.dataset.edited='1'; const tr=inp.closest('tr'); if(tr){ syncExpiration(tr); autofillFromEdit(tr,'qiwaVisaDate','',true); } log('Cleared QIWA date (+ same-Doc# rows)'); }
   function syncExpiration(tr){ const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate'); if(!q||!e) return; const canonH=q.dataset.canonH||''; const hExp = canonH ? addHijriYears(canonH,2) : ''; e.dataset.canonH=hExp; e.value = hExp ? ((MODE==='hijri')?slash(hExp):slash(toGregISO(hExp))) : ''; }
   function applyDisplay(tr){ const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate'); if(q){ q.value = q.dataset.canonH ? ((MODE==='hijri')?slash(q.dataset.canonH):slash(toGregISO(q.dataset.canonH))) : ''; } if(e){ e.value = e.dataset.canonH ? ((MODE==='hijri')?slash(e.dataset.canonH):slash(toGregISO(e.dataset.canonH))) : ''; } }
 
@@ -81,11 +83,11 @@
     const isoInMode=y+'-'+m+'-'+d; const tr=dpTarget.closest('tr');
     if(dpKind==='qiwa'){
       const canonH = MODE==='hijri' ? isoInMode : toHijriISO(isoInMode);
-      dpTarget.dataset.canonH=canonH; dpTarget.value = MODE==='hijri' ? slash(canonH) : slash(isoInMode);
+      dpTarget.dataset.canonH=canonH; dpTarget.dataset.edited='1'; dpTarget.value = MODE==='hijri' ? slash(canonH) : slash(isoInMode);
       if(tr){ applyDisplay(tr); syncExpiration(tr); autofillFromEdit(tr,'qiwaVisaDate',canonH,true); }
       log('Picked QIWA ('+MODE+') → '+canonH);
     } else {
-      dpTarget.value = d+'/'+m+'/'+y; dpTarget.dispatchEvent(new Event('input',{bubbles:true})); dpTarget.dispatchEvent(new Event('change',{bubbles:true}));
+      dpTarget.value = d+'/'+m+'/'+y; dpTarget.dataset.edited='1'; dpTarget.dispatchEvent(new Event('input',{bubbles:true})); dpTarget.dispatchEvent(new Event('change',{bubbles:true}));
       log('Picked '+dpTarget.getAttribute('data-f')+' → '+dpTarget.value);
     }
     dp.classList.remove('open');
@@ -118,6 +120,9 @@
   function restoreCanonicalForSave(){ const g=grid(); if(!g) return; g.querySelectorAll('tbody tr').forEach(tr=>{ const q=cellInput(tr,'qiwaVisaDate'); const e=cellInput(tr,'expirationDate'); if(q) q.value = q.dataset.canonH ? slash(q.dataset.canonH) : ''; if(e) e.value = e.dataset.canonH ? slash(e.dataset.canonH) : ''; }); }
   /* (b) bubble-phase (runs AFTER v3.1.1 saveEditor): persist the corrected fields it misses */
   function persistCorrectedFields(){
+    // The Supabase grid has a single awaited, row-scoped save handler.
+    // Do not launch a second save or update untouched visa rows here.
+    if(window.SafwatSupabaseBridge)return;
     const g=grid(); if(!g||!window.DB||!Array.isArray(window.DB.visaRecords)) return;
     const byId={}; window.DB.visaRecords.forEach(v=>byId[v.id]=v);
     let fixed=0;
