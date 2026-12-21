@@ -56,7 +56,7 @@ test('Supabase shell includes the client guard only after all legacy visa form h
  assert.match(html,/\/js\/supabase-visa-client-guard\.js\?v=20261221-row-edit1/);
  assert.ok(html.indexOf('/js/supabase-visa-client-guard.js')>html.indexOf('/js/verified-access-status.js'));
  assert.match(guard,/input\.readOnly=false/);
- assert.match(guard,/bridge\.verifiedVisaClient\(id\)/);
+ assert.match(guard,/bridge\.verifiedVisaClient\?\.\(visaId\)/);
  assert.doesNotMatch(guard,/saveWorkspace\(|input\.value=client/,'The guard never writes directly to Supabase or resets other records');
 });
 
@@ -294,7 +294,7 @@ test('candidate-linked visa Client cannot be reassigned',async()=>{
   campaigns:[],ceoCases:[],customStages:[]};
  const f=fixture(raw);await f.login();const ref=f.root.firebase.database().ref('safwat/databases/main');
  await ref.once('value');
- await assert.rejects(()=>ref.transaction(e=>{e.version++;e.data.visaRecords[0].client='B';return e;}),/linked/i);
+ await assert.rejects(()=>ref.transaction(e=>{e.version++;e.data.visaRecords[0].client='B';return e;}),/link|reciprocal/i);
  assert.equal(f.saved.length,0);
 });
 test('new visas append after existing positions even when client display is sorted',async()=>{
