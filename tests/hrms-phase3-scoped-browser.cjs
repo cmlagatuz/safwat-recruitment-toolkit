@@ -100,4 +100,4 @@ const {chromium}=require('playwright');
  assert.deepEqual(errors,[]);
  console.log('Scoped staging Chromium PASS: approved one-client editor, forbidden admin actions, server-side tenant RPC, viewer read-only, denied write draft and revoked access.');
  await browser.close();
-})().catch(e=>{console.error(e);process.exitCode=1});
+})().catch(e=>{console.error(e);process.exit(1)});
