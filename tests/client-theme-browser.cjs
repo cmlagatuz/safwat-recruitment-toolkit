@@ -149,6 +149,10 @@ async function checkActionAlignment(page,mode) {
   await page.route('**/*',route=>{
     if(route.request().url()==='https://safwat.test/')
       return route.fulfill({status:200,contentType:'text/html',body:markup});
+    // Official logo is a local static resource, not an external data transfer.
+    if(route.request().url()==='https://safwat.test/images/safwahr-workspace-logo.svg')
+      return route.fulfill({status:200,contentType:'image/svg+xml',
+        body:fs.readFileSync('public/images/safwahr-workspace-logo.svg')});
     external.push(route.request().url());
     return route.abort();
   });
