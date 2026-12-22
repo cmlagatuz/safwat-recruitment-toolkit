@@ -1,0 +1,180 @@
+/* SAFWAHR admin report management. No service keys or client data caching. */
+(function(){
+'use strict';
+const ROOT='https://vmpgfvudnkuxqqwgyorh.supabase.co';
+const PUBLISHABLE='sb_publishable_8XEq1QobT0FUVcgVOg8HiQ_duBZMcSC'; // Public browser-safe Supabase publishable key.
+const API=ROOT+'/functions/v1/safwat-live-reports';
+const $=id=>document.getElementById(id);
+const state={jwt:null,links:[],password:null,createdUrl:null,busy:false};
+const message=(txt,error=false)=>{$('adminNotice').textContent=txt;$('adminNotice').dataset.error=String(error)};
+const elem=(tag,txt)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=String(txt??'');return e};
+const randomPassword=()=>{
+ const charset='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+ const bytes=new Uint32Array(24);crypto.getRandomValues(bytes);
+ return Array.from(bytes,x=>charset[x%charset.length]).join('');
+};
+const validSlug=s=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)&&s.length<=85&&s.length>=3;
+function busy(flag){
+ state.busy=flag;
+ for(const id of ['createBtn','reloadLinks','generatePassword']){
+  if($(id))$(id).disabled=flag;
+ }
+}
+function clear(){
+ state.jwt=null;state.links=[];state.password=null;state.createdUrl=null;
+ $('staffPassword').value='';$('newPassword').value='';
+ $('adminWorkspace').hidden=true;$('adminAuth').hidden=false;
+ $('linkList').replaceChildren();$('created').hidden=true;
+}
+async function authLogin(email,password){
+ const response=await fetch(ROOT+'/auth/v1/token?grant_type=password',{
+  method:'POST',cache:'no-store',
+  headers:{'Content-Type':'application/json','apikey':PUBLISHABLE},
+  body:JSON.stringify({email,password})
+ });
+ const data=await response.json();
+ if(!response.ok||!data?.access_token)throw Error('Staff sign-in unsuccessful');
+ return data.access_token;
+}
+async function call(body){
+ if(!state.jwt)throw Error('Administrator session expired');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),22000);
+ try{
+  const response=await fetch(API,{method:'POST',cache:'no-store',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+state.jwt},
+   body:JSON.stringify(body),signal:controller.signal});
+  const data=await response.json();
+  if(!response.ok){
+   if(response.status===403){clear()}
+   throw Error(data?.error||'Operation rejected by reporting server');
+  }
+  return data;
+ }finally{clearTimeout(timer)}
+}
+function showSecret(label,url,password){
+ state.createdUrl=url;state.password=password;
+ $('created').hidden=false;
+ $('newLink').textContent=label+': '+url;
+ $('newSecret').textContent='Password (shown only now): '+password;
+}
+function renderLinks(){
+ const root=$('linkList');root.replaceChildren();
+ if(!state.links.length){root.append(elem('p','No reports created. Create a verified client report above.'));return}
+ for(const item of state.links){
+  const row=elem('div');row.className='link-item';
+  const link='https://safwahr-workspace.web.app/reports/'+item.slug;
+  row.append(elem('strong',item.displayName||item.slug),elem('code',link));
+  row.append(elem('p','Client: '+item.clientLabel+' • '+(item.enabled?'Active':'Revoked')+
+   ' • Public aggregate: '+(item.publicAggregate?'Enabled':'Off')+
+   ' • Names: '+(item.allowNames?'Enabled':'Off')+
+   ' • Identifiers: '+(item.allowIdentifiers?'Enabled':'Off')));
+  const actions=elem('div');actions.className='link-actions';
+  const copy=elem('button','Copy private link');copy.type='button';copy.className='outline';
+  copy.onclick=()=>navigator.clipboard.writeText(link).then(()=>message('Private link copied. Send password separately.'));
+  actions.append(copy);
+  if(item.publicAggregate&&item.enabled){
+   const sum=elem('button','Copy public summary URL');sum.type='button';sum.className='outline';
+   sum.onclick=()=>navigator.clipboard.writeText(link+'/summary').then(()=>message('Aggregate-only URL copied.'));
+   actions.append(sum);
+  }
+  if(item.enabled){
+   const rotate=elem('button','Rotate password');rotate.type='button';rotate.className='outline';
+   rotate.onclick=async()=>{
+    if(state.busy||!confirm('Rotate password? Existing viewers will be locked out immediately.'))return;
+    const pw=randomPassword();busy(true);
+    try{
+     const out=await call({action:'admin.rotate',slug:item.slug,password:pw});
+     if(!out.confirmed)throw Error('Password rotation not confirmed');
+     showSecret('Report link',link,pw);
+     message('Password rotated. Share the new password separately; all prior sessions were revoked.');
+    }catch(e){message(e.message,true)}finally{busy(false)}
+   };
+   actions.append(rotate);
+   const revoke=elem('button','Revoke');revoke.type='button';revoke.className='admin-danger';
+   revoke.onclick=async()=>{
+    if(state.busy||!confirm('Permanently revoke this live report link and active sessions?'))return;
+    busy(true);
+    try{
+     const out=await call({action:'admin.revoke',slug:item.slug});
+     if(!out.confirmed)throw Error('Revocation unconfirmed');
+     message('Report revoked immediately.');
+     await refresh();
+    }catch(e){message(e.message,true)}finally{busy(false)}
+   };
+   actions.append(revoke);
+  }
+  row.append(actions);root.append(row);
+ }
+}
+async function refresh(){
+ const data=await call({action:'admin.list'});
+ if(!Array.isArray(data.reports)||!Array.isArray(data.exactClientLabels))
+  throw Error('The report directory was not verified');
+ state.links=data.reports;
+ const current=$('clientLabel').value;
+ $('clientLabel').replaceChildren(new Option('Select an existing exact client label',''));
+ for(const label of data.exactClientLabels)$('clientLabel').add(new Option(label,label));
+ if(data.exactClientLabels.includes(current))$('clientLabel').value=current;
+ renderLinks();
+}
+$('signInForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(state.busy)return;busy(true);message('Verifying approved staff access…');
+ try{
+  state.jwt=await authLogin($('staffEmail').value.trim(),$('staffPassword').value);
+  $('staffPassword').value='';
+  await refresh();
+  $('adminWorkspace').hidden=false;$('adminAuth').hidden=true;
+  message('Verified administrator session. This panel only manages client-specific external reports.');
+ }catch(err){clear();message('Access denied: '+err.message,true)}
+ finally{busy(false)}
+});
+$('clientLabel').addEventListener('change',()=>{
+ const name=$('clientLabel').value;
+ if(name&&!$('displayName').value)$('displayName').value=name+' recruitment report';
+ if(name&&!$('slug').value)$('slug').value=name.toLocaleLowerCase('en')
+  .normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,85);
+});
+$('generatePassword').addEventListener('click',()=>{$('newPassword').value=randomPassword()});
+$('includeIdentifiers').addEventListener('change',()=>{
+ if($('includeIdentifiers').checked)$('includeNames').checked=true;
+});
+$('createForm').addEventListener('submit',async e=>{
+ e.preventDefault();if(state.busy)return;
+ const slug=$('slug').value.trim();
+ if(!validSlug(slug))return message('Choose a lowercase, hyphenated report address.',true);
+ if($('includeIdentifiers').checked&&!confirm('Approve passport and MOFA disclosure to the named recipient?'))
+  return;
+ const password=$('newPassword').value;
+ if(password.length<12)return message('Use a password with at least 12 characters.',true);
+ const payload={
+  action:'admin.create',slug,clientLabel:$('clientLabel').value,
+  displayName:$('displayName').value.trim(),password,
+  approval:$('approval').value.trim(),publicAggregate:$('publicAggregate').checked,
+  names:$('includeNames').checked,identifiers:$('includeIdentifiers').checked
+ };
+ const expires=$('expiry').value;
+ if(expires)payload.expiresAt=new Date(expires).toISOString();
+ busy(true);message('Saving server-verified report access…');
+ try{
+  const result=await call(payload);
+  if(!result.confirmed)throw Error('Database did not confirm report creation');
+  const url='https://safwahr-workspace.web.app/reports/'+slug;
+  showSecret('New private report',url,password);
+  $('newPassword').value='';$('approval').value='';
+  message('Secure report created. Give the link and password to the approved recipient via separate channels.');
+  await refresh();
+ }catch(err){message('Report not created: '+err.message,true)}
+ finally{busy(false)}
+});
+$('copyCreated').addEventListener('click',()=>{
+ if(state.createdUrl)navigator.clipboard.writeText(state.createdUrl)
+  .then(()=>message('Private link copied. Provide the password through a separate channel.'));
+});
+$('reloadLinks').addEventListener('click',async()=>{
+ if(state.busy)return;busy(true);
+ try{await refresh();message('Report directory refreshed.')}catch(e){message(e.message,true)}finally{busy(false)}
+});
+$('signOut').addEventListener('click',()=>{clear();message('Signed out. Report management data cleared.')});
+window.addEventListener('pagehide',clear);
+clear();
+})();
