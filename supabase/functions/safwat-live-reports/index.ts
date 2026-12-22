@@ -36,12 +36,35 @@ async function fingerprint(req){
 async function handle(body,req,origin){
  const action=body.action;
  const slug=body.slug;
- if(!['unlock','data','admin.create','admin.revoke'].includes(action))
+ if(!['unlock','data','admin.create','admin.revoke','admin.rotate','admin.list'].includes(action))
    return failure('Unsupported operation',400,origin);
- if(!validSlug(slug))return failure('Invalid report address',400,origin);
- if(action==='admin.create'||action==='admin.revoke'){
+ if(action!=='admin.list'&&!validSlug(slug))return failure('Invalid report address',400,origin);
+ if(action==='admin.create'||action==='admin.revoke'||action==='admin.rotate'||action==='admin.list'){
   let actor;
   try{actor=await authorizedAdmin(req)}catch(e){return failure(String(e.message),403,origin)}
+  if(action==='admin.list'){
+   const [links,cases,visas]=await Promise.all([
+    database.rpc('safwat_report_admin_list',{p_actor:actor}),
+    database.from('recruitment_cases').select('client').not('client','is',null).limit(5001),
+    database.from('visa_records').select('client').not('client','is',null).limit(5001)
+   ]);
+   if(links.error||cases.error||visas.error||
+      (cases.data||[]).length>5000||(visas.data||[]).length>5000)
+    return failure('Unable to list verified report settings',503,origin);
+   const clients=[...new Set([...(cases.data||[]),...(visas.data||[])]
+     .map(r=>r.client).filter(x=>typeof x==='string'&&x.trim()))]
+     .sort((a,b)=>a.localeCompare(b));
+   return json({reports:links.data||[],exactClientLabels:clients},200,origin);
+  }
+  if(action==='admin.rotate'){
+   if(typeof body.password!=='string'||body.password.length<12||body.password.length>128)
+    return failure('New report password must have 12–128 characters',400,origin);
+   const {data,error}=await database.rpc('safwat_report_rotate',{
+    p_slug:slug,p_actor:actor,p_password:body.password
+   });
+   if(error)return failure('Report password could not be rotated',400,origin);
+   return json(data,200,origin);
+  }
   if(action==='admin.revoke'){
    const {data,error}=await database.rpc('safwat_report_revoke',{p_slug:slug,p_actor:actor});
    if(error)return failure('Report access could not be revoked',400,origin);
