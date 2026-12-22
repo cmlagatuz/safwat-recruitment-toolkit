@@ -42,6 +42,10 @@ const fixture = {
   page.on('pageerror', e=>errors.push(e.message));
   await page.route('**/*',route=>{external.push(route.request().url());route.abort();});
   await page.route('https://safwat.test/',route=>route.fulfill({status:200,contentType:'text/html',body:markup}));
+  // Serve the safe same-origin logo from the fixture; privacy assertions still
+  // reject all other network requests containing candidate data.
+  await page.route('https://safwat.test/images/safwahr-workspace-logo.svg',route=>
+    route.fulfill({status:200,contentType:'image/svg+xml',body:fs.readFileSync('public/images/safwahr-workspace-logo.svg')}));
   try {
     await page.goto('https://safwat.test/',{waitUntil:'domcontentloaded'});
     await page.addStyleTag({path:'public/css/client-status.css'});

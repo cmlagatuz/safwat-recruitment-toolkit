@@ -85,3 +85,18 @@ body .app main .ws-handover-table :is(th,td) { font-family: var(--ws-font)!impor
 .ws-quality-table th:first-child { min-width: 220px; }
 .ws-quality-table td:last-child { color: var(--text-soft); }
 body .app main .ws-quality-table :is(th,td) { font-family: var(--ws-font)!important; font-size: 13px; overflow-wrap: anywhere; }
+
+/* SAFWAHR official orange mark replaces the legacy SAFWAT sidebar wordmark.
+   Keep the logo small and legible across both workspace color themes. */
+body[data-appearance] .sidebar .brand .ws-brand-logo,
+.sidebar .brand .ws-brand-logo {
+  display: block;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  max-width: 100%;
+  object-fit: contain;
+  margin: 0 0 10px;
+  border: 0;
+  background: transparent;
+}

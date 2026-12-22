@@ -74,6 +74,10 @@ seed.tree.safwat.databases.main.data.customStages.push('Unused custom review');
       assert.equal(saved.phone, '05071000' + i);
       assert.equal(saved.notes, original.notes);
     }
+    // Persisted writes may close the editor before their browser event reaches
+    // the observation listener. Wait for all six confirmed events, rather
+    // than racing on a one-frame snapshot; keep the exact six-event assertion.
+    await page.waitForFunction(() => window.__caseEvents.filter(event => event.outcome === 'saved').length === 6, undefined, {timeout: 8000});
     const ownEcho = await page.evaluate(() => ({ saved: window.__caseEvents.filter(event => event.outcome === 'saved').length, valid: window.SafwatCaseEditor.isContextCurrent(window.__caseEvents.at(-1).context) }));
     assert.deepEqual(ownEcho, { saved: 6, valid: true }, 'normal own-write realtime echoes retain confirmed outcomes and presentation context');
 
