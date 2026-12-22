@@ -97,7 +97,7 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  assert.match(await page.locator('#adminNotice').innerText(),/Signed in, but report settings could not be loaded/);
  failList=false;
  await page.locator('#reloadLinks').click();
- await page.waitForFunction(()=>document.querySelector('#linkList')?.textContent.includes('Synthetic Alpha'));
+ await page.waitForFunction(()=>document.querySelector('#linkList')?.textContent.includes('client-alpha'));
  assert.equal(await page.locator('#adminWorkspace').isVisible(),true);
  assert.deepEqual(errors,[]);
  console.log('SAFWA reports admin Chromium PASS: existing staff auth, exact-client selection, strong password, approved link, and sign-out.');
