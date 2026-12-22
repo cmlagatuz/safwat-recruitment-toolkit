@@ -5,3 +5,16 @@
 .client-finder select{width:100%;min-height:44px;border:1px solid #b9c9d0;border-radius:8px;background:white;color:#17313a;padding:9px;font:inherit}
 .client-finder select:focus-visible{outline:3px solid #56b3ac;outline-offset:2px}
 @media(max-width:720px){.client-finder{grid-template-columns:1fr}}
+
+/* Only the report-admin page uses these two uploaded Safwa HR brand marks. */
+.report-brand-header{flex:0 1 245px;min-width:180px;max-width:32%;margin-inline-start:auto;}
+.report-brand-header img{display:block;width:100%;height:auto;max-height:128px;object-fit:contain;object-position:right center;}
+.signin-brand-footer{width:min(300px,calc(100% - 40px));margin:-22px auto 4px;text-align:center;}
+.signin-brand-footer img{display:block;width:100%;height:auto;max-height:173px;object-fit:contain;margin:auto;}
+#adminAuth[hidden] + #adminSignInBrandFooter{display:none!important;}
+@media(max-width:720px){
+ .header-inner{flex-wrap:wrap;}
+ .report-brand-header{width:200px;flex-basis:200px;max-width:100%;min-width:0;}
+ .report-brand-header img{max-height:105px;}
+ .signin-brand-footer{width:min(260px,calc(100% - 48px));margin-top:-18px;}
+}
