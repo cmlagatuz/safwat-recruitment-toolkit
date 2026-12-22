@@ -2,13 +2,16 @@
 <meta name="robots" content="noindex,nofollow"><title>SAFWA HR • Report Link Administration</title>
 <link rel="icon" type="image/svg+xml" href="/images/safwahr-workspace-logo.svg?v=20261222-brand1">
 <link rel="stylesheet" href="/reports/reports.css"><link rel="stylesheet" href="/reports/manage.css"></head><body>
-<header class="header"><div class="shell header-inner"><div><span class="eyebrow">SAFWA HR • INTERNAL ADMINISTRATION</span><h1>Secure Client Report Links</h1><p>Create and control live, read-only external reports.</p></div><div class="symbol">SH</div></div></header>
+<header class="header"><div class="shell header-inner"><div><span class="eyebrow">SAFWA HR • INTERNAL ADMINISTRATION</span><h1>Secure Client Report Links</h1><p>Create and control live, read-only external reports.</p></div><div class="report-brand-header"><img src="/reports/branding/header-logo.svg" alt="Safwa HR — Safwat Al Khaleej Human Resources" width="245" height="128"></div></div></header>
 <main class="shell">
 <div id="adminNotice" class="message" role="status" aria-live="polite">Sign in as an approved SAFWA HR administrator to manage external reporting.</div>
 <section id="adminAuth" class="auth-card"><h2>Administrator sign-in</h2><p>Use your existing approved Supabase-backed SAFWA HR staff credentials. Clients will not use this login.</p>
 <form id="signInForm"><label for="staffEmail">Work email</label><input type="email" id="staffEmail" autocomplete="username" required>
 <label for="staffPassword">Staff password</label><input type="password" id="staffPassword" autocomplete="current-password" required>
 <button type="submit">Sign in securely</button></form></section>
+<div class="signin-brand-footer" id="adminSignInBrandFooter" aria-label="Safwa HR company logo">
+<img src="/reports/branding/signin-footer-mark.svg" alt="Safwat Al Khaleej Human Resources — صفوة الخليج للموارد البشرية" width="296" height="163" loading="eager">
+</div>
 <section id="adminWorkspace" hidden>
 <div class="actions"><div><h2>Authorized report management</h2><p>Only approved clients with an exact source label can receive a report link.</p></div>
 <button type="button" id="signOut" class="subtle">Sign out</button></div>
