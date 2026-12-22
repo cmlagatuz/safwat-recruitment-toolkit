@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>SAFWA HR • Report Link Administration</title>
+<link rel="stylesheet" href="/reports/reports.css"><link rel="stylesheet" href="/reports/manage.css"></head><body>
+<header class="header"><div class="shell header-inner"><div><span class="eyebrow">SAFWA HR • INTERNAL ADMINISTRATION</span><h1>Secure Client Report Links</h1><p>Create and control live, read-only external reports.</p></div><div class="symbol">SH</div></div></header>
+<main class="shell">
+<div id="adminNotice" class="message" role="status" aria-live="polite">Sign in as an approved SAFWA HR administrator to manage external reporting.</div>
+<section id="adminAuth" class="auth-card"><h2>Administrator sign-in</h2><p>Use your existing approved Supabase-backed SAFWA HR staff credentials. Clients will not use this login.</p>
+<form id="signInForm"><label for="staffEmail">Work email</label><input type="email" id="staffEmail" autocomplete="username" required>
+<label for="staffPassword">Staff password</label><input type="password" id="staffPassword" autocomplete="current-password" required>
+<button type="submit">Sign in securely</button></form></section>
+<section id="adminWorkspace" hidden>
+<div class="actions"><div><h2>Authorized report management</h2><p>Only approved clients with an exact source label can receive a report link.</p></div>
+<button type="button" id="signOut" class="subtle">Sign out</button></div>
+<div class="card"><h3>Create a password-protected report</h3>
+<form id="createForm" class="admin-fields">
+<label>Exact verified client label<select id="clientLabel" required><option value="">Select an existing client label</option></select></label>
+<label>Report title<input id="displayName" maxlength="160" required placeholder="Client recruitment report"></label>
+<label>Permanent URL name<input id="slug" maxlength="85" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="client-recruitment-report"></label>
+<label>Report password<input id="newPassword" type="text" autocomplete="off" minlength="12" maxlength="72" required placeholder="Use Generate strong password"></label>
+<button type="button" class="outline" id="generatePassword">Generate strong password</button>
+<label>Approval evidence/reference<input id="approval" maxlength="250" required placeholder="Approved recipient and source agreement reference"></label>
+<label>Expiration (optional)<input id="expiry" type="datetime-local"></label>
+<div class="checks">
+<label><input id="includeNames" type="checkbox"> Include candidate names (explicit approval required)</label>
+<label><input id="includeIdentifiers" type="checkbox"> Include passport and MOFA application numbers (sensitive; explicit approval)</label>
+<label><input id="publicAggregate" type="checkbox"> Allow an optional public aggregate-only summary</label>
+</div>
+<button type="submit" id="createBtn">Create secure report link</button></form>
+<div id="created" hidden class="message"><strong>Share the link and password separately.</strong>
+<p id="newLink"></p><p id="newSecret"></p><button type="button" class="outline" id="copyCreated">Copy private link and password</button></div>
+</div>
+<div class="card"><div class="actions"><h3>Existing report links</h3><button type="button" class="outline" id="reloadLinks">Refresh</button></div><div id="linkList"></div></div>
+</section></main>
+<footer class="shell">Do not send passwords in the same message as report URLs. Passwords are not retrievable after creation and must be rotated if lost. Report access never grants SAFWAT staff permissions.</footer>
+<script defer src="/reports/manage.js"></script></body></html>

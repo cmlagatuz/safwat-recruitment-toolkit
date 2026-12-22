@@ -48,7 +48,7 @@ test('generated filenames and staff deep links do not contain applicant identifi
   assert.match(name,/^visa-\d+-[a-z0-9-]+\.pdf$/);
   assert.doesNotMatch(name,/pass(port)?|candidate|client/i);
   const link=pdf.staffProfileLink('Two Client Ltd / West',7);
-  assert.equal(link,'https://safwat-recruitment-toolkit.web.app/#r05/project/Two%20Client%20Ltd%20%2F%20West/applicant/7');
+  assert.equal(link,'https://safwahr-workspace.web.app/workspace#r05/project/Two%20Client%20Ltd%20%2F%20West/applicant/7');
   assert.doesNotMatch(link,/firebase-storage|token=|\?alt=media/i);
   assert.throws(()=>pdf.staffProfileLink('X',-1),/invalid/);
   assert.throws(()=>pdf.fileName(1,'weak'),/secure/);

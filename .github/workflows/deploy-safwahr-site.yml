@@ -1,0 +1,62 @@
+name: Deploy verified SAFWAHR workspace and Reports site
+on:
+  workflow_run:
+    workflows: ["Toolkit checks and Firebase Hosting release"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  safwahr-new-domain:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: safwahr-secondary-hosting
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify exact reviewed source and isolated Hosting site target
+        run: |
+          set -euo pipefail
+          node -e "const f=require('./firebase.safwahr.json').hosting; if(f.site!=='safwahr-workspace'||f.rewrites?.[0]?.destination!=='/reports/index.html') process.exit(1)"
+          test -f public/reports/index.html
+          test -f public/reports/manage.html
+          test -f public/supabase-full.html
+      - name: Publish only safwahr-workspace (preserve original)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Missing verified Firebase deployment credentials"
+            exit 1
+          fi
+          key_file="$RUNNER_TEMP/safwahr-site-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key_file"
+          chmod 600 "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          export GOOGLE_APPLICATION_CREDENTIALS="$key_file"
+          npm install --no-save --ignore-scripts --no-audit --no-fund firebase-tools@16.0.1
+          npx firebase deploy --config firebase.safwahr.json \
+            --only hosting --project safwat-recruitment-toolkit --non-interactive
+      - name: Verify new site workspace and report entry match approved GitHub bytes
+        run: |
+          set -euo pipefail
+          domain="https://safwahr-workspace.web.app"
+          rev="${{ github.event.workflow_run.head_sha }}"
+          curl -sSfL --retry 3 --max-time 25 "$domain/workspace?revision=$rev" -o /tmp/live-workspace.html
+          cmp public/supabase-full.html /tmp/live-workspace.html
+          curl -sSfL --retry 3 --max-time 25 "$domain/reports/synthetic-client?revision=$rev" -o /tmp/live-reports.html
+          cmp public/reports/index.html /tmp/live-reports.html
+          curl -sSfL --retry 3 --max-time 25 "$domain/reports/manage.html?revision=$rev" -o /tmp/live-reports-admin.html
+          cmp public/reports/manage.html /tmp/live-reports-admin.html
+          curl -sSfL --retry 3 --max-time 25 "$domain/reports/app.js?revision=$rev" -o /tmp/live-reports-js
+          cmp public/reports/app.js /tmp/live-reports-js
+          echo "Verified new SAFWAHR domain. Original Hosting target untouched."
