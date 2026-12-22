@@ -6,15 +6,24 @@
 .client-finder select:focus-visible{outline:3px solid #56b3ac;outline-offset:2px}
 @media(max-width:720px){.client-finder{grid-template-columns:1fr}}
 
-/* Only the report-admin page uses these two uploaded Safwa HR brand marks. */
-.report-brand-header{flex:0 1 245px;min-width:180px;max-width:32%;margin-inline-start:auto;}
+/* Official owner-supplied PNGs, cropped without stretching. Both logos
+   contain white lettering, so place the horizontal footer on a dark surface. */
+.report-brand-header{flex:0 1 245px;min-width:170px;max-width:34%;margin-inline-start:auto;}
 .report-brand-header img{display:block;width:100%;height:auto;max-height:128px;object-fit:contain;object-position:right center;}
-.signin-brand-footer{width:min(300px,calc(100% - 40px));margin:-22px auto 4px;text-align:center;}
-.signin-brand-footer img{display:block;width:100%;height:auto;max-height:173px;object-fit:contain;margin:auto;}
+.signin-brand-footer{
+  width:min(570px,calc(100% - 32px));
+  margin:20px auto 8px;
+  padding:20px 26px;
+  border-radius:14px;
+  background:linear-gradient(115deg,#102e38,#134d52);
+  display:flex;align-items:center;justify-content:center;
+}
+.signin-brand-footer img{display:block;width:min(100%,490px);height:auto;max-height:115px;object-fit:contain;}
 #adminAuth[hidden] + #adminSignInBrandFooter{display:none!important;}
 @media(max-width:720px){
  .header-inner{flex-wrap:wrap;}
- .report-brand-header{width:200px;flex-basis:200px;max-width:100%;min-width:0;}
- .report-brand-header img{max-height:105px;}
- .signin-brand-footer{width:min(260px,calc(100% - 48px));margin-top:-18px;}
+ .report-brand-header{width:210px;flex-basis:210px;max-width:100%;min-width:0;}
+ .report-brand-header img{max-height:110px;}
+ .signin-brand-footer{width:calc(100% - 32px);margin-top:16px;padding:18px 16px;}
+ .signin-brand-footer img{max-height:none;}
 }
