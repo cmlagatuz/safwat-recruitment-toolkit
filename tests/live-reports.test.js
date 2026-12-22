@@ -33,7 +33,7 @@ test('no other client record or arbitrary private field can appear',async()=>{
  assert.doesNotMatch(JSON.stringify(enabled),/BETA SECRET|MOFA-B|PRIVATE PDF/);
  const publicView=core.safeRows(cases,visas,{client:'CLIENT ALPHA',aggregateOnly:true,names:true,identifiers:true});
  assert.equal(publicView.rows.length,0);
- assert.deepEqual(publicView.summary,{candidates:1,visas:1,deployed:0,stages:[{label:'Medical',count:1}]});
+ assert.deepEqual(publicView.summary,{candidates:null,visas:null,deployed:null,stages:[]});
  assert.doesNotMatch(JSON.stringify(publicView),/ALPHA TEST|ALPHA-PASSPORT|MOFA-A|BETA/);
 });
 test('cross-client, stale or mismatched visa references are never dereferenced',async()=>{
