@@ -1,0 +1,51 @@
+name: Provision approved SAFWAHR Firebase Hosting site (no deployment)
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/provision-safwahr-site.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provision:
+    name: Add secondary free Hosting site, preserve old site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check existing authorized deployment credentials
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Existing Firebase service account not configured"
+            exit 1
+          fi
+      - name: Provision safwahr-workspace secondary Hosting site
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_SAFWAT_RECRUITMENT_TOOLKIT }}
+        run: |
+          set -euo pipefail
+          key_file="$RUNNER_TEMP/safwat-hosting-service-account.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$key_file"
+          chmod 600 "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          export GOOGLE_APPLICATION_CREDENTIALS="$key_file"
+          npm install --no-save --ignore-scripts --no-audit --no-fund firebase-tools@16.0.1
+          if npx firebase hosting:sites:list --project safwat-recruitment-toolkit --json > "$RUNNER_TEMP/sites-before.json"; then
+            if node -e "const a=require(process.argv[1]); process.exit((JSON.stringify(a).includes('safwahr-workspace'))?0:1)" "$RUNNER_TEMP/sites-before.json"; then
+              echo "Secondary site already exists; no change needed."
+            else
+              npx firebase hosting:sites:create safwahr-workspace --project safwat-recruitment-toolkit --non-interactive
+            fi
+          else
+            echo "::error::Firebase Hosting sites could not be verified. No creation attempted."
+            exit 1
+          fi
+          npx firebase hosting:sites:list --project safwat-recruitment-toolkit --json > "$RUNNER_TEMP/sites-after.json"
+          node -e "const t=JSON.stringify(require(process.argv[1])); if(!t.includes('safwahr-workspace')||!t.includes('safwat-recruitment-toolkit'))process.exit(1);" "$RUNNER_TEMP/sites-after.json"
+          echo "Verified both Hosting sites. No files deployed, no billing updates, original retained."
