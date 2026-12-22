@@ -57,8 +57,8 @@ async function handle(body,req,origin){
    return json({reports:links.data||[],exactClientLabels:clients},200,origin);
   }
   if(action==='admin.rotate'){
-   if(typeof body.password!=='string'||body.password.length<12||body.password.length>128)
-    return failure('New report password must have 12–128 characters',400,origin);
+   if(typeof body.password!=='string'||body.password.length<12||body.password.length>72)
+    return failure('New report password must have 12–72 characters',400,origin);
    const {data,error}=await database.rpc('safwat_report_rotate',{
     p_slug:slug,p_actor:actor,p_password:body.password
    });
@@ -84,7 +84,7 @@ async function handle(body,req,origin){
   return json(data,201,origin);
  }
  if(action==='unlock'){
-  if(typeof body.password!=='string'||body.password.length>128)
+  if(typeof body.password!=='string'||body.password.length>72)
     return failure('Invalid password',400,origin);
   const fp=await fingerprint(req);
   const {data,error}=await database.rpc('safwat_report_unlock',{
