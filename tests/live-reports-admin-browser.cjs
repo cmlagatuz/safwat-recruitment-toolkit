@@ -18,15 +18,15 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  let records=[],issued=0,seenBearer=false,failList=false;
  await page.route(root+'/**',route=>{
   const url=new URL(route.request().url()),p=url.pathname;
-  const asset=p==='/reports/branding/header-logo.svg'?'public/reports/branding/header-logo.svg':
-    p==='/reports/branding/signin-footer-mark.svg'?'public/reports/branding/signin-footer-mark.svg':null;
+  const asset=p==='/reports/branding/header-logo-uploaded.png'?'public/reports/branding/header-logo-uploaded.png':
+    p==='/reports/branding/footer-logo-uploaded.png'?'public/reports/branding/footer-logo-uploaded.png':null;
   const file=asset||(
     p==='/reports/manage.css'?'public/reports/manage.css':
     p==='/reports/reports.css'?'public/reports/reports.css':
     p==='/reports/manage.js'?'public/reports/manage.js':'public/reports/manage.html');
-  return route.fulfill({status:200,contentType:asset?'image/svg+xml':p.endsWith('.css')?'text/css':
+  return route.fulfill({status:200,contentType:asset?'image/png':p.endsWith('.css')?'text/css':
    p.endsWith('.js')?'application/javascript':'text/html',
-   body:fs.readFileSync(path.resolve(file),'utf8')});
+   body:fs.readFileSync(path.resolve(file),asset?undefined:'utf8')});
  });
  await page.route('https://vmpgfvudnkuxqqwgyorh.supabase.co/auth/v1/token?**',route=>
    route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':root},
@@ -60,6 +60,9 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  assert.equal(await page.locator('.symbol').count(),0,'No SH placeholder in header');
  assert.equal(await page.locator('#adminWorkspace').isVisible(),false,'No admin interface before sign-in');
  assert.equal(await page.locator('#adminSignInBrandFooter').isVisible(),true,'Footer logo visible only on sign-in');
+ assert.equal(await page.locator('.report-brand-header img').getAttribute('src'),'/reports/branding/header-logo-uploaded.png');
+ assert.equal(await page.locator('#adminSignInBrandFooter img').getAttribute('src'),'/reports/branding/footer-logo-uploaded.png');
+ assert.match(await page.locator('#adminSignInBrandFooter').evaluate(el=>getComputedStyle(el).backgroundImage),/linear-gradient/);
  for(const id of ['.report-brand-header img','#adminSignInBrandFooter img']){
   const logo=page.locator(id);
   await logo.waitFor();
