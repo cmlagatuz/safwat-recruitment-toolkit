@@ -86,8 +86,7 @@ function renderLinks(){
   copy.onclick=()=>copyWithFeedback(link,'Private report link');
   const msg=elem('button','Copy client message');msg.type='button';msg.className='outline';
   msg.onclick=()=>copyWithFeedback(clientMessage(link),'Client-ready message');
-  actions.append(msg);
-  actions.append(copy);
+  actions.append(copy,msg);
   if(item.publicAggregate&&item.enabled){
    const sum=elem('button','Copy public summary URL');sum.type='button';sum.className='outline';
    sum.onclick=()=>copyWithFeedback(link+'/summary','Approved aggregate-only URL');
