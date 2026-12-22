@@ -9,7 +9,13 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  const browser=await chromium.launch({headless:true});
  const page=await browser.newPage();
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- let records=[],issued=0,seenBearer=false;
+ await page.addInitScript(()=>{
+  window.__copied=[];
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+   writeText:async value=>{window.__copied.push(String(value))}
+  }});
+ });
+ let records=[],issued=0,seenBearer=false,failList=false;
  await page.route(root+'/**',route=>{
   const url=new URL(route.request().url()),p=url.pathname;
   const file=p==='/reports/manage.css'?'public/reports/manage.css':
@@ -26,6 +32,11 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
   const req=route.request(),body=req.postDataJSON();
   seenBearer=seenBearer||req.headers().authorization==='Bearer TEST-STAFF-JWT';
   let data={};
+  if(body.action==='admin.list'&&failList){
+   return route.fulfill({status:503,contentType:'application/json',
+    headers:{'Access-Control-Allow-Origin':root},
+    body:'{"error":"Temporary report settings failure"}'});
+  }
   if(body.action==='admin.list')data={reports:records,exactClientLabels:['CLIENT ALPHA','CLIENT BETA']};
   else if(body.action==='admin.create'){
    issued++;
@@ -61,10 +72,33 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  assert.equal(issued,1);
  assert.match(await page.locator('#newLink').innerText(),/safwahr-workspace\.web\.app\/reports\/client-alpha/);
  assert.equal((await page.locator('#linkList .link-item').count()),1);
+ await page.locator('#copyCreated').click();
+ await page.waitForFunction(()=>window.__copied.length>=1);
+ assert.equal(await page.evaluate(()=>window.__copied.at(-1)),
+  'https://safwahr-workspace.web.app/reports/client-alpha');
+ await page.locator('#copyClientMessage').click();
+ await page.waitForFunction(()=>window.__copied.length>=2);
+ const ready=await page.evaluate(()=>window.__copied.at(-1));
+ assert.match(ready,/https:\/\/safwahr-workspace\.web\.app\/reports\/client-alpha/);
+ assert.doesNotMatch(ready,/synthetic-recipient-approval|Report password \(shown only now\)/);
+ assert.match(ready,/password will be shared separately/i);
+ await page.locator('#copyCreatedPassword').click();
+ await page.waitForFunction(()=>window.__copied.length>=3);
+ assert.equal((await page.evaluate(()=>window.__copied.at(-1))).length,24);
  assert.equal(await page.locator('#staffPassword').inputValue(),'');
  await page.locator('#signOut').click();
  assert.equal(await page.locator('#adminWorkspace').isVisible(),false);
  assert.equal(await page.locator('#created').isVisible(),false,'Passwords cleared on signout');
+ // Temporary report read failures do not mean the staff password was wrong.
+ failList=true;
+ await page.locator('#staffPassword').fill('synthetic-staff-password');
+ await page.locator('#signInForm button').click();
+ await page.waitForFunction(()=>document.querySelector('#adminWorkspace')?.hidden===false);
+ assert.match(await page.locator('#adminNotice').innerText(),/Signed in, but report settings could not be loaded/);
+ failList=false;
+ await page.locator('#reloadLinks').click();
+ await page.waitForFunction(()=>document.querySelector('#linkList')?.textContent.includes('Synthetic Alpha'));
+ assert.equal(await page.locator('#adminWorkspace').isVisible(),true);
  assert.deepEqual(errors,[]);
  console.log('SAFWA reports admin Chromium PASS: existing staff auth, exact-client selection, strong password, approved link, and sign-out.');
  await browser.close();
