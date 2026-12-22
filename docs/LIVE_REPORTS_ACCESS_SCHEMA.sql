@@ -47,6 +47,11 @@ ALTER TABLE safwat_reports.sessions ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON ALL TABLES IN SCHEMA safwat_reports FROM PUBLIC,anon,authenticated;
 GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA safwat_reports TO service_role;
 
+-- Authentication and verified email are checked by the Edge Function via
+-- auth.getUser(JWT), which also requires profile.email to match Auth email.
+-- These SECURITY INVOKER RPCs re-check approved administrator, disabled flag
+-- and unrestricted client scope without requiring service_role SELECT on
+-- the protected auth.users table. No broad auth.users grants are made.
 -- This is a service-only RPC called *after* Edge Function verifies the
 -- Supabase JWT with getUser() and checks approved, enabled admin staff.
 CREATE FUNCTION public.safwat_report_create(
@@ -63,11 +68,9 @@ BEGIN
    OR p_creator IS NULL OR (p_identifiers AND NOT p_names)
  THEN RAISE EXCEPTION 'Invalid report configuration' USING ERRCODE='22023';END IF;
  IF NOT EXISTS(SELECT 1 FROM public.staff_profiles s
-  JOIN auth.users a ON a.id=s.user_id
   WHERE s.user_id=p_creator AND s.role IN ('admin','super_admin')
    AND s.approval_status='approved' AND s.disabled=false
-   AND s.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL
-   AND pg_catalog.lower(pg_catalog.btrim(a.email))=pg_catalog.lower(pg_catalog.btrim(s.email)))
+   AND s.client_scopes IS NULL)
  THEN RAISE EXCEPTION 'An approved administrator must authorize the report' USING ERRCODE='42501';END IF;
  IF NOT EXISTS(SELECT 1 FROM public.recruitment_cases c WHERE c.client=p_client_label)
    AND NOT EXISTS(SELECT 1 FROM public.visa_records v WHERE v.client=p_client_label)
@@ -151,10 +154,9 @@ CREATE FUNCTION public.safwat_report_revoke(p_slug text,p_actor uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path TO '' AS $body$
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.staff_profiles s
-  JOIN auth.users a ON a.id=s.user_id
   WHERE s.user_id=p_actor AND s.role IN ('admin','super_admin')
    AND s.approval_status='approved' AND s.disabled=false
-   AND s.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL)
+   AND s.client_scopes IS NULL)
  THEN RAISE EXCEPTION 'Approved administrator required' USING ERRCODE='42501';END IF;
  UPDATE safwat_reports.shares SET enabled=false,revoked_at=now(),updated_at=now()
  WHERE slug=p_slug AND revoked_at IS NULL;
@@ -168,11 +170,9 @@ CREATE FUNCTION public.safwat_report_admin_list(p_actor uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO '' AS $body$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM public.staff_profiles p
-  JOIN auth.users a ON a.id=p.user_id
   WHERE p.user_id=p_actor AND p.role IN ('admin','super_admin')
     AND p.approval_status='approved' AND p.disabled=false
-    AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL
-    AND pg_catalog.lower(pg_catalog.btrim(a.email))=pg_catalog.lower(pg_catalog.btrim(p.email)))
+    AND p.client_scopes IS NULL)
  THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
  RETURN COALESCE((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
   'slug',slug,'displayName',display_name,'clientLabel',exact_client_label,
@@ -190,13 +190,12 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path TO '' AS $body$
 DECLARE sid uuid;
 BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.staff_profiles p
-  JOIN auth.users a ON a.id=p.user_id WHERE p.user_id=p_actor
+  WHERE p.user_id=p_actor
   AND p.role IN ('admin','super_admin') AND p.approval_status='approved'
-  AND p.disabled=false AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL
-  AND pg_catalog.lower(pg_catalog.btrim(a.email))=pg_catalog.lower(pg_catalog.btrim(p.email)))
+  AND p.disabled=false AND p.client_scopes IS NULL)
  THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
  IF length(p_password) NOT BETWEEN 12 AND 72 THEN
-  RAISE EXCEPTION 'Password must be 12–128 characters' USING ERRCODE='22023';END IF;
+  RAISE EXCEPTION 'Password must be 12–72 characters' USING ERRCODE='22023';END IF;
  UPDATE safwat_reports.shares
  SET password_hash=extensions.crypt(p_password,extensions.gen_salt('bf',10)),
      updated_at=now()
