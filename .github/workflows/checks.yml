@@ -55,6 +55,7 @@ jobs:
       - run: node tests/client-theme-browser.cjs
       - run: node tests/client-status-browser.cjs
       - run: node tests/live-reports-browser.cjs
+      - run: node tests/live-reports-admin-browser.cjs
       - run: node tests/applicant-package-browser.cjs
       - run: node tests/browser-smoke.cjs
       - run: node tests/ceo-browser.cjs
