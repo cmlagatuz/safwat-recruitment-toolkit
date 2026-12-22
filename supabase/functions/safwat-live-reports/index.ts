@@ -33,6 +33,23 @@ async function fingerprint(req){
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ip));
  return Array.from(new Uint8Array(bytes)).map(x=>x.toString(16).padStart(2,'0')).join('');
 }
+async function sourceRows(table,columns,client){
+ // Supabase's PostgREST Data API may cap every response at 1,000 rows even
+ // when .limit(5001) is requested. Page by a stable row_no sort and fail
+ // closed if any client report exceeds the reviewed 5,000-row ceiling.
+ const pageSize=1000,hardLimit=5000,rows=[];
+ for(let offset=0;offset<=hardLimit;offset+=pageSize){
+  const {data,error}=await database.from(table).select(columns)
+   .eq('client',client).order('row_no',{ascending:true})
+   .range(offset,offset+pageSize-1);
+  if(error||!Array.isArray(data))throw Error('Authorized report source unavailable');
+  if(offset===hardLimit&&data.length)
+   throw Error('Client report exceeds reviewed size limit');
+  if(offset<hardLimit)rows.push(...data);
+  if(data.length<pageSize)break;
+ }
+ return rows;
+}
 async function handle(body,req,origin){
  const action=body.action;
  const slug=body.slug;
@@ -43,18 +60,16 @@ async function handle(body,req,origin){
   let actor;
   try{actor=await authorizedAdmin(req)}catch(e){return failure(String(e.message),403,origin)}
   if(action==='admin.list'){
-   const [links,cases,visas]=await Promise.all([
+   const [links,labels]=await Promise.all([
     database.rpc('safwat_report_admin_list',{p_actor:actor}),
-    database.from('recruitment_cases').select('client').not('client','is',null).limit(5001),
-    database.from('visa_records').select('client').not('client','is',null).limit(5001)
+    database.rpc('safwat_report_source_clients',{p_actor:actor})
    ]);
-   if(links.error||cases.error||visas.error||
-      (cases.data||[]).length>5000||(visas.data||[]).length>5000)
-    return failure('Unable to list verified report settings',503,origin);
-   const clients=[...new Set([...(cases.data||[]),...(visas.data||[])]
-     .map(r=>r.client).filter(x=>typeof x==='string'&&x.trim()))]
-     .sort((a,b)=>a.localeCompare(b));
-   return json({reports:links.data||[],exactClientLabels:clients},200,origin);
+   if(links.error||labels.error||!Array.isArray(links.data)||
+      !Array.isArray(labels.data))
+    return failure('Unable to load verified report clients',503,origin);
+   // The SQL DISTINCT/UNION runs across all recorded rows, rather than
+   // PostgREST's 1,000-row default cap. Labels remain exact for isolation.
+   return json({reports:links.data,exactClientLabels:labels.data},200,origin);
   }
   if(action==='admin.rotate'){
    if(typeof body.password!=='string'||body.password.length<12||body.password.length>72)
@@ -105,18 +120,19 @@ async function handle(body,req,origin){
  const client=scope.client;
  // Separate server-filtered queries are source-of-truth reads, never a
  // client-side filter over the entire SAFWAT database or private PDF bucket.
- const [revisionResult,caseResult,visaResult]=await Promise.all([
-  database.from('workspace_state').select('revision,updated_at').eq('id',1).single(),
-  database.from('recruitment_cases').select('row_no,case_id,client,data')
-   .eq('client',client).order('row_no',{ascending:true}).limit(5001),
-  database.from('visa_records').select('row_no,visa_id,client,linked_case_row_no,data')
-   .eq('client',client).order('row_no',{ascending:true}).limit(5001)
- ]);
- if(revisionResult.error||caseResult.error||visaResult.error)
-   return failure('Report temporarily unavailable',503,origin);
- if((caseResult.data||[]).length>5000||(visaResult.data||[]).length>5000)
-   return failure('Report exceeds reviewed size limit',503,origin);
- const safe=safeRows(caseResult.data||[],visaResult.data||[],scope);
+ let revisionResult,caseRows,visaRows;
+ try{
+  [revisionResult,caseRows,visaRows]=await Promise.all([
+   database.from('workspace_state').select('revision,updated_at').eq('id',1).single(),
+   sourceRows('recruitment_cases','row_no,case_id,client,data',client),
+   sourceRows('visa_records','row_no,visa_id,client,linked_case_row_no,data',client)
+  ]);
+ }catch(error){
+  console.error('Report projection unavailable:',String(error?.message||error));
+  return failure('Report temporarily unavailable',503,origin);
+ }
+ if(revisionResult.error)return failure('Report temporarily unavailable',503,origin);
+ const safe=safeRows(caseRows,visaRows,scope);
  return json({
   slug,displayName:scope.displayName,aggregateOnly:publicMode,
   revision:revisionResult.data?.revision||0,
