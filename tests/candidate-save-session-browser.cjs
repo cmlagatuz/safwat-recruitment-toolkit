@@ -68,16 +68,20 @@ seed.tree.safwat.databases.main.data.customStages.push('Unused custom review');
       assert.ok(await page.locator('#rc_stage').evaluate(select => [...select.options].some(option => option.value === 'Unused custom review')));
       await page.locator('#rc_phone').fill('05071000' + i);
       await page.locator('#rc_save').click(); await closed();
+      // Confirm the saved event for this specific editor before switching to
+      // another case: navigating away first can legitimately invalidate the
+      // previous editor's presentation-context echo.
+      await page.waitForFunction(caseId =>
+        window.__caseEvents.some(event=>event.id===caseId&&event.outcome==='saved'),
+        id,{timeout:15000});
       const saved = (await backend()).data.recruitmentCases.find(row => row.id === id);
       assert.equal(saved.stage, original.stage, id + ': exact stage survived the coordinator');
       assert.equal(Object.hasOwn(saved, 'stage'), Object.hasOwn(original, 'stage'), id + ': missing stage was not invented');
       assert.equal(saved.phone, '05071000' + i);
       assert.equal(saved.notes, original.notes);
     }
-    // Persisted writes may close the editor before their browser event reaches
-    // the observation listener. Wait for all six confirmed events, rather
-    // than racing on a one-frame snapshot; keep the exact six-event assertion.
-    await page.waitForFunction(() => window.__caseEvents.filter(event => event.outcome === 'saved').length === 6, undefined, {timeout: 8000});
+    // All six confirmed save events have now been observed before navigating
+    // to the next context. Preserve the strict exact-six-event assertion.
     const ownEcho = await page.evaluate(() => ({ saved: window.__caseEvents.filter(event => event.outcome === 'saved').length, valid: window.SafwatCaseEditor.isContextCurrent(window.__caseEvents.at(-1).context) }));
     assert.deepEqual(ownEcho, { saved: 6, valid: true }, 'normal own-write realtime echoes retain confirmed outcomes and presentation context');
 
