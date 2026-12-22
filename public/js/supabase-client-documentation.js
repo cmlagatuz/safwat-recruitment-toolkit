@@ -169,6 +169,7 @@
     '<div class="ct-actions"><button type="button" id="ctDownload">Download client tracker (.html)</button>' +
     '<button type="button" id="ctCopyInternal" class="secondary">Copy internal live link</button>' +
     '<button type="button" id="ctRefresh" class="secondary">Refresh records</button>' +
+    '<a href="https://safwahr-workspace.web.app/reports/manage.html" target="_blank" rel="noopener noreferrer" class="secondary ct-manage-report">Manage live report links</a>' +
     '<p class="ct-footnote">The HTML download is an offline snapshot. The link requires approved staff sign-in and never grants client access.</p></div>';
   summary.insertBefore(tracker,info.nextSibling);
   // Only this authenticated client's projected fields feed the live filters.
