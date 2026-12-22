@@ -14,6 +14,8 @@ CREATE SCHEMA extensions;
 CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
 GRANT USAGE ON SCHEMA extensions TO service_role;
 GRANT USAGE ON SCHEMA auth TO service_role;
-GRANT SELECT ON auth.users TO service_role;
+-- Reproduce production's restricted Auth schema: the service role may use
+-- Auth HTTP getUser(), but must NOT directly SELECT auth.users through SQL.
+REVOKE ALL ON auth.users FROM service_role;
 GRANT SELECT ON public.staff_profiles,public.recruitment_cases,
  public.visa_records,public.workspace_state TO service_role;

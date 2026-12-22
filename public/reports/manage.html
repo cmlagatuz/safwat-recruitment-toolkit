@@ -27,7 +27,13 @@
 </div>
 <button type="submit" id="createBtn">Create secure report link</button></form>
 <div id="created" hidden class="message"><strong>Share the link and password separately.</strong>
-<p id="newLink"></p><p id="newSecret"></p><button type="button" class="outline" id="copyCreated">Copy private link and password</button></div>
+<p id="newLink"></p><p id="newSecret"></p>
+<div class="link-actions">
+<button type="button" class="outline" id="copyCreated">Copy report link</button>
+<button type="button" class="outline" id="copyClientMessage">Copy client-ready message</button>
+<button type="button" class="outline" id="copyCreatedPassword">Copy password separately</button>
+</div>
+<p class="muted">Send the report link and password in separate messages. Passwords cannot be retrieved again.</p></div>
 </div>
 <div class="card"><div class="actions"><h3>Existing report links</h3><button type="button" class="outline" id="reloadLinks">Refresh</button></div><div id="linkList"></div></div>
 </section></main>

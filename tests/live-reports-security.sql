@@ -1,5 +1,8 @@
 -- Synthetic two-client link/password proof. Keep no test clients in database.
 DO $b$BEGIN
+ IF has_table_privilege('service_role','auth.users','SELECT') THEN
+   RAISE EXCEPTION 'Test incorrectly grants service_role Auth users access';
+ END IF;
  IF has_function_privilege('anon',
   'public.safwat_report_unlock(text,text,text)','execute')
  THEN RAISE EXCEPTION 'Anonymous report unlock RPC exposed';END IF;
@@ -24,6 +27,8 @@ BEGIN
    '00000000-0000-4000-8000-000000000001',
    'internal-approved-A',true,true,false,NULL);
  IF result->>'confirmed'<>'true' THEN RAISE EXCEPTION 'Report creation failed';END IF;
+ IF public.safwat_report_admin_list('00000000-0000-4000-8000-000000000001') IS NULL
+ THEN RAISE EXCEPTION 'Report list missing under service_role';END IF;
  result:=public.safwat_report_scope('client-alpha',NULL,true);
  IF result->>'authorized'<>'true' OR result->>'aggregateOnly'<>'true'
    OR result->>'identifiers'<>'false'
