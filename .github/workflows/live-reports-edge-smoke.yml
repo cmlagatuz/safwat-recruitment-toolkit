@@ -1,0 +1,36 @@
+name: SAFWA Live Reports staging Edge access smoke
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/safwat-live-reports/**"
+      - "docs/LIVE_REPORTS_ACCESS_SCHEMA.sql"
+      - ".github/workflows/live-reports-edge-smoke.yml"
+permissions:
+  contents: read
+jobs:
+  deny-anonymous:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate deployed staging Edge Function denies all non-approved requests
+        env:
+          EDGE: https://xrcdzupcjydowwdilmlh.supabase.co/functions/v1/safwat-live-reports
+        run: |
+          set -euo pipefail
+          test_case() {
+            expected="$1"; payload="$2"
+            code=$(curl -sS --fail-with-body --retry 2 --max-time 20 -o /tmp/response -w '%{http_code}' \
+              -H 'Content-Type: application/json' -H 'Origin: https://safwahr-workspace.web.app' \
+              -X POST --data "$payload" "$EDGE") || true
+            if [ "$code" != "$expected" ]; then
+              echo "::error::Staging reports access gate returned HTTP $code, expected $expected"
+              cat /tmp/response
+              exit 1
+            fi
+          }
+          test_case 403 '{"action":"data","slug":"synthetic-client","public":false}'
+          test_case 403 '{"action":"data","slug":"synthetic-client","public":true}'
+          test_case 403 '{"action":"unlock","slug":"synthetic-client","password":"wrong synthetic password"}'
+          test_case 403 '{"action":"admin.list"}'
+          test_case 400 '{"action":"unsupported","slug":"synthetic-client"}'
+          echo "Staging reports denied all unauthorized reads/writes. No live client data requested."
