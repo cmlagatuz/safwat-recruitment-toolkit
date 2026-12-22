@@ -64,14 +64,30 @@ export function safeRows(cases,visas,scope){
   return x;
  });
  const statusCounts=Object.create(null);
- for(const item of candidateRows)statusCounts[item.stage]=(statusCounts[item.stage]||0)+1;
+ const publicSummary=scope.aggregateOnly===true;
+ if(publicSummary){
+  // Do not disclose free-text recruitment stages or small identifiable cohorts.
+  // This is intentionally more restrictive than password-protected reports.
+  if(candidateRows.length<5)return {
+   summary:{candidates:null,visas:null,deployed:null,stages:[]},rows:[]
+  };
+  for(const item of candidateRows){
+   const label=/^(deployed|work started)$/i.test(item.stage)?'Recorded as deployed':
+    /(withdrawn|backout|cancel|reject|terminated|closed)/i.test(item.stage)?
+     'Closed or withdrawn':'In progress / not classified';
+   statusCounts[label]=(statusCounts[label]||0)+1;
+  }
+ }else for(const item of candidateRows){
+  statusCounts[item.stage]=(statusCounts[item.stage]||0)+1;
+ }
  return {
   summary:{
    candidates:candidateRows.length,
    visas:allowedVisas.length,
-   deployed:candidateRows.filter(r=>/^deployed$|^work started$/i.test(r.stage)).length,
-   stages:Object.entries(statusCounts).map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))
+   deployed:publicSummary?null:candidateRows.filter(r=>/^(deployed|work started)$/i.test(r.stage)).length,
+   stages:Object.entries(statusCounts).filter(([,count])=>!publicSummary||count>=5)
+    .map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label))
   },
-  rows:scope.aggregateOnly?[]:candidateRows
+  rows:publicSummary?[]:candidateRows
  };
 }
