@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Cache-Control" content="no-store">
+<title>SAFWA HR | Live Client Reports</title>
+<link rel="stylesheet" href="/reports/reports.css">
+</head><body>
+<header class="header"><div class="shell header-inner"><div><span class="eyebrow">SAFWA HR • LIVE REPORTING</span><h1>Recruitment Progress Report</h1><p>One secure link. Always connected to the latest confirmed updates.</p></div><div class="symbol">SH</div></div></header>
+<main class="shell">
+<section class="report-head"><div><span class="eyebrow">CLIENT REPORT</span><h2 id="reportTitle">Secure client reporting</h2><p id="intro">Use the private report link supplied by SAFWA HR. A report password is required for applicant-level information.</p></div>
+<div class="status-pill" id="connStatus">Not connected</div></section>
+<div class="message" id="notice" role="status" aria-live="polite">No report information is loaded until access is verified.</div>
+<section class="auth-card" id="accessCard" aria-label="Secure report access">
+<div class="lock">⌑</div><h3>Unlock this report</h3><p>Your report password was supplied separately by the SAFWA HR team. You do not need a SAFWAT staff account.</p>
+<form id="unlockForm"><label for="reportPassword">Report password</label><input id="reportPassword" type="password" autocomplete="off" required minlength="12" maxlength="128" placeholder="Enter your report password">
+<button id="unlockBtn" type="submit">View live report</button></form>
+<p id="accessMessage" role="status" aria-live="polite"></p>
+</section>
+<section id="reportData" hidden aria-label="Report content">
+<div class="actions"><div><strong id="scopeLabel"></strong><p id="freshness">Checking current status…</p></div>
+<div class="actions-right"><button type="button" id="refreshBtn" class="outline">Refresh now</button><button type="button" id="downloadBtn" class="outline">Export CSV</button><button type="button" id="lockBtn" class="subtle">Lock report</button></div></div>
+<div class="metrics" id="metrics"></div>
+<div class="card"><h3>Recruitment stages</h3><div id="stageList"></div></div>
+<div id="detailPanel" class="card"><div class="detail-heading"><h3>Applicant progress</h3><label for="filter">Search current report<input type="search" id="filter" placeholder="Search report rows"></label></div>
+<div class="grid-scroll"><table><thead id="tableHeaders"></thead><tbody id="tableRows"></tbody></table></div><p id="rowCount" class="muted"></p></div>
+</section>
+<section id="publicSummary" class="card" hidden><h3>Public aggregate summary</h3><p>Approved anonymized counts only. No names, passport numbers, application identifiers or documents.</p>
+<button type="button" class="outline" id="publicRefresh">Refresh public summary</button>
+<div class="metrics" id="publicMetrics"></div><div id="publicStages"></div></section>
+</main>
+<footer class="shell">Report information reflects the last confirmed SAFWA HR records. A recruitment stage does not by itself prove visa issuance, arrival or employment. External reports are read-only.</footer>
+<script defer src="/reports/app.js"></script></body></html>
