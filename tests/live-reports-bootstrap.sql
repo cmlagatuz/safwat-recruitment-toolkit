@@ -12,6 +12,7 @@ CREATE TABLE public.visa_records(row_no bigint PRIMARY KEY,visa_id text,client t
 CREATE TABLE public.workspace_state(id smallint PRIMARY KEY,revision bigint,updated_at timestamptz);
 CREATE SCHEMA extensions;
 CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO service_role;
 GRANT USAGE ON SCHEMA auth TO service_role;
 GRANT SELECT ON auth.users TO service_role;
 GRANT SELECT ON public.staff_profiles,public.recruitment_cases,
