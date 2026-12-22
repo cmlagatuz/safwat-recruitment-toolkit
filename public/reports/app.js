@@ -50,7 +50,7 @@ function metrics(target,summary){
  const root=$(target);root.replaceChildren();
  for(const [label,num] of data){
   const item=node('div');item.className='metric';
-  item.append(node('strong',Number(num||0).toLocaleString()),node('span',label));
+  item.append(node('strong',num===null?'Suppressed':Number(num||0).toLocaleString()),node('span',label));
   root.append(item);
  }
 }
