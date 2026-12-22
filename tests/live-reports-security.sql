@@ -16,12 +16,22 @@ INSERT INTO public.staff_profiles(user_id,email,role,approval_status,disabled,cl
  ('00000000-0000-4000-8000-000000000001','admin@example.test','super_admin','approved',false,null);
 INSERT INTO public.recruitment_cases(row_no,case_id,client,data) VALUES
  (1,'CASE-A','CLIENT ALPHA','{"name":"A"}'),(2,'CASE-B','CLIENT BETA','{"name":"B"}');
+-- A third verified client appears AFTER the first 1,000 recruitment rows.
+-- Regression: the previous API .limit(5001) returned only its first 1,000.
+INSERT INTO public.recruitment_cases(row_no,case_id,client,data)
+ SELECT n+2,'SYNTH-'||n,
+  CASE WHEN n=1100 THEN 'CLIENT END OF REPORT' ELSE 'CLIENT ALPHA' END,
+  '{}'::jsonb FROM generate_series(1,1100) AS n;
 INSERT INTO public.workspace_state(id,revision,updated_at) VALUES(1,42,now());
 SET LOCAL ROLE service_role;
 DO $b$
 DECLARE result jsonb; tok text; denied jsonb; fingerprint text;
 BEGIN
  fingerprint:=repeat('a',64);
+ denied:=public.safwat_report_source_clients('00000000-0000-4000-8000-000000000001');
+ IF pg_catalog.jsonb_array_length(denied)<>3
+ OR NOT (denied @> '["CLIENT ALPHA","CLIENT BETA","CLIENT END OF REPORT"]'::jsonb)
+ THEN RAISE EXCEPTION 'Source-client list omitted a label after first 1,000 records';END IF;
  result:=public.safwat_report_create('client-alpha','Synthetic Client Alpha',
    'CLIENT ALPHA','long unique synthetic password',
    '00000000-0000-4000-8000-000000000001',
