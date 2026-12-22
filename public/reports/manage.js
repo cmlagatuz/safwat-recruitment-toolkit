@@ -45,8 +45,10 @@ async function call(body){
    body:JSON.stringify(body),signal:controller.signal});
   const data=await response.json();
   if(!response.ok){
-   if(response.status===403){clear()}
-   throw Error(data?.error||'Operation rejected by reporting server');
+   if(response.status===401||response.status===403){clear()}
+   const err=Error(data?.error||'Operation rejected by reporting server');
+   err.status=response.status;
+   throw err;
   }
   return data;
  }finally{clearTimeout(timer)}
@@ -56,6 +58,17 @@ function showSecret(label,url,password){
  $('created').hidden=false;
  $('newLink').textContent=label+': '+url;
  $('newSecret').textContent='Password (shown only now): '+password;
+}
+function clientMessage(link){
+ return 'Dear Team,\n\nYou can view your latest SAFWA HR recruitment progress using this secure report link:\n'+link+
+  '\n\nThe report updates automatically. The access password will be shared separately.\n\nBest regards,\nSAFWA HR';
+}
+async function copyWithFeedback(text,description){
+ try{
+  if(!navigator.clipboard?.writeText)throw Error('Clipboard permission unavailable');
+  await navigator.clipboard.writeText(text);
+  message(description+' copied. Share only with the approved recipient.');
+ }catch(e){message('Could not copy automatically. Select the displayed link or password and copy it manually.',true)}
 }
 function renderLinks(){
  const root=$('linkList');root.replaceChildren();
@@ -70,11 +83,14 @@ function renderLinks(){
    ' • Identifiers: '+(item.allowIdentifiers?'Enabled':'Off')));
   const actions=elem('div');actions.className='link-actions';
   const copy=elem('button','Copy private link');copy.type='button';copy.className='outline';
-  copy.onclick=()=>navigator.clipboard.writeText(link).then(()=>message('Private link copied. Send password separately.'));
+  copy.onclick=()=>copyWithFeedback(link,'Private report link');
+  const msg=elem('button','Copy client message');msg.type='button';msg.className='outline';
+  msg.onclick=()=>copyWithFeedback(clientMessage(link),'Client-ready message');
+  actions.append(msg);
   actions.append(copy);
   if(item.publicAggregate&&item.enabled){
    const sum=elem('button','Copy public summary URL');sum.type='button';sum.className='outline';
-   sum.onclick=()=>navigator.clipboard.writeText(link+'/summary').then(()=>message('Aggregate-only URL copied.'));
+   sum.onclick=()=>copyWithFeedback(link+'/summary','Approved aggregate-only URL');
    actions.append(sum);
   }
   if(item.enabled){
@@ -122,10 +138,18 @@ $('signInForm').addEventListener('submit',async e=>{
  try{
   state.jwt=await authLogin($('staffEmail').value.trim(),$('staffPassword').value);
   $('staffPassword').value='';
-  await refresh();
-  $('adminWorkspace').hidden=false;$('adminAuth').hidden=true;
-  message('Verified administrator session. This panel only manages client-specific external reports.');
- }catch(err){clear();message('Access denied: '+err.message,true)}
+  try{
+   await refresh();
+   $('adminWorkspace').hidden=false;$('adminAuth').hidden=true;
+   message('Verified administrator session. Create or copy approved client reports below.');
+  }catch(e){
+   if(e.status===401||e.status===403)throw e;
+   // The staff credentials were accepted. A transient report API failure
+   // must not be presented as an incorrect staff password.
+   $('adminWorkspace').hidden=false;$('adminAuth').hidden=true;
+   message('Signed in, but report settings could not be loaded. Use Refresh below to retry: '+e.message,true);
+  }
+ }catch(err){clear();message('Report administration sign-in failed: '+err.message,true)}
  finally{busy(false)}
 });
 $('clientLabel').addEventListener('change',()=>{
@@ -167,8 +191,13 @@ $('createForm').addEventListener('submit',async e=>{
  finally{busy(false)}
 });
 $('copyCreated').addEventListener('click',()=>{
- if(state.createdUrl)navigator.clipboard.writeText(state.createdUrl)
-  .then(()=>message('Private link copied. Provide the password through a separate channel.'));
+ if(state.createdUrl)copyWithFeedback(state.createdUrl,'Private report link');
+});
+$('copyClientMessage').addEventListener('click',()=>{
+ if(state.createdUrl)copyWithFeedback(clientMessage(state.createdUrl),'Client-ready message');
+});
+$('copyCreatedPassword').addEventListener('click',()=>{
+ if(state.password)copyWithFeedback(state.password,'Separate report password');
 });
 $('reloadLinks').addEventListener('click',async()=>{
  if(state.busy)return;busy(true);
