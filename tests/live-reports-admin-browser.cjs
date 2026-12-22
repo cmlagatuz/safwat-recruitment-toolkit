@@ -37,7 +37,7 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
     headers:{'Access-Control-Allow-Origin':root},
     body:'{"error":"Temporary report settings failure"}'});
   }
-  if(body.action==='admin.list')data={reports:records,exactClientLabels:['CLIENT ALPHA','CLIENT BETA']};
+  if(body.action==='admin.list')data={reports:records,exactClientLabels:['CLIENT ALPHA','CLIENT BETA',...Array.from({length:48},(_,i)=>'ADDITIONAL CLIENT '+String(i+1).padStart(3,'0'))]};
   else if(body.action==='admin.create'){
    issued++;
    records=[{slug:body.slug,displayName:body.displayName,clientLabel:body.clientLabel,
@@ -60,7 +60,13 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  await page.locator('#signInForm button').click();
  await page.waitForFunction(()=>document.querySelector('#adminWorkspace')?.hidden===false);
  assert.equal(seenBearer,true,'Admin API must supply verified staff JWT');
- assert.equal(await page.locator('#clientLabel option').count(),3);
+ assert.equal(await page.locator('#clientLabel option').count(),51);
+ assert.match(await page.locator('#clientCount').innerText(),/Showing 50 of 50/);
+ await page.locator('#clientSearch').fill('CLIENT ALPHA');
+ assert.equal(await page.locator('#clientLabel option').count(),2);
+ assert.match(await page.locator('#clientCount').innerText(),/Showing 1 of 50/);
+ await page.locator('#clientSearch').fill('');
+ assert.equal(await page.locator('#clientLabel option').count(),51);
  await page.locator('#clientLabel').selectOption('CLIENT ALPHA');
  assert.equal(await page.locator('#slug').inputValue(),'client-alpha');
  await page.locator('#generatePassword').click();
