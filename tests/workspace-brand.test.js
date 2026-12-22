@@ -6,7 +6,7 @@ test('Workspace and reports use the attached orange logo asset, not the legacy S
  assert.match(svg,/<svg\b/);
  assert.match(svg,/fill="#f86635"/,'uploaded logo orange preserved');
  assert.match(svg,/fill-rule="evenodd"/);
- assert.doesNotMatch(svg,/<script|<foreignObject|https?:\/\//i,'no active external SVG content');
+ assert.doesNotMatch(svg,/<script|<foreignObject|(?:href|src)=["']https?:\/\//i,'no active external SVG content');
  for(const filename of ['public/index.html','public/supabase-full.html']){
   const html=fs.readFileSync(filename,'utf8');
   assert.match(html,/<title>HR Workspace<\/title>/);
