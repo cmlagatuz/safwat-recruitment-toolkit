@@ -9,8 +9,8 @@ END;$b$;
 BEGIN;
 INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
  ('00000000-0000-4000-8000-000000000001','admin@example.test',now());
-INSERT INTO public.staff_profiles(user_id,role,approval_status,disabled,client_scopes) VALUES
- ('00000000-0000-4000-8000-000000000001','super_admin','approved',false,null);
+INSERT INTO public.staff_profiles(user_id,email,role,approval_status,disabled,client_scopes) VALUES
+ ('00000000-0000-4000-8000-000000000001','admin@example.test','super_admin','approved',false,null);
 INSERT INTO public.recruitment_cases(row_no,case_id,client,data) VALUES
  (1,'CASE-A','CLIENT ALPHA','{"name":"A"}'),(2,'CASE-B','CLIENT BETA','{"name":"B"}');
 INSERT INTO public.workspace_state(id,revision,updated_at) VALUES(1,42,now());
@@ -39,6 +39,16 @@ BEGIN
  result:=public.safwat_report_scope('client-alpha',tok,false);
  IF result->>'authorized'<>'true' OR result->>'client'<>'CLIENT ALPHA'
  THEN RAISE EXCEPTION 'Private scope incorrect';END IF;
+ denied:=public.safwat_report_admin_list('00000000-0000-4000-8000-000000000001');
+ IF pg_catalog.jsonb_array_length(denied)<>1 OR denied::text LIKE '%password_hash%'
+ THEN RAISE EXCEPTION 'Admin list exposes secret or lost report';END IF;
+ PERFORM public.safwat_report_rotate('client-alpha','00000000-0000-4000-8000-000000000001',
+   'replacement synthetic password');
+ result:=public.safwat_report_scope('client-alpha',tok,false);
+ IF result->>'authorized'<>'false' THEN RAISE EXCEPTION 'Password rotation retained old session';END IF;
+ result:=public.safwat_report_unlock('client-alpha','replacement synthetic password',fingerprint);
+ tok:=result->>'sessionToken';
+ IF result->>'authorized'<>'true' THEN RAISE EXCEPTION 'Replacement password failed';END IF;
  result:=public.safwat_report_scope('client-beta',tok,false);
  IF result->>'authorized'<>'false' THEN RAISE EXCEPTION 'Token crossed a tenant';END IF;
  PERFORM public.safwat_report_revoke('client-alpha','00000000-0000-4000-8000-000000000001');
