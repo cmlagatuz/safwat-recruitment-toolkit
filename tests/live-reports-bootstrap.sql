@@ -4,7 +4,7 @@ CREATE ROLE authenticated NOLOGIN;
 CREATE ROLE service_role NOLOGIN BYPASSRLS;
 CREATE SCHEMA auth;
 CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz);
-CREATE TABLE public.staff_profiles(user_id uuid PRIMARY KEY,role text,approval_status text,
+CREATE TABLE public.staff_profiles(user_id uuid PRIMARY KEY,email text,role text,approval_status text,
  disabled boolean,client_scopes text[]);
 CREATE TABLE public.recruitment_cases(row_no bigint PRIMARY KEY,case_id text,client text,data jsonb);
 CREATE TABLE public.visa_records(row_no bigint PRIMARY KEY,visa_id text,client text,
