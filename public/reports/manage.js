@@ -5,7 +5,7 @@ const ROOT='https://vmpgfvudnkuxqqwgyorh.supabase.co';
 const PUBLISHABLE='sb_publishable_8XEq1QobT0FUVcgVOg8HiQ_duBZMcSC'; // Public browser-safe Supabase publishable key.
 const API=ROOT+'/functions/v1/safwat-live-reports';
 const $=id=>document.getElementById(id);
-const state={jwt:null,links:[],password:null,createdUrl:null,busy:false};
+const state={jwt:null,links:[],clientLabels:[],password:null,createdUrl:null,busy:false};
 const message=(txt,error=false)=>{$('adminNotice').textContent=txt;$('adminNotice').dataset.error=String(error)};
 const elem=(tag,txt)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=String(txt??'');return e};
 const randomPassword=()=>{
@@ -21,10 +21,12 @@ function busy(flag){
  }
 }
 function clear(){
- state.jwt=null;state.links=[];state.password=null;state.createdUrl=null;
+ state.jwt=null;state.links=[];state.clientLabels=[];state.password=null;state.createdUrl=null;
  $('staffPassword').value='';$('newPassword').value='';
  $('adminWorkspace').hidden=true;$('adminAuth').hidden=false;
  $('linkList').replaceChildren();$('created').hidden=true;
+ $('clientSearch').value='';$('clientCount').textContent='Client list will load after sign-in.';
+ $('clientLabel').replaceChildren(new Option('Select an existing client label',''));
 }
 async function authLogin(email,password){
  const response=await fetch(ROOT+'/auth/v1/token?grant_type=password',{
@@ -121,15 +123,29 @@ function renderLinks(){
   row.append(actions);root.append(row);
  }
 }
+function renderClientOptions(){
+ const exact=$('clientLabel'),previous=exact.value;
+ const search=$('clientSearch').value.trim().toLocaleLowerCase('en');
+ const matched=state.clientLabels.filter(label=>label.toLocaleLowerCase('en').includes(search));
+ const opts=[new Option('Select an existing client label',''),
+   ...matched.map(label=>new Option(label,label))];
+ // Keep an explicitly chosen label visible while the user searches, so the
+ // report never silently switches client when an input is edited.
+ if(previous&&!matched.includes(previous)&&state.clientLabels.includes(previous))
+  opts.push(new Option(previous+' (currently selected)',previous));
+ exact.replaceChildren(...opts);
+ if(previous&&state.clientLabels.includes(previous))exact.value=previous;
+ $('clientCount').textContent='Showing '+matched.length+' of '+state.clientLabels.length+
+   ' exact client labels across recruitment and visa records.';
+}
+$('clientSearch').addEventListener('input',renderClientOptions);
 async function refresh(){
  const data=await call({action:'admin.list'});
  if(!Array.isArray(data.reports)||!Array.isArray(data.exactClientLabels))
   throw Error('The report directory was not verified');
  state.links=data.reports;
- const current=$('clientLabel').value;
- $('clientLabel').replaceChildren(new Option('Select an existing exact client label',''));
- for(const label of data.exactClientLabels)$('clientLabel').add(new Option(label,label));
- if(data.exactClientLabels.includes(current))$('clientLabel').value=current;
+ state.clientLabels=data.exactClientLabels;
+ renderClientOptions();
  renderLinks();
 }
 $('signInForm').addEventListener('submit',async e=>{
