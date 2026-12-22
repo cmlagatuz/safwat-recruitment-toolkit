@@ -18,10 +18,13 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  let records=[],issued=0,seenBearer=false,failList=false;
  await page.route(root+'/**',route=>{
   const url=new URL(route.request().url()),p=url.pathname;
-  const file=p==='/reports/manage.css'?'public/reports/manage.css':
-  p==='/reports/reports.css'?'public/reports/reports.css':
-  p==='/reports/manage.js'?'public/reports/manage.js':'public/reports/manage.html';
-  return route.fulfill({status:200,contentType:p.endsWith('.css')?'text/css':
+  const asset=p==='/reports/branding/header-logo.svg'?'public/reports/branding/header-logo.svg':
+    p==='/reports/branding/signin-footer-mark.svg'?'public/reports/branding/signin-footer-mark.svg':null;
+  const file=asset||(
+    p==='/reports/manage.css'?'public/reports/manage.css':
+    p==='/reports/reports.css'?'public/reports/reports.css':
+    p==='/reports/manage.js'?'public/reports/manage.js':'public/reports/manage.html');
+  return route.fulfill({status:200,contentType:asset?'image/svg+xml':p.endsWith('.css')?'text/css':
    p.endsWith('.js')?'application/javascript':'text/html',
    body:fs.readFileSync(path.resolve(file),'utf8')});
  });
@@ -54,11 +57,25 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
    headers:{'Access-Control-Allow-Origin':root},body:JSON.stringify(data)});
  });
  await page.goto(root+'/reports/manage.html');
+ assert.equal(await page.locator('.symbol').count(),0,'No SH placeholder in header');
  assert.equal(await page.locator('#adminWorkspace').isVisible(),false,'No admin interface before sign-in');
+ assert.equal(await page.locator('#adminSignInBrandFooter').isVisible(),true,'Footer logo visible only on sign-in');
+ for(const id of ['.report-brand-header img','#adminSignInBrandFooter img']){
+  const logo=page.locator(id);
+  await logo.waitFor();
+  await logo.evaluate(img=>img.decode());
+  assert.ok(await logo.evaluate(img=>img.naturalWidth>0&&img.naturalHeight>0),id+' image must render');
+ }
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.locator('.report-brand-header img').isVisible(),true,'Horizontal logo on mobile');
+ assert.equal(await page.locator('#adminSignInBrandFooter img').isVisible(),true,'Footer logo on mobile');
+ await page.setViewportSize({width:1280,height:900});
  await page.locator('#staffEmail').fill('approved-admin@example.test');
  await page.locator('#staffPassword').fill('synthetic-staff-password');
  await page.locator('#signInForm button').click();
  await page.waitForFunction(()=>document.querySelector('#adminWorkspace')?.hidden===false);
+ assert.equal(await page.locator('#adminSignInBrandFooter').isVisible(),false,'Sign-in footer brand disappears after login');
+ assert.equal(await page.locator('.report-brand-header img').isVisible(),true,'Header logo persists in admin workspace');
  assert.equal(seenBearer,true,'Admin API must supply verified staff JWT');
  assert.equal(await page.locator('#clientLabel option').count(),51);
  assert.match(await page.locator('#clientCount').innerText(),/Showing 50 of 50/);
@@ -94,6 +111,7 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  assert.equal(await page.locator('#staffPassword').inputValue(),'');
  await page.locator('#signOut').click();
  assert.equal(await page.locator('#adminWorkspace').isVisible(),false);
+ assert.equal(await page.locator('#adminSignInBrandFooter').isVisible(),true,'Sign-in footer returns after sign-out');
  assert.equal(await page.locator('#created').isVisible(),false,'Passwords cleared on signout');
  // Temporary report read failures do not mean the staff password was wrong.
  failList=true;
