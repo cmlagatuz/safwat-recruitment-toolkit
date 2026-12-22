@@ -59,6 +59,10 @@ test('report SQL remains server-only and enforces rate limiting / no public tabl
  assert.match(src,/GRANT EXECUTE ON FUNCTION public.safwat_report_scope\(text,text,boolean\) TO service_role/);
  const edge=fs.readFileSync(path.resolve(__dirname,'../supabase/functions/safwat-live-reports/index.ts'),'utf8');
  assert.match(edge,/auth\.getUser\(token\)/);
+ assert.match(edge,/safwat_report_source_clients/,'Use SQL DISTINCT for ALL exact source clients');
+ assert.match(edge,/range\(offset,offset\+pageSize-1\)/,'Paginate source records beyond 1,000 rows');
+ assert.match(edge,/pageSize=1000,hardLimit=5000/,'Cap full client report size');
+ assert.doesNotMatch(edge,/\.select\('client'\)\.not\('client'/,'Do not fetch truncated raw client label rows');
  assert.match(edge,/\.eq\('client',client\)/);
  assert.doesNotMatch(edge,/SUPABASE_SERVICE_ROLE_KEY.*\bconsole\.log/);
  assert.doesNotMatch(edge,/\bpublic\.insert\(/);

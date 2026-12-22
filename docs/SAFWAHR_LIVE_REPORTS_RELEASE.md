@@ -60,3 +60,13 @@ Existing source `public.recruitment_cases` and `public.visa_records` use exact f
 6. If backend / live verification fails, do not send client links; disable/revoke shares and leave old workspace available. Do **not** delete existing recruitment, visa, candidate, employee or authentication tables as a rollback.
 
 **Budget:** reuse two existing Supabase Free projects (staging and production), existing Firebase Hosting project/site, GitHub Actions and free-tier Edge Functions. No purchase, billing switch, new Firebase project, Cloud Functions paid plan, SMS or WhatsApp provider is authorized.
+
+## 22 December — Exact client source enumeration and report pagination repair
+
+Production read-only counts established that recruitment cases (2,245 rows) have 34 distinct nonblank client labels, visa records (2,671 rows) have 48, with **50** exact labels across both. The original report manager did two `.select('client').limit(5001)` reads, but PostgREST capped the actual responses to 1,000 rows each: only **43** distinct clients appeared in the combined first-1,000-row coverage, leaving **7** verifiable existing client labels absent. Screenshot scrolling was not the sole issue. At least one client also has 1,359 recruitment cases, so the external report reader needed the same fix to avoid partial applicant exports.
+
+- `public.safwat_report_source_clients(p_actor)` is a **service-role-only SECURITY INVOKER** SQL RPC that verifies the approved unrestricted administrator and returns SQL `UNION` exact labels from the complete recruitment/visa source tables. This RPC does not read `auth.users`, require elevated direct table permissions for clients, or merge arbitrary aliases. Only the Edge function's verified administrator list action calls it.
+- The read-only Edge report projection pages client-filtered data in 1,000-row `row_no` order and rejects reports with more than 5,000 source rows rather than silently truncating. The client-facing disclosure allowlist and password gate remain unchanged.
+- The administrator interface now supports typed client search with a visible full/matching client count. It still submits the exact saved source label, not a title-derived/fuzzy value.
+- SQL regression includes an exact client label placed past synthetic row 1,000. Browser regression verifies 50 options, searching, and preservation of the selected authorized client.
+- Existing source records, visa links, staff permissions, previous report shares and old Firebase site are untouched. The source-label selector is not a replacement for separately reviewed canonical legal identities under HRMS Phase 3. Previously unrecorded clients or clients with no source records are not automatically generated.

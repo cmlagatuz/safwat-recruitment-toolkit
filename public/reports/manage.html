@@ -13,7 +13,12 @@
 <button type="button" id="signOut" class="subtle">Sign out</button></div>
 <div class="card"><h3>Create a password-protected report</h3>
 <form id="createForm" class="admin-fields">
-<label>Exact verified client label<select id="clientLabel" required><option value="">Select an existing client label</option></select></label>
+<div class="client-finder">
+<label for="clientSearch">Search client name<input id="clientSearch" type="search" autocomplete="off" placeholder="Type any part of the client name"></label>
+<label for="clientLabel">Exact verified client label
+<select id="clientLabel" required><option value="">Select an existing client label</option></select></label>
+<p id="clientCount" class="muted" aria-live="polite">Client list will load after sign-in.</p>
+</div>
 <label>Report title<input id="displayName" maxlength="160" required placeholder="Client recruitment report"></label>
 <label>Permanent URL name<input id="slug" maxlength="85" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="client-recruitment-report"></label>
 <label>Report password<input id="newPassword" type="text" autocomplete="off" minlength="12" maxlength="72" required placeholder="Use Generate strong password"></label>
