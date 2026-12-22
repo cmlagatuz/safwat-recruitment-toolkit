@@ -59,14 +59,15 @@ BEGIN
  IF p_slug !~ '^[a-z0-9]+(?:-[a-z0-9]+)*$' OR length(p_slug) NOT BETWEEN 3 AND 85
    OR length(btrim(p_display)) NOT BETWEEN 3 AND 160
    OR length(btrim(p_approval)) NOT BETWEEN 3 AND 250
-   OR length(p_password) < 12 OR length(p_password) > 128
+   OR length(p_password) < 12 OR length(p_password) > 72
    OR p_creator IS NULL OR (p_identifiers AND NOT p_names)
  THEN RAISE EXCEPTION 'Invalid report configuration' USING ERRCODE='22023';END IF;
  IF NOT EXISTS(SELECT 1 FROM public.staff_profiles s
   JOIN auth.users a ON a.id=s.user_id
   WHERE s.user_id=p_creator AND s.role IN ('admin','super_admin')
    AND s.approval_status='approved' AND s.disabled=false
-   AND s.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL)
+   AND s.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL
+   AND pg_catalog.lower(pg_catalog.btrim(a.email))=pg_catalog.lower(pg_catalog.btrim(s.email)))
  THEN RAISE EXCEPTION 'An approved administrator must authorize the report' USING ERRCODE='42501';END IF;
  IF NOT EXISTS(SELECT 1 FROM public.recruitment_cases c WHERE c.client=p_client_label)
    AND NOT EXISTS(SELECT 1 FROM public.visa_records v WHERE v.client=p_client_label)
@@ -96,6 +97,8 @@ BEGIN
    AND (expires_at IS NULL OR expires_at>now());
  IF NOT FOUND THEN RETURN '{"authorized":false}'::jsonb;END IF;
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext(sh.id::text||p_fingerprint));
+ DELETE FROM safwat_reports.sessions WHERE expires_at<now()-interval '1 day';
+ DELETE FROM safwat_reports.access_attempts WHERE window_started<now()-interval '7 days';
  INSERT INTO safwat_reports.access_attempts(share_id,fingerprint)
   VALUES(sh.id,p_fingerprint) ON CONFLICT DO NOTHING;
  SELECT failures,window_started INTO attempts,started
@@ -168,7 +171,8 @@ BEGIN
   JOIN auth.users a ON a.id=p.user_id
   WHERE p.user_id=p_actor AND p.role IN ('admin','super_admin')
     AND p.approval_status='approved' AND p.disabled=false
-    AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL)
+    AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL
+    AND pg_catalog.lower(pg_catalog.btrim(a.email))=pg_catalog.lower(pg_catalog.btrim(p.email)))
  THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
  RETURN COALESCE((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
   'slug',slug,'displayName',display_name,'clientLabel',exact_client_label,
@@ -188,9 +192,10 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.staff_profiles p
   JOIN auth.users a ON a.id=p.user_id WHERE p.user_id=p_actor
   AND p.role IN ('admin','super_admin') AND p.approval_status='approved'
-  AND p.disabled=false AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL)
+  AND p.disabled=false AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL
+  AND pg_catalog.lower(pg_catalog.btrim(a.email))=pg_catalog.lower(pg_catalog.btrim(p.email)))
  THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
- IF length(p_password) NOT BETWEEN 12 AND 128 THEN
+ IF length(p_password) NOT BETWEEN 12 AND 72 THEN
   RAISE EXCEPTION 'Password must be 12–128 characters' USING ERRCODE='22023';END IF;
  UPDATE safwat_reports.shares
  SET password_hash=extensions.crypt(p_password,extensions.gen_salt('bf',10)),
