@@ -161,14 +161,60 @@ BEGIN
 END;
 $body$;
 
+CREATE FUNCTION public.safwat_report_admin_list(p_actor uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path TO '' AS $body$
+BEGIN
+ IF NOT EXISTS (SELECT 1 FROM public.staff_profiles p
+  JOIN auth.users a ON a.id=p.user_id
+  WHERE p.user_id=p_actor AND p.role IN ('admin','super_admin')
+    AND p.approval_status='approved' AND p.disabled=false
+    AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
+ RETURN COALESCE((SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+  'slug',slug,'displayName',display_name,'clientLabel',exact_client_label,
+  'publicAggregate',public_aggregate,'allowNames',allow_names,
+  'allowIdentifiers',allow_identifiers,'enabled',enabled,
+  'expiresAt',expires_at,'revokedAt',revoked_at,'updatedAt',updated_at,
+  'approvalRef',approval_ref) ORDER BY created_at DESC)
+  FROM safwat_reports.shares),'[]'::jsonb);
+END;
+$body$;
+
+CREATE FUNCTION public.safwat_report_rotate(
+ p_slug text,p_actor uuid,p_password text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path TO '' AS $body$
+DECLARE sid uuid;
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.staff_profiles p
+  JOIN auth.users a ON a.id=p.user_id WHERE p.user_id=p_actor
+  AND p.role IN ('admin','super_admin') AND p.approval_status='approved'
+  AND p.disabled=false AND p.client_scopes IS NULL AND a.email_confirmed_at IS NOT NULL)
+ THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501';END IF;
+ IF length(p_password) NOT BETWEEN 12 AND 128 THEN
+  RAISE EXCEPTION 'Password must be 12–128 characters' USING ERRCODE='22023';END IF;
+ UPDATE safwat_reports.shares
+ SET password_hash=extensions.crypt(p_password,extensions.gen_salt('bf',10)),
+     updated_at=now()
+ WHERE slug=p_slug AND enabled AND revoked_at IS NULL
+ RETURNING id INTO sid;
+ IF sid IS NULL THEN RAISE EXCEPTION 'Active report not found' USING ERRCODE='23514';END IF;
+ DELETE FROM safwat_reports.sessions WHERE share_id=sid;
+ RETURN '{"confirmed":true}'::jsonb;
+END;
+$body$;
+
 -- The Edge Function is the ONLY caller. No public/anonymous function execution
 -- or raw table grant. Never place a service_role key in a browser or GitHub.
 REVOKE ALL ON FUNCTION public.safwat_report_create(text,text,text,text,uuid,text,boolean,boolean,boolean,timestamptz) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.safwat_report_unlock(text,text,text) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.safwat_report_scope(text,text,boolean) FROM PUBLIC,anon,authenticated;
 REVOKE ALL ON FUNCTION public.safwat_report_revoke(text,uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.safwat_report_admin_list(uuid) FROM PUBLIC,anon,authenticated;
+REVOKE ALL ON FUNCTION public.safwat_report_rotate(text,uuid,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.safwat_report_create(text,text,text,text,uuid,text,boolean,boolean,boolean,timestamptz) TO service_role;
 GRANT EXECUTE ON FUNCTION public.safwat_report_unlock(text,text,text) TO service_role;
 GRANT EXECUTE ON FUNCTION public.safwat_report_scope(text,text,boolean) TO service_role;
 GRANT EXECUTE ON FUNCTION public.safwat_report_revoke(text,uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.safwat_report_admin_list(uuid) TO service_role;
+GRANT EXECUTE ON FUNCTION public.safwat_report_rotate(text,uuid,text) TO service_role;
 COMMIT;
