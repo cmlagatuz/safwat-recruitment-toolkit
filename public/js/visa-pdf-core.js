@@ -52,7 +52,7 @@
   function staffProfileLink(client,ordinal){
     if(!client||!Number.isSafeInteger(ordinal)||ordinal<0)
       throw Error('The applicant link is invalid.');
-    return 'https://safwat-recruitment-toolkit.web.app/#r05/project/' +
+    return 'https://safwahr-workspace.web.app/workspace#r05/project/' +
       encodeURIComponent(client)+'/applicant/'+ordinal;
   }
   return Object.freeze({MAX_BYTES,isPdfName,linkedVisa,available,validate,fileName,staffProfileLink});
