@@ -912,7 +912,7 @@
       "kind": "js",
       "path": "public/js/legacy/070-editcaseformv330.js",
       "sourceLine": 19615,
-      "sha256": "6c19d8ab2fefffd4988ff063a6efb94fa472eac54c642be165092978e97e44e5",
+      "sha256": "206c8b0aac35506950648433e0525aa16423dfe7abcac457433c050222419ac1",
       "lines": 484,
       "title": "editcaseformv330",
       "revisionNote": "2026-12-23: R-02 editor resolves selected original case row, not ambiguous legacy ID-only lookup. Existing case Client changes are rejected before mutating local state; dedicated reviewed transfer is pending."
