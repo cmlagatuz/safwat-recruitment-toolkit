@@ -68,6 +68,22 @@ seed.tree.safwat.databases.main.data.customStages.push('Unused custom review');
       assert.ok(await page.locator('#rc_stage').evaluate(select => [...select.options].some(option => option.value === 'Unused custom review')));
       await page.locator('#rc_phone').fill('05071000' + i);
       await page.locator('#rc_save').click(); await closed();
+      // The editor closes on its confirmed CAS acknowledgement. Assert its
+      // matching saved event before beginning the next candidate save, so
+      // a delayed browser event cannot be lost in the next navigation.
+      try {
+        await page.waitForFunction(caseId => window.__caseEvents.some(event =>
+          event.id === caseId && event.outcome === 'saved'), id, { timeout: 12000 });
+      } catch (error) {
+        const diagnostics = await page.evaluate(() => ({
+          outcomes: window.__caseEvents.map(x => ({ id:x.id,outcome:x.outcome })),
+          contextResets: window.__contextResets,
+          overlay: document.getElementById('rcOverlay')?.className,
+          databaseLoaded: !!window.DB,
+          claire: window.CLAIRE?.status?.()
+        }));
+        throw new Error('Confirmed synthetic candidate '+id+' had no matching saved event: '+JSON.stringify(diagnostics)+'; '+error.message);
+      }
       const saved = (await backend()).data.recruitmentCases.find(row => row.id === id);
       assert.equal(saved.stage, original.stage, id + ': exact stage survived the coordinator');
       assert.equal(Object.hasOwn(saved, 'stage'), Object.hasOwn(original, 'stage'), id + ': missing stage was not invented');
@@ -77,7 +93,10 @@ seed.tree.safwat.databases.main.data.customStages.push('Unused custom review');
     // Persisted writes may close the editor before their browser event reaches
     // the observation listener. Wait for all six confirmed events, rather
     // than racing on a one-frame snapshot; keep the exact six-event assertion.
-    await page.waitForFunction(() => window.__caseEvents.filter(event => event.outcome === 'saved').length === 6, undefined, {timeout: 8000});
+    // Exact-count assertion remains: no missing, duplicated or fabricated
+    // success events, and the last event retains its verified session context.
+    assert.equal(await page.evaluate(() => window.__caseEvents.filter(event => event.outcome === 'saved').length), 6,
+      'Each one of six real fixture CAS saves emits exactly one confirmed event');
     const ownEcho = await page.evaluate(() => ({ saved: window.__caseEvents.filter(event => event.outcome === 'saved').length, valid: window.SafwatCaseEditor.isContextCurrent(window.__caseEvents.at(-1).context) }));
     assert.deepEqual(ownEcho, { saved: 6, valid: true }, 'normal own-write realtime echoes retain confirmed outcomes and presentation context');
 
