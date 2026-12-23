@@ -121,8 +121,66 @@ SELECT public.hrms_phase3_manage_access(
  '00000000-0000-4000-8000-000000002002',
  pg_catalog.current_setting('phase3.test_client_a')::uuid,
  'editor','second synthetic review after revocation');
+-- Deactivation and client closure must never make access revocation
+-- impossible. These are only synthetic records, rolled back below.
+RESET ROLE;
+UPDATE public.staff_profiles SET disabled=true
+ WHERE user_id='00000000-0000-4000-8000-000000002002';
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002001"}',true);
+SELECT public.hrms_phase3_manage_access(
+ '00000000-0000-4000-8000-000000002002',
+ pg_catalog.current_setting('phase3.test_client_a')::uuid,
+ 'revoke','disabled-user-revocation-evidence');
+-- Granting fresh access to that disabled user still fails.
+SELECT pg_temp.p3_fail(
+ 'SELECT public.hrms_phase3_manage_access(''00000000-0000-4000-8000-000000002002'',current_setting(''phase3.test_client_a'')::uuid,''editor'',''should-be-denied'')','42501');
+RESET ROLE;
+UPDATE public.staff_profiles SET disabled=false
+ WHERE user_id='00000000-0000-4000-8000-000000002002';
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002001"}',true);
+SELECT public.hrms_phase3_manage_access(
+ '00000000-0000-4000-8000-000000002002',
+ pg_catalog.current_setting('phase3.test_client_a')::uuid,
+ 'editor','third grant strictly synthetic');
+RESET ROLE;
+UPDATE safwat_private.hrms_clients SET status='inactive'
+ WHERE id=pg_catalog.current_setting('phase3.test_client_a')::uuid;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002001"}',true);
+SELECT public.hrms_phase3_manage_access(
+ '00000000-0000-4000-8000-000000002002',
+ pg_catalog.current_setting('phase3.test_client_a')::uuid,
+ 'revoke','inactive-client-revocation-evidence');
+-- Grant to inactive client must remain impossible.
+SELECT pg_temp.p3_fail(
+ 'SELECT public.hrms_phase3_manage_access(''00000000-0000-4000-8000-000000002002'',current_setting(''phase3.test_client_a'')::uuid,''editor'',''should-be-denied'')','23514');
+SELECT pg_temp.p3_fail(
+ 'SELECT public.hrms_phase3_manage_access(''00000000-0000-4000-8000-000000002002'',current_setting(''phase3.test_client_a'')::uuid,''revoke'',''already-revoked'')','23514');
+-- A viewer (including one with a previous client membership) cannot
+-- manufacture a revocation. It still requires a verified administrator.
+SELECT pg_catalog.set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000002003"}',true);
+SELECT pg_temp.p3_fail(
+ 'SELECT public.hrms_phase3_manage_access(''00000000-0000-4000-8000-000000002002'',current_setting(''phase3.test_client_a'')::uuid,''revoke'',''viewer-denied'')','42501');
+
 -- Inspector role restored only inside synthetic PostgreSQL CI fixture.
 RESET ROLE;
+DO $t$
+BEGIN
+ IF (SELECT count(*) FROM safwat_private.hrms_staff_client_access
+     WHERE staff_id='00000000-0000-4000-8000-000000002002'
+       AND revoked_at IS NOT NULL
+       AND revoked_by='00000000-0000-4000-8000-000000002001'
+       AND revoke_evidence_ref IS NOT NULL)<>3
+ THEN RAISE EXCEPTION 'Revoked history must retain three independently evidenced episodes';END IF;
+ IF EXISTS (SELECT 1 FROM safwat_private.hrms_staff_client_access
+    WHERE staff_id='00000000-0000-4000-8000-000000002002'
+      AND revoked_at IS NULL)
+ THEN RAISE EXCEPTION 'Revocation leaves active grant';END IF;
+END;
+$t$;
+
 DO $t$
 BEGIN
  IF NOT EXISTS (SELECT 1 FROM safwat_private.hrms_staff_client_access
