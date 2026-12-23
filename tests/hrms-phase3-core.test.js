@@ -94,3 +94,23 @@ test('aggregates count requested vacancies only, never count candidates as emplo
  assert.deepEqual(totals,[{requestId:req,clientId:a,status:'submitted',requested:5,verifiedSupplied:null}]);
  assert.throws(()=>p.aggregateRequests([],[{requestId:req,quantity:1}]),/Orphan/i);
 });
+
+test('interview outcome is one-way, evidence-backed and scoped to verified client',()=>{
+ const interviewId='00000000-0000-4000-8000-000000000601';
+ const sourcingId='00000000-0000-4000-8000-000000000602';
+ const interview=[{id:interviewId,status:'scheduled',sourcingEventId:sourcingId}];
+ const sourcing=[{id:sourcingId,requestLineId:line}];
+ const out=p.interviewOutcome({interviewId,to:'completed',evidenceRef:'Reviewed interview note 1001'},
+   interview,sourcing,lines,requests,E);
+ assert.deepEqual(out,{interviewId,to:'completed',evidenceRef:'Reviewed interview note 1001'});
+ assert.throws(()=>p.interviewOutcome({interviewId,to:'completed',evidenceRef:''},
+   interview,sourcing,lines,requests,E),/evidence/i);
+ assert.throws(()=>p.interviewOutcome({interviewId,to:'hired',evidenceRef:'Ref 1001'},
+   interview,sourcing,lines,requests,E),/outcome/i);
+ assert.throws(()=>p.interviewOutcome({interviewId,to:'no_show',evidenceRef:'Ref 1001'},
+   [{...interview[0],status:'completed'}],sourcing,lines,requests,E),/scheduled/i);
+ assert.throws(()=>p.interviewOutcome({interviewId,to:'cancelled',evidenceRef:'Ref 1001'},
+   interview,sourcing,lines,requests,V),/authorization/i);
+ assert.throws(()=>p.interviewOutcome({interviewId,to:'cancelled',evidenceRef:'Ref 1001'},
+   interview,sourcing,lines,requests,{role:'editor',clientScopes:[b]}),/authorization/i);
+});
