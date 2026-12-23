@@ -181,4 +181,4 @@ const {chromium}=require('playwright');
  assert.deepEqual(errs,[],'No uncaught JavaScript errors');
  console.log('Phase 3 staging Chromium PASS: confirmed write/readback failure separated, no duplicate writes, verified refresh required, rejected save preserved, revocation and sign-out isolation.');
  await browser.close();
-})().catch(e=>{console.error(e);process.exitCode=1});
+})().catch(e=>{console.error(e);process.exit(1)});
