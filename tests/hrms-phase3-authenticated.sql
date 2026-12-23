@@ -36,7 +36,7 @@ SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claims',
  '{"sub":"00000000-0000-4000-8000-000000001001"}',true);
 DO $check$
-DECLARE c uuid; r uuid; l uuid; a uuid; src uuid; doc jsonb; result jsonb;
+DECLARE c uuid; r uuid; l uuid; a uuid; src uuid; interview_id uuid; doc jsonb; result jsonb;
 BEGIN
  doc:=public.hrms_phase3_catalog();
  IF pg_catalog.jsonb_array_length(doc->'clients')<>0
@@ -80,6 +80,29 @@ BEGIN
   pg_catalog.jsonb_build_object('sourcingEventId',src,
    'startsAt','2027-01-07T10:00:00+03:00','durationMinutes',30));
  IF result->>'confirmed'<>'true' THEN RAISE EXCEPTION 'Interview save not confirmed';END IF;
+ interview_id:=(result->>'id')::uuid;
+ BEGIN
+  PERFORM public.hrms_phase3_command('interview.transition',
+    pg_catalog.jsonb_build_object('interviewId',interview_id,'to','completed'));
+  RAISE EXCEPTION 'Evidence-free interview decision allowed';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
+ result:=public.hrms_phase3_command('interview.transition',
+   pg_catalog.jsonb_build_object('interviewId',interview_id,'to','completed',
+     'evidenceRef','verified-synthetic-interview-outcome'));
+ IF result->>'confirmed'<>'true' OR (result->>'id')::uuid<>interview_id
+ THEN RAISE EXCEPTION 'Outcome not confirmed for same interview';END IF;
+ BEGIN
+  PERFORM public.hrms_phase3_command('interview.transition',
+    pg_catalog.jsonb_build_object('interviewId',interview_id,'to','cancelled',
+      'evidenceRef','duplicate-outcome-rejected'));
+  RAISE EXCEPTION 'Second terminal interview decision allowed';
+ EXCEPTION WHEN check_violation THEN NULL;END;
+ IF NOT EXISTS(SELECT 1 FROM safwat_private.hrms_interviews i
+     WHERE i.id=interview_id AND i.status='completed'
+       AND i.outcome_by='00000000-0000-4000-8000-000000001001'
+       AND i.outcome_at IS NOT NULL
+       AND i.outcome_evidence_ref='verified-synthetic-interview-outcome')
+ THEN RAISE EXCEPTION 'Interview outcome history missing';END IF;
  doc:=public.hrms_phase3_catalog();
  IF pg_catalog.jsonb_array_length(doc->'clients')<>1 OR
     pg_catalog.jsonb_array_length(doc->'requestLines')<>1 OR
@@ -101,6 +124,8 @@ $check$;
 SELECT pg_catalog.set_config('request.jwt.claims',
  '{"sub":"00000000-0000-4000-8000-000000001002"}',true);
 SELECT pg_temp.expect_sqlstate('SELECT public.hrms_phase3_catalog()','42501');
+SELECT pg_temp.expect_sqlstate(
+ 'SELECT public.hrms_phase3_command(''interview.transition'',''{"interviewId":"00000000-0000-4000-8000-000000001999","to":"cancelled","evidenceRef":"forged-viewer-decision"}''::jsonb)','42501');
 SELECT pg_temp.expect_sqlstate(
  'SELECT public.hrms_phase3_command(''agency.create'',''{"agencyCode":"BADDATA","legalName":"Fake","country":"PH"}''::jsonb)','42501');
 
