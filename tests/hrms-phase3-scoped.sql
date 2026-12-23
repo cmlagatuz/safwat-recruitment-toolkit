@@ -188,5 +188,42 @@ BEGIN
  THEN RAISE EXCEPTION 'Prior revoked episode was overwritten';END IF;
 END;
 $t$;
+
+-- Release security preflight: all six exposed Phase 3 RPCs may be invoked
+-- only by GoTrue-authenticated users, and each is guarded by a fixed search
+-- path and audited server-side session/profile authorization.
+-- SECURITY DEFINER warnings are intentional but must remain tightly scoped.
+DO $rpc_acl$
+DECLARE fn regprocedure; rec pg_proc%ROWTYPE;
+BEGIN
+ FOREACH fn IN ARRAY ARRAY[
+   'public.hrms_phase3_catalog()'::regprocedure,
+   'public.hrms_phase3_command(text,jsonb)'::regprocedure,
+   'public.hrms_phase3_manage_access(uuid,uuid,text,text)'::regprocedure,
+   'public.hrms_phase3_my_clients()'::regprocedure,
+   'public.hrms_phase3_scoped_catalog(uuid)'::regprocedure,
+   'public.hrms_phase3_scoped_command(uuid,text,jsonb)'::regprocedure
+ ] LOOP
+   SELECT * INTO rec FROM pg_proc WHERE oid=fn::oid;
+   IF NOT rec.prosecdef OR NOT ('search_path=""'=ANY(rec.proconfig)) THEN
+     RAISE EXCEPTION 'Phase 3 RPC has unsafe executor/search_path: %',fn;
+   END IF;
+   IF has_function_privilege('anon',fn,'EXECUTE')
+     OR NOT has_function_privilege('authenticated',fn,'EXECUTE') THEN
+     RAISE EXCEPTION 'Phase 3 RPC exposed to anonymous actor or unavailable to authorized users: %',fn;
+   END IF;
+ END LOOP;
+ -- Never grant Data API callers raw HRMS table access, even when RLS is
+ -- enabled; session-checked RPCs are the only staging browser interface.
+ IF EXISTS(
+   SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='safwat_private' AND c.relname LIKE 'hrms_%'
+     AND c.relkind='r'
+     AND (has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE')
+       OR has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE'))
+ ) THEN RAISE EXCEPTION 'Raw HRMS private table grant exposed';END IF;
+END;
+$rpc_acl$;
+
 ROLLBACK;
 SELECT 'Phase 3 scoped editor/viewer, explicit membership, legacy-scope intersection, revoked history and cross-client denial PASS' AS result;
