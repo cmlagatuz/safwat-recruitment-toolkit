@@ -215,6 +215,7 @@
       /* STATUS & CLASSIFICATION */
       '<div class="rc-sec"><h3>Status &amp; Classification</h3><div class="rc-grid">'+
         field('Client','rc_client',{list:'rc_clients'})+
+        (rec.id?'<p class="hint">Changing the Client of an existing process needs a separate reviewed correction. Ordinary Edit saves other candidate fields only.</p>':'')+
         selectField('Status (Stage)','rc_stage', stageOptions(rec.stage), stageValue(rec))+
         selectField('Recruitment Type','rc_type', RECRUITMENT_TYPES, rec.recruitmentType||'LOCAL_TRANSFER')+
         field('Position','rc_position2',{list:'rc_positions'})+
@@ -311,7 +312,7 @@
     }
     const context=captureContext();
     if(!context){
-      Toast().warn('Editing unavailable','An approved editor or administrator session is required.');return false;
+      Toast().warn('Editing unavailable','An approved editor or administrator session is required. If the workspace shows a save conflict, resolve the cloud revision before editing.');return false;
     }
     const isObject=!!recOrId&&typeof recOrId==='object';
     const requestedId=isObject?recOrId.id:recOrId;
@@ -380,7 +381,17 @@
     rec.position=($('rc_position').value||'').trim().toUpperCase();
     rec.email=($('rc_email').value||'').trim();
     rec.phone=($('rc_phone').value||'').trim();
-    rec.client=($('rc_client').value||'').trim();
+    // Existing recruitment Client identity is immutable in the shared CAS
+    // backend even after an unlink. Never make an ordinary Edit appear to save
+    // a forbidden client transfer. A separate reviewed correction RPC is needed.
+    const requestedClient=($('rc_client').value||'').trim();
+    if(!isNew && requestedClient!==String(rec.client||'')){
+      saveState(false,'Client change was not submitted. Use the reviewed Change Client process; editing other fields does not transfer a recruitment case.');
+      Toast().warn('Client change requires review','This existing recruitment case cannot be moved through ordinary Edit. The current candidate and visa records were not submitted.');
+      $('rc_client').focus();
+      return;
+    }
+    rec.client=requestedClient;
     const stage=$('rc_stage');
     // An untouched blank/null/missing stage remains blank/null/missing. Only
     // an explicit, available selection changes the stored stage.
@@ -489,8 +500,19 @@
     const tbl=direct?$('pipelineMainTable'):candidatesTable();
     if(!tbl||!tbl.contains(tr))return;
     const id=direct?btn.dataset.id:idFromRow(tr);if(!id)return;
+    // Use the original source row, not a global RC ID lookup, when the
+    // pipeline has several historical processes with a reused legacy ID.
+    // The row position is never writable; it is an exact lookup hint only.
+    const ordinal=direct&&/^\\d+$/.test(btn.dataset.caseOrdinal||'')?
+      Number(btn.dataset.caseOrdinal):-1;
+    const source=ordinal>=0?window.DB?.recruitmentCases?.[ordinal]:null;
+    const exact=source&&source.id===id?source:id;
     e.preventDefault(); e.stopImmediatePropagation();
-    open(id);
+    const opened=open(exact);
+    if(opened===false){
+      const status=$('pipelineRowCapNote');
+      if(status)status.textContent='Edit unavailable for '+id+'. Verify staff access and refresh the records before retrying.';
+    }
   }, true);
 
   window._entEditCase=open;
