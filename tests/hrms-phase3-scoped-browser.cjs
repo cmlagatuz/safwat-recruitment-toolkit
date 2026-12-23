@@ -74,8 +74,11 @@ const {chromium}=require('playwright');
  assert.equal(await page.locator('#p3ClientSelect option').count(),1,'Only reviewed assigned client in selector');
  assert.equal(await page.locator('#p3ClientSelect').inputValue(),
    await page.evaluate(()=>window.__phase3Scoped.A));
- assert.equal(await page.locator('#p3Action option[value="alias.review"]').isDisabled(),true);
- assert.equal(await page.locator('#p3Action option[value="client.create"]').isDisabled(),true);
+ // Check the native <option disabled> property directly: Playwright's
+ // locator actionability check on hidden <option> nodes is not the browser
+ // property and can report an enabled result for an unselectable option.
+ assert.equal(await page.locator('#p3Action option[value="alias.review"]').evaluate(option=>option.disabled),true);
+ assert.equal(await page.locator('#p3Action option[value="client.create"]').evaluate(option=>option.disabled),true);
  await page.locator('#p3Action').selectOption('request.create');
  await page.locator('#p3field-clientId').selectOption(await page.evaluate(()=>window.__phase3Scoped.A));
  await page.locator('#p3field-requestNumber').fill('REQ-SCOPED-01');
