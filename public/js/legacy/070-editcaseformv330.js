@@ -215,7 +215,7 @@
       /* STATUS & CLASSIFICATION */
       '<div class="rc-sec"><h3>Status &amp; Classification</h3><div class="rc-grid">'+
         field('Client','rc_client',{list:'rc_clients'})+
-        (rec.id&&window._entCloudMode===true?'<p class="hint">Changing the Client of an existing process needs a separate reviewed correction. Ordinary Edit saves other candidate fields only.</p>':'')+
+        (rec.id&&window.SafwatSupabaseBridge?.kind==='supabase-only'?'<p class="hint">Changing the Client of an existing process needs a separate reviewed correction. Ordinary Edit saves other candidate fields only.</p>':'')+
         selectField('Status (Stage)','rc_stage', stageOptions(rec.stage), stageValue(rec))+
         selectField('Recruitment Type','rc_type', RECRUITMENT_TYPES, rec.recruitmentType||'LOCAL_TRANSFER')+
         field('Position','rc_position2',{list:'rc_positions'})+
@@ -385,7 +385,7 @@
     // backend even after an unlink. Never make an ordinary Edit appear to save
     // a forbidden client transfer. A separate reviewed correction RPC is needed.
     const requestedClient=($('rc_client').value||'').trim();
-    if(!isNew && window._entCloudMode===true && requestedClient!==String(rec.client||'')){
+    if(!isNew && window.SafwatSupabaseBridge?.kind==='supabase-only' && requestedClient!==String(rec.client||'')){
       saveState(false,'Client change was not submitted. Use the reviewed Change Client process; editing other fields does not transfer a recruitment case.');
       Toast().warn('Client change requires review','This existing recruitment case cannot be moved through ordinary Edit. The current candidate and visa records were not submitted.');
       $('rc_client').focus();
