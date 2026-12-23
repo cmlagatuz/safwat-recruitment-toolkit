@@ -58,6 +58,16 @@ const {chromium}=require('playwright');
  await page.locator('#p3Password').fill('synthetic');
  await page.locator('#p3SignIn').click();
  await page.waitForFunction(()=>window.SafwatHrmsPhase3Staging?.getStatus().role==='editor');
+ // Role metadata is set before render() finishes. Wait for the actual
+ // permission-constrained controls rather than racing the next DOM update.
+ await page.waitForFunction(()=>{
+   const alias=document.querySelector('#p3Action option[value="alias.review"]');
+   const client=document.querySelector('#p3Action option[value="client.create"]');
+   const form=document.querySelector('#p3CommandSection');
+   const scope=document.querySelector('#p3ScopeSection');
+   return alias?.disabled===true && client?.disabled===true &&
+     form?.hidden===false && scope?.hidden===false;
+ });
  assert.equal(await page.locator('#p3ScopeSection').isVisible(),true);
  assert.equal(await page.locator('#p3AccessSection').isVisible(),false,'Editors cannot administer other accounts');
  assert.equal(await page.locator('#p3CommandSection').isVisible(),true);
@@ -89,6 +99,7 @@ const {chromium}=require('playwright');
  await page.locator('#p3Password').fill('synthetic');
  await page.locator('#p3SignIn').click();
  await page.waitForFunction(()=>window.SafwatHrmsPhase3Staging?.getStatus().role==='viewer');
+ await page.waitForFunction(()=>document.querySelector('#p3CommandSection')?.hidden===true);
  assert.equal(await page.locator('#p3CommandSection').isVisible(),false,'Viewer cannot open write form');
  assert.equal(await page.locator('#p3AccessSection').isVisible(),false);
  assert.equal(await page.locator('#p3ScopeSection').isVisible(),true);
