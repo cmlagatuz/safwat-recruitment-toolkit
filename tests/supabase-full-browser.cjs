@@ -274,17 +274,17 @@ const vendor=[
    await page.waitForFunction(()=>document.querySelector('#modalOverlay')?.style.display==='flex');
    assert.match(await page.locator('#modalTitle').innerText(),/Batch Add Applicants.*DEMO CLIENT/);
    await page.locator('input[name="bac_mode"][value="paste"]').check();
-   const bad='Name\\tNationality\\tPosition\\tClient\\tPassport\\nBATCH OTHER\\tEGYPTIAN\\tTEST\\tOTHER CLIENT\\tSYN-PASS-001';
+   const bad='Name\tNationality\tPosition\tClient\tPassport\nBATCH OTHER\tEGYPTIAN\tTEST\tOTHER CLIENT\tSYN-PASS-001';
    await page.locator('#bac_pasteArea').fill(bad);
    await page.locator('#bac_previewBtn').click();
    assert.match(await page.locator('#bac_previewSummary').innerText(),/Client differs/);
    assert.equal(await page.locator('#bac_confirmBtn').isDisabled(),true);
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases.length),countBeforeAdd,
      'cross-client pasted row never mutates the database');
-   const correct='Name\\tNationality\\tPosition\\tClient\\tPassport\\nSYNTHETIC BATCH ONE\\tFILIPINO\\tWELDER\\tDEMO CLIENT\\tBATCH001\\nSYNTHETIC BATCH TWO\\tEGYPTIAN\\tTECHNICIAN\\t\\tBATCH002';
+   const correct='Name\tNationality\tPosition\tClient\tPassport\nSYNTHETIC BATCH ONE\tFILIPINO\tWELDER\tDEMO CLIENT\tBATCH001\nSYNTHETIC BATCH TWO\tEGYPTIAN\tTECHNICIAN\t\tBATCH002';
    await page.locator('#bac_pasteArea').fill(correct);
    await page.locator('#bac_previewBtn').click();
-   assert.match(await page.locator('#bac_previewSummary').innerText(),/2 candidate\\(s\\) recognized/);
+   assert.match(await page.locator('#bac_previewSummary').innerText(),/2 candidate\(s\) recognized/);
    assert.equal(await page.locator('#bac_confirmBtn').isEnabled(),true);
    await page.locator('#bac_confirmBtn').click();
    await page.waitForFunction(()=>document.querySelector('#modalOverlay')?.style.display==='none',{},{timeout:15000});
