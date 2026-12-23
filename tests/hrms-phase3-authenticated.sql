@@ -97,13 +97,14 @@ BEGIN
       'evidenceRef','duplicate-outcome-rejected'));
   RAISE EXCEPTION 'Second terminal interview decision allowed';
  EXCEPTION WHEN check_violation THEN NULL;END;
- IF NOT EXISTS(SELECT 1 FROM safwat_private.hrms_interviews i
-     WHERE i.id=interview_id AND i.status='completed'
-       AND i.outcome_by='00000000-0000-4000-8000-000000001001'
-       AND i.outcome_at IS NOT NULL
-       AND i.outcome_evidence_ref='verified-synthetic-interview-outcome')
- THEN RAISE EXCEPTION 'Interview outcome history missing';END IF;
  doc:=public.hrms_phase3_catalog();
+ IF NOT EXISTS(SELECT 1 FROM pg_catalog.jsonb_array_elements(doc->'interviews') j(value)
+     WHERE j.value->>'id'=interview_id::text
+       AND j.value->>'status'='completed'
+       AND j.value->>'outcome_by'='00000000-0000-4000-8000-000000001001'
+       AND j.value->>'outcome_at' IS NOT NULL
+       AND j.value->>'outcome_evidence_ref'='verified-synthetic-interview-outcome')
+ THEN RAISE EXCEPTION 'Authorized admin catalog lacks immutable interview outcome history';END IF;
  IF pg_catalog.jsonb_array_length(doc->'clients')<>1 OR
     pg_catalog.jsonb_array_length(doc->'requestLines')<>1 OR
     pg_catalog.jsonb_array_length(doc->'agencies')<>1 OR
