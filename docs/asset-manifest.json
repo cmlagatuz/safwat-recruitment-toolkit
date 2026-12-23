@@ -48,7 +48,8 @@
       "sourceLine": 2090,
       "sha256": "e60268d10503cdb1924e599ee6b1fc35c385dbb723cfa3ea800ebd1b49c3eb2c",
       "lines": 2225,
-      "title": "shared-helpers-for-report-dashboards-r-01-r-02"
+      "title": "shared-helpers-for-report-dashboards-r-01-r-02",
+      "revisionNote": "2026-12-23: R-02 edit actions carry exact original case ordinal, and R-05 adds safe selected-client TSV/Excel batch preview with one acknowledged CAS save; historical extraction SHA retained."
     },
     {
       "kind": "js",
@@ -915,7 +916,7 @@
       "sha256": "a3a9936787642151c567ad769ad42de73ac22113d5cbe5da08857ab6999446db",
       "lines": 484,
       "title": "editcaseformv330",
-      "revisionNote": "Supabase R-05 edit drafts survive same-process refresh and are save-blocked if their identity cannot be verified; no closure unless access/scope is lost."
+      "revisionNote": "2026-12-23: R-02 editor resolves selected original case row, not ambiguous legacy ID-only lookup. Existing case Client changes are rejected before mutating local state; dedicated reviewed transfer is pending."
     },
     {
       "kind": "css",
