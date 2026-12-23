@@ -503,7 +503,7 @@
     // Use the original source row, not a global RC ID lookup, when the
     // pipeline has several historical processes with a reused legacy ID.
     // The row position is never writable; it is an exact lookup hint only.
-    const ordinal=direct&&/^\\d+$/.test(btn.dataset.caseOrdinal||'')?
+    const ordinal=direct&&/^[0-9]+$/.test(btn.dataset.caseOrdinal||'')?
       Number(btn.dataset.caseOrdinal):-1;
     const source=ordinal>=0?window.DB?.recruitmentCases?.[ordinal]:null;
     const exact=source&&source.id===id?source:id;
