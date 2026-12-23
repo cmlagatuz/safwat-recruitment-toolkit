@@ -311,7 +311,7 @@ async function submit(command,data){
   // was lost. Freeze further writes until a fresh authorized read is complete.
   if(attemptedWrite&&!confirmed)state.needsVerifiedRefresh=true;
   status('p3SaveStatus',(attemptedWrite
-    ?'Save not confirmed; may have reached the server. Refresh verified records before retry. '
+    ?'Not confirmed: save may have reached the server. Refresh verified records before retry. '
     :'Not saved. ')+e.message,true);
   throw e;
  }finally{
