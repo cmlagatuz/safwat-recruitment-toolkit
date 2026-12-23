@@ -40,6 +40,13 @@ const {chromium}=require('playwright');
       id,agency_code:v.agencyCode,legal_name:v.legalName,country:v.country,status:'active',
       created_at:'2026-12-21T00:00:00Z'
     });
+    else if(p_entity==='interview.transition'){
+      const match=data.interviews.find(x=>x.id===v.interviewId);
+      if(!match||match.status!=='scheduled'||!v.evidenceRef)
+        return{error:{code:'23514',message:'Interview decision blocked'}};
+      match.status=v.to;match.outcome_evidence_ref=v.evidenceRef;match.outcome_at='2026-12-23T00:00:00Z';
+      return{data:{id:match.id,confirmed:true},error:null};
+    }
     else throw Error('Unknown synthetic Phase 3 command: '+p_entity);
     return {data:{id,entity:p_entity,confirmed:true},error:null};
   };
@@ -57,6 +64,13 @@ const {chromium}=require('playwright');
     setAccess(x){verified=x},
     setWrites(x){canWrite=x},
     failOneRead(){failNextRead=true},
+    seedInterview(requestId){
+      const lineId=uuid(891),srcId=uuid(892),intId=uuid(893);
+      data.requestLines.push({id:lineId,request_id:requestId,position_title:'Synthetic Technician',quantity:1});
+      data.sourcing.push({id:srcId,request_line_id:lineId,status:'verified'});
+      data.interviews.push({id:intId,sourcing_event_id:srcId,status:'scheduled',starts_at:'2027-01-07T10:00:00Z'});
+      return intId;
+    },
     count(){return audit.filter(x=>x.kind==='command').length}
   };
  });
@@ -98,6 +112,27 @@ const {chromium}=require('playwright');
  assert.equal(check.requests[0].client_id,client.id);
  assert.equal(check.requests[0].status,'draft');
 
+ // Real staging form control: interview outcome requires a verified scoped
+ // requisition, chosen scheduled episode and evidence; no rewriting history.
+ await page.waitForFunction(()=>document.querySelector('#p3Save')?.disabled===false);
+ const id=await page.evaluate(()=>window.__p3Fixture.seedInterview(window.__p3Fixture.data.requests[0].id));
+ await page.locator('#p3Refresh').click();
+ await page.waitForFunction(()=>document.querySelector('#p3Save')?.disabled===false);
+ await page.locator('#p3Action').selectOption('interview.transition');
+ await page.locator('#p3field-interviewId').selectOption(id);
+ await page.locator('#p3field-to').selectOption('completed');
+ await page.locator('#p3field-evidenceRef').fill('Reviewed synthetic interview outcome reference');
+ await page.locator('#p3Save').click();
+ await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Confirmed saved') &&
+   document.querySelector('#p3Save')?.disabled===false);
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.data.interviews[0].status),'completed');
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.data.interviews[0].outcome_evidence_ref),
+   'Reviewed synthetic interview outcome reference');
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),3);
+ // Completed episode must no longer appear as an eligible scheduled interview.
+ await page.locator('#p3Action').selectOption('interview.transition');
+ assert.equal(await page.locator('#p3field-interviewId option').count(),1);
+
  // Confirmed write + failed readback is STILL saved. The Save button must
  // remain locked until a fresh verified catalog is fetched (no double insert).
  await page.waitForFunction(()=>document.querySelector('#p3Save')?.disabled===false);
@@ -108,7 +143,7 @@ const {chromium}=require('playwright');
  await page.evaluate(()=>window.__p3Fixture.failOneRead());
  await page.locator('#p3Save').click();
  await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Saved confirmed; list refresh failed'));
- assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),3,'One confirmed agency save');
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),4,'One confirmed agency save');
  assert.equal(await page.locator('#p3Save').isDisabled(),true,'Unverified refresh blocks a second submission');
  await page.locator('#p3Refresh').click();
  await page.waitForFunction(()=>window.SafwatHrmsPhase3Staging.getStatus().authenticated &&
@@ -122,7 +157,7 @@ const {chromium}=require('playwright');
  await page.evaluate(()=>window.__p3Fixture.setWrites(false));
  await page.locator('#p3Save').click();
  await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Not confirmed'));
- assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),3,
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),4,
    'Rejected database save must not report confirmation or mutate rows');
  assert.equal(await page.locator('#p3Save').isDisabled(),true,
    'Unconfirmed write must block retry before verified refresh');
