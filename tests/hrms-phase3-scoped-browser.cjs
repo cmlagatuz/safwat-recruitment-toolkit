@@ -84,6 +84,10 @@ const {chromium}=require('playwright');
  await page.locator('#p3field-requestNumber').fill('REQ-SCOPED-01');
  await page.locator('#p3Save').click();
  await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Confirmed saved'));
+ // A confirmed server write may still be refreshing the authorized catalog.
+ // The Save button remains disabled until that operation's finally block.
+ // Wait for the actual enabled state before submitting a second write.
+ await page.waitForFunction(()=>document.querySelector('#p3Save')?.disabled===false);
  const audit=await page.evaluate(()=>window.__phase3Scoped.audits[0]);
  assert.equal(audit.name,'hrms_phase3_scoped_command');
  assert.equal(audit.args.p_client_id,await page.evaluate(()=>window.__phase3Scoped.A));
