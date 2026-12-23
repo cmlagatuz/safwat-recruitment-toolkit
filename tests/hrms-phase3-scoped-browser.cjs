@@ -94,7 +94,12 @@ const {chromium}=require('playwright');
  assert.equal(audit.args.p_data.clientId,await page.evaluate(()=>window.__phase3Scoped.A));
 
  await page.evaluate(()=>window.__phase3Scoped.denyWrites(true));
+ // A successful save deliberately rebuilds a clean new form, including an
+ // empty required client selector. Re-select it before testing API refusal.
+ await page.locator('#p3field-clientId').selectOption(await page.evaluate(()=>window.__phase3Scoped.A));
  await page.locator('#p3field-requestNumber').fill('REQ-SCOPED-02');
+ assert.equal(await page.locator('#p3CommandForm').evaluate(form=>form.checkValidity()),true,
+   'Refused-write fixture must be a valid submitted form, not blocked by HTML required fields');
  await page.locator('#p3Save').click();
  await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Not confirmed'));
  assert.equal(await page.locator('#p3field-requestNumber').inputValue(),'REQ-SCOPED-02');
