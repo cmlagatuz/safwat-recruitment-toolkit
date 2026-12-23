@@ -31,7 +31,8 @@ const fields={
  'request.transition':[['requestId','Manpower request','requests',true],['to','New status','choices:submitted|approved|draft|cancelled|fulfilled',true],['evidenceRef','Approval / decision evidence','text',false]],
  'agency.create':[['agencyCode','Agency code','text',true],['legalName','Agency legal name','text',true],['country','Country','text',true]],
  'sourcing.create':[['requestLineId','Requisition position','requestLines',true],['agencyId','Agency (optional)','agencies',false],['caseRowNo','Verified existing recruitment process row (optional)','number',false],['evidenceRef','Approved client mapping evidence (if linked)','text',false],['status','Sourcing status','choices:proposed|verified',true]],
- 'interview.create':[['sourcingEventId','Verified sourcing event','sourcing',true],['startsAt','Interview start with timezone, e.g. 2027-01-05T11:00:00+03:00','text',true],['durationMinutes','Duration in minutes','number',true]]
+ 'interview.create':[['sourcingEventId','Verified sourcing event','sourcing',true],['startsAt','Interview start with timezone, e.g. 2027-01-05T11:00:00+03:00','text',true],['durationMinutes','Duration in minutes','number',true]],
+ 'interview.transition':[['interviewId','Scheduled interview','interviews',true],['to','Interview outcome','choices:completed|cancelled|no_show',true],['evidenceRef','Decision evidence/reference','text',true]]
 };
 function status(id,message,error=false){const el=$(id);el.textContent=message;el.style.color=error?'#9b1c1c':'#126154'}
 function el(tag,text){const n=root.document.createElement(tag);if(text!==undefined)n.textContent=String(text??'');return n}
@@ -174,7 +175,8 @@ function options(name){
   requests:rows('requests').map(x=>[x.id,x.request_number+' — '+x.status]),
   requestLines:rows('requestLines').map(x=>[x.id,x.position_title+' × '+x.quantity]),
   agencies:rows('agencies').filter(x=>x.status==='active').map(x=>[x.id,x.agency_code+' — '+x.legal_name]),
-  sourcing:rows('sourcing').filter(x=>x.status==='verified').map(x=>[x.id,x.request_line_id])
+  sourcing:rows('sourcing').filter(x=>x.status==='verified').map(x=>[x.id,x.request_line_id]),
+  interviews:rows('interviews').filter(x=>x.status==='scheduled').map(x=>[x.id,x.starts_at+' • '+x.sourcing_event_id])
  };
  return catalogOptions[name]||[];
 }
@@ -185,7 +187,7 @@ function buildFields(){
  for(const [name,label,type,required] of schema){
   const wrapper=el('label',label);
   let input;
-  if(type.startsWith('choices:')||['clients','workUnits','requests','requestLines','agencies','sourcing'].includes(type)){
+  if(type.startsWith('choices:')||['clients','workUnits','requests','requestLines','agencies','sourcing','interviews'].includes(type)){
    input=el('select');
    input.append(new Option(required?'Select a verified record':'— None —',''));
    const list=type.startsWith('choices:')?type.slice(8).split('|').map(v=>[v,v]):options(type);
@@ -244,6 +246,12 @@ function prevalidate(action,v){
    // Verify reviewed alias evidence for case links server side;
    // frontend does not rely on client-provided mappings.
    api.sourcing({...v,approvedClientMappingEvidence:v.evidenceRef},requests,lines,agencies,actor);
+   break;
+  }
+  case 'interview.transition':{
+   const events=rows('interviews').map(x=>({id:x.id,status:x.status,sourcingEventId:x.sourcing_event_id}));
+   const sources=rows('sourcing').map(x=>({id:x.id,requestLineId:x.request_line_id}));
+   api.interviewOutcome(v,events,sources,lines,requests,actor);
    break;
   }
   case 'interview.create':{
