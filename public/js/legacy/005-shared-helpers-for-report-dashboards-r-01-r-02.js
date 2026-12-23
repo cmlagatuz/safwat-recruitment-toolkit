@@ -1454,9 +1454,9 @@ function parseBulkVisaRows(rows) {
   return { records, unmatchedHeaders };
 }
 
-function downloadCaseTemplate() {
+function downloadCaseTemplate(clientScope) {
   const headers = ['Name', 'Nationality', 'Position', 'Client', 'Recruitment Type', 'Stage', 'Passport', 'Request Date', 'Notes'];
-  const sample = ['Juan Dela Cruz', 'FILIPINO', 'WELDER', 'OSC', 'Overseas \u2013 Sourced', 'PENDING OFFER LETTER', 'AB123456', '2026-07-01', ''];
+  const sample = ['Juan Dela Cruz', 'FILIPINO', 'WELDER', clientScope || 'OSC', 'Overseas \u2013 Sourced', 'PENDING OFFER LETTER', 'AB123456', '2026-07-01', ''];
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet([headers, sample]);
   XLSX.utils.book_append_sheet(wb, ws, 'Candidates');
@@ -1478,9 +1478,16 @@ function downloadVisaTemplate() {
 /* =========================================================
    BULK ADD - Recruitment Cases modal
    ========================================================= */
-function openBulkAddCaseForm() {
+function openBulkAddCaseForm(lockedClient) {
+  // R-05 uses its existing project context. Do not allow a pasted spreadsheet
+  // to silently assign another client's records to the selected project.
+  const clientScope = typeof lockedClient === 'string' ? lockedClient.trim() : '';
+  const sourceDb = DB;
+  const editorToken = clientScope ? window.SafwatCaseEditor?.captureContext() : null;
+  if (clientScope && !editorToken) { alert('An approved editor session is required to add applicants.'); return false; }
   const html = `
     <p class="hint">Add many candidates at once \u2014 upload a filled-in template, or paste rows copied straight from a spreadsheet (including the header row).</p>
+    ${clientScope ? '<p class="hint"><strong>Selected project: '+esc(clientScope)+'</strong>. New applicants will be created for this Client only. Any different Client in the file will be rejected, not overwritten.</p>' : ''}
     <div class="btnrow"><button type="button" class="secondary" id="bac_downloadTemplateBtn">Download template (.xlsx)</button></div>
     <div class="checkline">
       <label style="margin-right:16px;"><input type="radio" name="bac_mode" value="upload" checked> Upload Excel file</label>
@@ -1499,9 +1506,9 @@ function openBulkAddCaseForm() {
       <div class="btnrow"><button id="bac_confirmBtn">Add candidates</button></div>
     </div>
     <div class="btnrow"><button type="button" class="secondary" id="bac_cancelBtn">Cancel</button></div>`;
-  openModal('Bulk Add Recruitment Cases', html);
+  openModal(clientScope ? 'Batch Add Applicants — '+clientScope : 'Bulk Add Recruitment Cases', html);
   document.getElementById('bac_cancelBtn').addEventListener('click', closeModal);
-  document.getElementById('bac_downloadTemplateBtn').addEventListener('click', downloadCaseTemplate);
+  document.getElementById('bac_downloadTemplateBtn').addEventListener('click', () => downloadCaseTemplate(clientScope));
 
   document.querySelectorAll('input[name="bac_mode"]').forEach(r => r.addEventListener('change', (e) => {
     document.getElementById('bac_uploadSection').style.display = e.target.value === 'upload' ? 'block' : 'none';
@@ -1525,8 +1532,35 @@ function openBulkAddCaseForm() {
       }
     } catch (err) { alert('Could not read the input: ' + err.message); return; }
     const { records, unmatchedHeaders } = parseBulkCaseRows(rows);
-    parsedRecords = records;
+    parsedRecords = [];
     const summary = document.getElementById('bac_previewSummary');
+    if (clientScope) {
+      const nonempty=rows.slice(1).filter(row=>Array.isArray(row)&&row.some(c=>String(c??'').trim())).length;
+      const invalid=[];
+      if (nonempty!==records.length) invalid.push('Every nonblank row must include a Name; missing rows cannot be skipped silently.');
+      if (!records.length || records.length>100) invalid.push('Choose between 1 and 100 applicants per batch.');
+      const existing=new Set((sourceDb.recruitmentCases||[]).filter(r=>r&&r.client===clientScope)
+        .map(r=>String(r.passport||'').trim().toUpperCase()).filter(Boolean));
+      const seen=new Set();
+      for (const [index,record] of records.entries()) {
+        if(record.client&&record.client!==clientScope) invalid.push('Row '+(index+2)+': Client differs from '+clientScope+'.');
+        if(!record.name.trim())invalid.push('Row '+(index+2)+': Name is required.');
+        const passport=String(record.passport||'').trim().toUpperCase();
+        if(passport&&(seen.has(passport)||existing.has(passport)))
+          invalid.push('Row '+(index+2)+': Passport already exists in this project or import. Use Candidate History for a new process.');
+        if(passport)seen.add(passport);
+      }
+      if(invalid.length){
+        summary.textContent='Review required: '+invalid.slice(0,8).join(' ') +
+          (invalid.length>8?' Additional row errors exist.':'');
+        document.getElementById('bac_previewWrap').style.display='block';
+        document.getElementById('bac_confirmBtn').disabled=true;
+        document.querySelector('#bac_previewTable tbody').replaceChildren();
+        return;
+      }
+      for(const record of records)record.client=clientScope;
+    }
+    parsedRecords=records;
     let msg = records.length + ' candidate(s) recognized.';
     if (unmatchedHeaders.length) msg += ' Not found in your header row (left blank for every row): ' + unmatchedHeaders.join(', ') + '.';
     summary.textContent = msg;
@@ -1536,15 +1570,40 @@ function openBulkAddCaseForm() {
       || '<tr><td colspan="6" style="color:var(--text-soft);">No recognizable rows found.</td></tr>';
     document.getElementById('bac_previewWrap').style.display = records.length ? 'block' : 'none';
     document.getElementById('bac_confirmBtn').textContent = 'Add ' + records.length + ' candidate' + (records.length === 1 ? '' : 's');
+    document.getElementById('bac_confirmBtn').disabled=!records.length;
   });
 
+  let submitted=false;
   document.getElementById('bac_confirmBtn').addEventListener('click', async () => {
-    if (!parsedRecords.length) return;
-    parsedRecords.forEach(rec => addRecruitmentCase(DB, rec, DB_ID_COUNTER));
-    await dbSave();
-    logTo('dbLog', 'Bulk-added ' + parsedRecords.length + ' recruitment case(s).', 'ok');
-    closeModal();
-    refreshPipelineView();
+    if (!parsedRecords.length || submitted) return;
+    const summary=document.getElementById('bac_previewSummary');
+    const button=document.getElementById('bac_confirmBtn');
+    if (clientScope && (DB!==sourceDb || !window.SafwatCaseEditor?.isContextCurrent(editorToken))) {
+      summary.textContent='Project or staff session changed. Refresh the records and prepare a new preview; no rows were added.';
+      return;
+    }
+    if(typeof dbSave!=='function'){
+      summary.textContent='Database saving is unavailable. No rows were added.';
+      return;
+    }
+    submitted=true; button.disabled=true; button.textContent='Saving…';
+    const additions=[];
+    try{
+      for(const record of parsedRecords)additions.push(addRecruitmentCase(DB,record,DB_ID_COUNTER));
+      const result=await dbSave();
+      if(result===false || result===undefined)
+        throw Error('Database save was not confirmed. Check CLAIRE and the cloud revision before starting another batch.');
+      logTo('dbLog','Bulk-added '+additions.length+' recruitment case(s).','ok');
+      closeModal();
+      refreshPipelineView();
+      document.dispatchEvent(new CustomEvent('safwat:case-batch-save',{detail:{client:clientScope,count:additions.length}}));
+    }catch(error){
+      // An uncertain server acknowledgement must NEVER trigger another
+      // automatic insert. The local draft remains until a deliberate reload.
+      summary.textContent='Save not confirmed: '+error.message+
+        ' Do not submit this batch again before checking the cloud revision. Local draft rows may still be unsaved.';
+      button.textContent='Check cloud save before retry';
+    }
   });
 }
 
@@ -1848,7 +1907,7 @@ function renderPipelineMainTable(rows) {
       <td>${visa && visa.registeredAgencyName ? esc(visa.registeredAgencyName) : '\u2014'}</td>
       <td>${visa ? esc(visa.id) : '\u2014'}</td>
       <td style="white-space:nowrap;">
-        <button class="small secondary" data-action="edit-case" data-id="${c.id}">Edit</button>
+        <button class="small secondary" data-action="edit-case" data-id="${c.id}" data-case-ordinal="${DB.recruitmentCases.indexOf(c)}">Edit</button>
         ${canStartVisa ? `<button class="small secondary" data-action="start-visa" data-id="${c.id}">Start Visa</button>` : ''}
         <button class="small danger" data-action="delete-case" data-id="${c.id}">Delete</button>
       </td>
