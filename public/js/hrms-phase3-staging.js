@@ -8,7 +8,7 @@ const STAGING_URL='https://xrcdzupcjydowwdilmlh.supabase.co';
 const STAGING_KEY='sb_publishable_soDJ8pV14e2iiMYHQ5m-Tw_9HyGhvBX';
 const api=root.SafwatHrmsPhase3Core;
 if(!api)throw Error('Phase 3 validation module unavailable');
-const state={db:null,catalog:null,tab:'clients',userId:null,busy:false,mode:null,role:null,selectedClient:null,allowedClients:[]};
+const state={db:null,catalog:null,tab:'clients',userId:null,busy:false,needsVerifiedRefresh:false,mode:null,role:null,selectedClient:null,allowedClients:[]};
 const kind={
  clients:[['code','client_code'],['name','legal_name'],['status','status']],
  aliases:[['recorded label','legacy_label'],['source','source'],['review','review_status'],['legal client','client_id']],
@@ -38,7 +38,7 @@ function el(tag,text){const n=root.document.createElement(tag);if(text!==undefin
 function text(v){return String(v??'—')}
 function rows(name){return Array.isArray(state.catalog?.[name])?state.catalog[name]:[]}
 function allowed(){return !!state.db&&!!state.userId&&!!state.catalog}
-function lock(b){state.busy=b;['p3Save','p3Refresh','p3SignIn','p3SignOut','p3Grant','p3ClientSelect'].forEach(id=>{if($(id))$(id).disabled=b})}
+function lock(b){state.busy=b;['p3Save','p3Refresh','p3SignIn','p3SignOut','p3Grant','p3ClientSelect'].forEach(id=>{if($(id))$(id).disabled=b||(id==='p3Save'&&state.needsVerifiedRefresh)})}
 async function supa(){
  if(state.db)return state.db;
  if(!root.supabase?.createClient)throw Error('Supabase SDK unavailable; check your network connection.');
@@ -83,7 +83,7 @@ async function catalog(){
  if(!data||!Array.isArray(data.clients)||!Array.isArray(data.requests))
    throw Error('Server did not confirm a valid authorized Phase 3 catalog.');
  state.userId=user.id;state.mode=mode;state.role=role;state.selectedClient=selected;
- state.allowedClients=clients;state.catalog=data;
+ state.allowedClients=clients;state.catalog=data;state.needsVerifiedRefresh=false;
  if(mode==='scoped'&&state.tab==='aliases')state.tab='clients';
  $('p3Workspace').hidden=false;$('p3SignOut').hidden=false;
  status('p3Session','Approved staging session • '+user.email+' • '+(mode==='admin'?'administrator':role+' / reviewed client only'));
@@ -102,7 +102,7 @@ async function switchClient(clientId){
   const next=errorOf(await state.db.rpc('hrms_phase3_scoped_catalog',{p_client_id:clientId}),
     'Load selected client');
   if(!next||!Array.isArray(next.clients))throw Error('No verified client catalog');
-  state.selectedClient=clientId;state.catalog=next;state.tab='clients';
+  state.selectedClient=clientId;state.catalog=next;state.tab='clients';state.needsVerifiedRefresh=false;
   $('p3Workspace').hidden=false;
   status('p3SaveStatus','Switched to a different authorized client. Draft fields were reset.');
   render();
@@ -110,7 +110,7 @@ async function switchClient(clientId){
  finally{lock(false)}
 }
 function privateReset(message){
- state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];
+ state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];state.needsVerifiedRefresh=false;
  $('p3Workspace').hidden=true;
  $('p3SignOut').hidden=true;
  $('p3ScopeSection').hidden=true;$('p3AccessSection').hidden=true;
@@ -125,6 +125,7 @@ function privateReset(message){
 }
 function render(){
  if(!allowed())return;
+ $('p3Save').disabled=state.busy||state.needsVerifiedRefresh;
  const scoped=state.mode==='scoped',reader=scoped&&state.role==='viewer';
  $('p3ScopeSection').hidden=!scoped;
  $('p3AccessSection').hidden=scoped;
@@ -254,10 +255,19 @@ function prevalidate(action,v){
   }
  }
 }
+function timedRpc(promise,ms,label){
+ let timer;
+ return Promise.race([
+  Promise.resolve(promise),
+  new Promise((_,reject)=>{timer=root.setTimeout(()=>reject(Error(label+' timed out; verify the cloud record before retrying.')),ms)})
+ ]).finally(()=>root.clearTimeout(timer));
+}
 async function submit(command,data){
  if(state.busy)throw Error('A save is already in progress');
+ if(state.needsVerifiedRefresh)throw Error('Refresh verified records before another save; a previous write may already be stored.');
  lock(true);
  status('p3SaveStatus','Saving to staging database — not yet confirmed.');
+ let attemptedWrite=false,confirmed=false;
  try{
   const user=await verifiedUser();
   if(!state.userId||state.userId!==user.id)throw Error('Account switched; reload authorized records before saving');
@@ -265,21 +275,40 @@ async function submit(command,data){
   const args=state.mode==='admin'?
     {p_entity:command,p_data:data}:
     {p_client_id:state.selectedClient,p_entity:command,p_data:data};
-  const saved=errorOf(await state.db.rpc(operation,args),'Save rejected');
+  attemptedWrite=true;
+  const saved=errorOf(await timedRpc(state.db.rpc(operation,args),35000,'Save acknowledgement'),'Save rejected');
   if(saved?.confirmed!==true||!saved.id)throw Error('Database did not confirm the change');
-  status('p3SaveStatus','Confirmed saved to staging • '+command+' • record '+saved.id);
+  confirmed=true;
+  state.needsVerifiedRefresh=true;
+  status('p3SaveStatus','Confirmed saved to staging • '+command+' • record '+saved.id+'. Refreshing verified records.');
   const readOperation=state.mode==='admin'?'hrms_phase3_catalog':'hrms_phase3_scoped_catalog';
-  const next=errorOf(await state.db.rpc(readOperation,
-    state.mode==='admin'?undefined:{p_client_id:state.selectedClient}),
-    'Reload saved staging data');
-  if(!next||!Array.isArray(next.clients))throw Error('Save confirmed; refresh failed. Reopen the authorized catalog.');
-  state.catalog=next;
-  render();
+  try{
+   const next=errorOf(await timedRpc(state.db.rpc(readOperation,
+     state.mode==='admin'?undefined:{p_client_id:state.selectedClient}),15000,'Verified refresh'),
+     'Reload saved staging data');
+   if(!next||!Array.isArray(next.clients))throw Error('Server did not return an authorized client catalog');
+   state.catalog=next;
+   state.needsVerifiedRefresh=false;
+   render();
+   status('p3SaveStatus','Confirmed saved to staging • '+command+' • record '+saved.id);
+  }catch(readError){
+   // Never recast a confirmed database write as an unconfirmed save. Leave
+   // the prior list visible but block duplicate writes until verified reload.
+   status('p3SaveStatus','Saved confirmed; list refresh failed: '+readError.message+
+     '. Click Refresh verified records before another edit. Do not submit again.',true);
+  }
   return saved;
  }catch(e){
-  status('p3SaveStatus','Not confirmed: '+e.message,true);
+  // A submitted RPC may have succeeded even if its network acknowledgement
+  // was lost. Freeze further writes until a fresh authorized read is complete.
+  if(attemptedWrite&&!confirmed)state.needsVerifiedRefresh=true;
+  status('p3SaveStatus',(attemptedWrite
+    ?'Save not confirmed; may have reached the server. Refresh verified records before retry. '
+    :'Not saved. ')+e.message,true);
   throw e;
- }finally{lock(false)}
+ }finally{
+  lock(false);
+ }
 }
 $('p3AuthForm').addEventListener('submit',async e=>{
  e.preventDefault();if(state.busy)return;lock(true);
