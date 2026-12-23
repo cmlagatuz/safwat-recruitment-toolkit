@@ -84,6 +84,19 @@ BEGIN
  THEN RAISE EXCEPTION 'Evidence reference required' USING ERRCODE='22023';END IF;
  IF p_level NOT IN ('viewer','editor','revoke') THEN
   RAISE EXCEPTION 'Unknown client permission' USING ERRCODE='22023';END IF;
+ -- A revocation removes access; it must remain possible when the target is
+ -- disabled, unapproved, reassigned to another role, or client is inactive.
+ -- The existing active membership establishes the target/client pair.
+ IF p_level='revoke' THEN
+  UPDATE safwat_private.hrms_staff_client_access
+  SET revoked_by=actor,revoked_at=now(),revoke_evidence_ref=pg_catalog.btrim(p_evidence_ref)
+  WHERE staff_id=p_user_id AND client_id=p_client_id AND revoked_at IS NULL
+  RETURNING id INTO rec;
+  IF rec IS NULL THEN RAISE EXCEPTION 'No active client grant to revoke' USING ERRCODE='23514';END IF;
+  RETURN pg_catalog.jsonb_build_object('id',rec,'action','revoke','confirmed',true);
+ END IF;
+ -- A new grant still requires a currently approved verified editor/viewer
+ -- and an active verified client: no user reactivation or role promotion.
  SELECT p.role INTO staff_role FROM public.staff_profiles p
  JOIN auth.users a ON a.id=p.user_id
  WHERE p.user_id=p_user_id AND p.approval_status='approved' AND p.disabled=false
@@ -96,18 +109,10 @@ BEGIN
    RAISE EXCEPTION 'Viewer cannot receive editor permission' USING ERRCODE='42501';END IF;
  IF NOT EXISTS (SELECT 1 FROM safwat_private.hrms_clients c WHERE c.id=p_client_id AND c.status='active')
  THEN RAISE EXCEPTION 'Verified active client required' USING ERRCODE='23514';END IF;
- IF p_level='revoke' THEN
-  UPDATE safwat_private.hrms_staff_client_access
-  SET revoked_by=actor,revoked_at=now(),revoke_evidence_ref=pg_catalog.btrim(p_evidence_ref)
-  WHERE staff_id=p_user_id AND client_id=p_client_id AND revoked_at IS NULL
-  RETURNING id INTO rec;
-  IF rec IS NULL THEN RAISE EXCEPTION 'No active client grant to revoke' USING ERRCODE='23514';END IF;
- ELSE
-  INSERT INTO safwat_private.hrms_staff_client_access
+ INSERT INTO safwat_private.hrms_staff_client_access
   (staff_id,client_id,access_level,approved_by,evidence_ref)
   VALUES(p_user_id,p_client_id,p_level,actor,pg_catalog.btrim(p_evidence_ref))
   RETURNING id INTO rec;
- END IF;
  RETURN pg_catalog.jsonb_build_object('id',rec,'action',p_level,'confirmed',true);
 END;
 $body$;
