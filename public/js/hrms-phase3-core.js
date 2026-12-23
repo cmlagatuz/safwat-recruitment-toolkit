@@ -175,6 +175,21 @@
       status:choice(input?.status||'scheduled',['scheduled','completed','cancelled','no_show'],'Interview status'),
       mappingEvidenceRef:required(input.approvedClientMappingEvidence,'Client mapping evidence',250)});
   }
+  function interviewOutcome(input,interviews,sourcingEvents,lines,requests,actor){
+    const interviewId=id(input?.interviewId,'Interview');
+    const event=(interviews||[]).find(x=>x.id===interviewId);
+    if(!event||event.status!=='scheduled')fail('Only scheduled interviews can receive a decision');
+    const src=(sourcingEvents||[]).find(x=>x.id===event.sourcingEventId);
+    const line=(lines||[]).find(x=>x.id===src?.requestLineId);
+    const request=(requests||[]).find(x=>x.id===line?.requestId);
+    if(!request)fail('Interview needs a verified existing requisition');
+    requireEditor(actor,request.clientId);
+    return Object.freeze({
+      interviewId,
+      to:choice(input?.to,['completed','cancelled','no_show'],'Interview outcome'),
+      evidenceRef:required(input?.evidenceRef,'Interview decision evidence reference',250)
+    });
+  }
   function aggregateRequests(requests,lines){
     const map=new Map();
     for(const r of requests||[])map.set(r.id,{requestId:r.id,clientId:r.clientId,status:r.status,requested:0,verifiedSupplied:null});
@@ -187,7 +202,7 @@
   return Object.freeze({
     keyOf:s=>str(s,1000).toLocaleLowerCase('en'),
     client,alias,confirmAliasNoConflict,workUnit,clientContact,request,requestLine,agency,
-    changeRequestStatus,sourcing,interview,aggregateRequests,
+    changeRequestStatus,sourcing,interview,interviewOutcome,aggregateRequests,
     canRead,canEdit,requireAdmin
   });
 });
