@@ -66,7 +66,7 @@ jobs:
             pg_restore -h 127.0.0.1 -U postgres -d hrms_phase3_recovery \
             --exit-on-error /snapshot/phase3.dump
           recovered="$(docker run --rm --network host -e PGPASSWORD postgres:17 \
-            postgres:17 psql -h 127.0.0.1 -U postgres \
+            psql -h 127.0.0.1 -U postgres \
             -d hrms_phase3_recovery -At -F '|' -v ON_ERROR_STOP=1 -c \
             "SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='safwat_private'),
               (SELECT count(*) FROM pg_class WHERE relnamespace='safwat_private'::regnamespace AND relkind='r' AND relrowsecurity),
