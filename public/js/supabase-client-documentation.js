@@ -144,7 +144,8 @@
   projectIntro.innerHTML='<button type="button" class="ct-back" id="ctBackToDirectory">← Projects</button>' +
     '<div><h3 id="ctProjectTitle"></h3><p id="ctProjectMeta"></p></div>' +
     '<span class="ct-internal">Internal staff view · Live from loaded records</span>'+
-    '<button type="button" class="ct-manage-action" id="ctAddApplicant" hidden>Add Applicant</button>';
+    '<button type="button" class="ct-manage-action" id="ctAddApplicant" hidden>Add Applicant</button>'+
+    '<button type="button" class="ct-manage-action" id="ctBatchAddApplicants" hidden>Batch Add Applicants</button>';
   report.insertBefore(projectIntro,blue.nextSibling);
   const info=node('div',undefined,'ct-information');
   info.textContent='Only recorded information is shown. A completed recruitment stage does not establish completion of unrelated formalities.';
@@ -557,6 +558,7 @@
   function updateManageActions(){
     const yes=editable();
     $('ctAddApplicant').hidden=!(yes&&state.screen==='project');
+    $('ctBatchAddApplicants').hidden=!(yes&&state.screen==='project');
     $('ctEditApplicant').hidden=!(yes&&state.screen==='applicant'&&sourceRecord());
     $('ctEditVisa').hidden=!(yes&&state.screen==='applicant'&&linkedVisaForCurrent());
     $('ctHistory').hidden=!(authenticated()&&state.screen==='applicant'&&sourceRecord()?.candidateProfileId);
@@ -867,6 +869,17 @@
       goProject($('csClient').value,true);
     }
   });
+  $('ctBatchAddApplicants').addEventListener('click',()=>{
+    if(!editable()||!state.client||state.screen!=='project'||inlineActive())return;
+    if(typeof window.openBulkAddCaseForm!=='function'){
+      $('csStatus').textContent='Batch Add Applicants is unavailable. Refresh the workspace and retry.';
+      return;
+    }
+    // The shared R-02 importer is reused, but with an immutable exact-client
+    // scope, safe preview, duplicate review and one confirmed database save.
+    const result=window.openBulkAddCaseForm(state.client);
+    if(result===false)$('csStatus').textContent='Batch Add Applicants could not start for this project.';
+  });
   $('ctAddApplicant').addEventListener('click',()=>{
     if(inlineActive()&&addingApplicant)return closeInlineEditor();
     if(!editable()||!state.client||state.screen!=='project')return;
@@ -935,6 +948,12 @@
   document.addEventListener('safwat:case-save',event=>{
     if(event.detail?.outcome!=='saved'||!authenticated()||!state.client)return;
     try{refreshFromLoaded(true);}catch(_){}
+  });
+  document.addEventListener('safwat:case-batch-save',event=>{
+    if(!authenticated()||!state.client)return;
+    if(event.detail?.client && event.detail.client!==state.client)return;
+    try{refreshFromLoaded(true);}catch(_){}
+    $('csStatus').textContent=event.detail?.count+' applicant(s) confirmed saved for '+state.client+'.';
   });
   $('ctBackToDirectory').addEventListener('click',()=>goDirectory(true));
   $('ctClose').addEventListener('click',()=>goProject(state.client,true,false));

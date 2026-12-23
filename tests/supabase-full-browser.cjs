@@ -267,6 +267,33 @@ const vendor=[
    assert.equal(await page.evaluate(()=>window.DB.recruitmentCases.length),countBeforeAdd,
      'cancelled candidate must not be persisted');
 
+   // R-05 Batch Add must be available only to a verified editor on a
+   // selected project. It must not silently import candidates for others.
+   await page.waitForSelector('#ctBatchAddApplicants:visible');
+   await page.locator('#ctBatchAddApplicants').click();
+   await page.waitForFunction(()=>document.querySelector('#modalOverlay')?.style.display==='flex');
+   assert.match(await page.locator('#modalTitle').innerText(),/Batch Add Applicants.*DEMO CLIENT/);
+   await page.locator('input[name="bac_mode"][value="paste"]').check();
+   const bad='Name\tNationality\tPosition\tClient\tPassport\nBATCH OTHER\tEGYPTIAN\tTEST\tOTHER CLIENT\tSYN-PASS-001';
+   await page.locator('#bac_pasteArea').fill(bad);
+   await page.locator('#bac_previewBtn').click();
+   assert.match(await page.locator('#bac_previewSummary').innerText(),/Client differs/);
+   assert.equal(await page.locator('#bac_confirmBtn').isDisabled(),true);
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases.length),countBeforeAdd,
+     'cross-client pasted row never mutates the database');
+   const correct='Name\tNationality\tPosition\tClient\tPassport\nSYNTHETIC BATCH ONE\tFILIPINO\tWELDER\tDEMO CLIENT\tBATCH001\nSYNTHETIC BATCH TWO\tEGYPTIAN\tTECHNICIAN\t\tBATCH002';
+   await page.locator('#bac_pasteArea').fill(correct);
+   await page.locator('#bac_previewBtn').click();
+   assert.match(await page.locator('#bac_previewSummary').innerText(),/2 candidate\(s\) recognized/);
+   assert.equal(await page.locator('#bac_confirmBtn').isEnabled(),true);
+   await page.locator('#bac_confirmBtn').click();
+   await page.waitForFunction(()=>document.querySelector('#modalOverlay')?.style.display==='none',{},{timeout:15000});
+   await page.waitForFunction(()=>window.DB.recruitmentCases.filter(c=>/^SYNTHETIC BATCH/.test(c.name)).length===2);
+   const imported=await page.evaluate(()=>window.DB.recruitmentCases.filter(c=>/^SYNTHETIC BATCH/.test(c.name)).map(c=>({client:c.client,passport:c.passport})));
+   assert.deepEqual(imported,[{client:'DEMO CLIENT',passport:'BATCH001'},{client:'DEMO CLIENT',passport:'BATCH002'}]);
+   assert.equal(await page.evaluate(()=>window.DB.recruitmentCases.length),countBeforeAdd+2,
+     'batch import is one confirmed two-row addition, not duplicate retries');
+
    await page.locator('#ctRows [data-ct-ordinal]').first().click();
    await page.waitForSelector('#ctEditApplicant:visible');
    await page.locator('#ctEditApplicant').click();
