@@ -14,12 +14,13 @@ const {chromium}=require('playwright');
    clients:[],aliases:[],contacts:[],workUnits:[],requests:[],requestLines:[],
    agencies:[],sourcing:[],interviews:[],requestHistory:[]
   };
-  let active=null,verified=true,canWrite=true,seq=100;
+  let active=null,verified=true,canWrite=true,failNextRead=false,seq=100;
   const audit=[];
   const copy=x=>JSON.parse(JSON.stringify(x));
   const rpc=async(name,args)=>{
     if(!active||!verified)return{error:{message:'Not verified by staging server'}};
     if(name==='hrms_phase3_catalog'){
+      if(failNextRead){failNextRead=false;return {error:{code:'PGRST502',message:'Simulated post-save refresh failure'}};}
       audit.push({kind:'catalog'});
       return{data:copy(data),error:null};
     }
@@ -55,6 +56,7 @@ const {chromium}=require('playwright');
     data,audit,
     setAccess(x){verified=x},
     setWrites(x){canWrite=x},
+    failOneRead(){failNextRead=true},
     count(){return audit.filter(x=>x.kind==='command').length}
   };
  });
@@ -96,6 +98,23 @@ const {chromium}=require('playwright');
  assert.equal(check.requests[0].client_id,client.id);
  assert.equal(check.requests[0].status,'draft');
 
+ // Confirmed write + failed readback is STILL saved. The Save button must
+ // remain locked until a fresh verified catalog is fetched (no double insert).
+ await page.waitForFunction(()=>document.querySelector('#p3Save')?.disabled===false);
+ await page.locator('#p3Action').selectOption('agency.create');
+ await page.locator('#p3field-agencyCode').fill('AG-SYN-SAVED');
+ await page.locator('#p3field-legalName').fill('Synthetic Saved Agency');
+ await page.locator('#p3field-country').fill('Philippines');
+ await page.evaluate(()=>window.__p3Fixture.failOneRead());
+ await page.locator('#p3Save').click();
+ await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Saved confirmed; list refresh failed'));
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),3,'One confirmed agency save');
+ assert.equal(await page.locator('#p3Save').isDisabled(),true,'Unverified refresh blocks a second submission');
+ await page.locator('#p3Refresh').click();
+ await page.waitForFunction(()=>window.SafwatHrmsPhase3Staging.getStatus().authenticated &&
+   document.querySelector('#p3Save')?.disabled===false);
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.data.agencies.length),1,
+   'Refresh does not create another agency');
  await page.locator('#p3Action').selectOption('agency.create');
  await page.locator('#p3field-agencyCode').fill('AG-SYN-01');
  await page.locator('#p3field-legalName').fill('Synthetic PH Agency');
@@ -103,8 +122,10 @@ const {chromium}=require('playwright');
  await page.evaluate(()=>window.__p3Fixture.setWrites(false));
  await page.locator('#p3Save').click();
  await page.waitForFunction(()=>document.querySelector('#p3SaveStatus')?.textContent?.includes('Not confirmed'));
- assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),2,
+ assert.equal(await page.evaluate(()=>window.__p3Fixture.count()),3,
    'Rejected database save must not report confirmation or mutate rows');
+ assert.equal(await page.locator('#p3Save').isDisabled(),true,
+   'Unconfirmed write must block retry before verified refresh');
  assert.equal(await page.locator('#p3field-legalName').inputValue(),'Synthetic PH Agency',
    'Failed save must retain unsaved draft');
 
@@ -123,6 +144,6 @@ const {chromium}=require('playwright');
  assert.equal(await page.locator('#p3Workspace').isVisible(),false);
  assert.equal(await page.locator('#p3Password').inputValue(),'');
  assert.deepEqual(errs,[],'No uncaught JavaScript errors');
- console.log('Phase 3 staging Chromium PASS: authenticated catalog, independent client/request saves, rejected write preserved, revocation and sign-out isolation.');
+ console.log('Phase 3 staging Chromium PASS: confirmed write/readback failure separated, no duplicate writes, verified refresh required, rejected save preserved, revocation and sign-out isolation.');
  await browser.close();
 })().catch(e=>{console.error(e);process.exitCode=1});
