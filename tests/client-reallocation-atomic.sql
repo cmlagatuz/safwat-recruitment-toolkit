@@ -135,9 +135,9 @@ BEGIN
  EXCEPTION WHEN check_violation THEN NULL;END;
  IF (SELECT revision FROM public.workspace_state WHERE id=1)<>23 OR (SELECT count(*) FROM public.audit_events)<>3
  THEN RAISE EXCEPTION 'Failed correction advanced revision or added audit';END IF;
- item:='[{"kind":"case","rowNo":103,"id":"RC-DEPLOYED","fromClient":"TARGET"}]'::jsonb;
+ item:='[{"kind":"case","rowNo":101,"id":"RC-DEST","fromClient":"SOURCE"}]'::jsonb;
  BEGIN
-  PERFORM public.safwat_reallocate_clients(23,item,'TARGET','Forged original client attempt');
+  PERFORM public.safwat_reallocate_clients(23,item,'SOURCE','Forged original client attempt');
   RAISE EXCEPTION 'Forged case Client accepted';
  EXCEPTION WHEN serialization_failure THEN NULL;END;
  item:='[{"kind":"visa","rowNo":102,"id":"VR-LINK","fromClient":"TARGET"}]'::jsonb;
