@@ -9,6 +9,7 @@ on:
       - 'docs/HRMS_PHASE3_SCOPED_ACCESS_STAGING.sql'
       - 'docs/HRMS_PHASE3_ACCESS_REVOCATION_STAGING.sql'
       - 'docs/HRMS_PHASE3_INTERVIEW_OUTCOME_STAGING.sql'
+      - 'docs/HRMS_PHASE3_ADMIN_ROSTER_STAGING.sql'
       - 'tests/hrms-phase3-scoped.sql'
       - 'docs/HRMS_PHASE2_STAGING_SCHEMA.sql'
       - 'tests/hrms-phase3-staging.sql'
@@ -42,7 +43,7 @@ jobs:
           PGPASSWORD: synthetic_fixture_only
         run: |
           set -euo pipefail
-          for path in tests/hrms-phase2-bootstrap.sql docs/HRMS_PHASE2_STAGING_SCHEMA.sql docs/HRMS_PHASE3_STAGING_EXTENSION.sql tests/hrms-phase3-staging.sql docs/HRMS_PHASE3_AUTHENTICATED_API_STAGING.sql docs/HRMS_PHASE3_CLIENT_EVIDENCE_STAGING.sql docs/HRMS_PHASE3_SCOPED_ACCESS_STAGING.sql docs/HRMS_PHASE3_ACCESS_REVOCATION_STAGING.sql docs/HRMS_PHASE3_INTERVIEW_OUTCOME_STAGING.sql tests/hrms-phase3-authenticated.sql tests/hrms-phase3-scoped.sql; do
+          for path in tests/hrms-phase2-bootstrap.sql docs/HRMS_PHASE2_STAGING_SCHEMA.sql docs/HRMS_PHASE3_STAGING_EXTENSION.sql tests/hrms-phase3-staging.sql docs/HRMS_PHASE3_AUTHENTICATED_API_STAGING.sql docs/HRMS_PHASE3_CLIENT_EVIDENCE_STAGING.sql docs/HRMS_PHASE3_SCOPED_ACCESS_STAGING.sql docs/HRMS_PHASE3_ACCESS_REVOCATION_STAGING.sql docs/HRMS_PHASE3_INTERVIEW_OUTCOME_STAGING.sql docs/HRMS_PHASE3_ADMIN_ROSTER_STAGING.sql tests/hrms-phase3-authenticated.sql tests/hrms-phase3-scoped.sql; do
             docker run --rm --network host -v "$PWD":/work -w /work \
               -e PGPASSWORD postgres:17 \
               psql -h 127.0.0.1 -U postgres -d hrms_phase3 -v ON_ERROR_STOP=1 -f "$path"
