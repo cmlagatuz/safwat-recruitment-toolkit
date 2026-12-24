@@ -8,7 +8,7 @@ const STAGING_URL='https://xrcdzupcjydowwdilmlh.supabase.co';
 const STAGING_KEY='sb_publishable_soDJ8pV14e2iiMYHQ5m-Tw_9HyGhvBX';
 const api=root.SafwatHrmsPhase3Core;
 if(!api)throw Error('Phase 3 validation module unavailable');
-const state={db:null,catalog:null,tab:'clients',userId:null,busy:false,needsVerifiedRefresh:false,mode:null,role:null,selectedClient:null,allowedClients:[]};
+const state={db:null,catalog:null,tab:'clients',userId:null,busy:false,needsVerifiedRefresh:false,needsAccessRefresh:false,mode:null,role:null,selectedClient:null,allowedClients:[]};
 const kind={
  clients:[['code','client_code'],['name','legal_name'],['status','status']],
  aliases:[['recorded label','legacy_label'],['source','source'],['review','review_status'],['legal client','client_id']],
@@ -28,10 +28,10 @@ const fields={
  'contact.create':[['clientId','Verified client','clients',true],['name','Contact name','text',true],['jobTitle','Job title','text',false],['email','Email','email',false],['phone','Phone','tel',false]],
  'request.create':[['clientId','Verified client','clients',true],['requestNumber','Request reference','text',true],['workUnitId','Work unit (optional)','workUnits',false],['requestedOn','Requested date','date',true]],
  'line.create':[['requestId','Draft manpower request','requests',true],['positionTitle','Requested position','text',true],['nationalityRequirement','Nationality requirement','text',false],['quantity','Requested quantity','number',true]],
- 'request.transition':[['requestId','Manpower request','requests',true],['to','New status','choices:submitted|approved|draft|cancelled|fulfilled',true],['evidenceRef','Approval / decision evidence','text',false]],
+ 'request.transition':[['requestId','Manpower request','requests',true],['to','New status','choices:submitted|approved|draft|cancelled',true],['evidenceRef','Decision evidence / reference','text',true]],
  'agency.create':[['agencyCode','Agency code','text',true],['legalName','Agency legal name','text',true],['country','Country','text',true]],
  'sourcing.create':[['requestLineId','Requisition position','requestLines',true],['agencyId','Agency (optional)','agencies',false],['caseRowNo','Verified existing recruitment process row (optional)','number',false],['evidenceRef','Approved client mapping evidence (if linked)','text',false],['status','Sourcing status','choices:proposed|verified',true]],
- 'interview.create':[['sourcingEventId','Verified sourcing event','sourcing',true],['startsAt','Interview start with timezone, e.g. 2027-01-05T11:00:00+03:00','text',true],['durationMinutes','Duration in minutes','number',true]],
+ 'interview.create':[['sourcingEventId','Verified sourcing event','sourcing',true],['startsAt','Interview start (Saudi Arabia time)','datetime-local',true],['durationMinutes','Duration in minutes','number',true]],
  'interview.transition':[['interviewId','Scheduled interview','interviews',true],['to','Interview outcome','choices:completed|cancelled|no_show',true],['evidenceRef','Decision evidence/reference','text',true]]
 };
 function status(id,message,error=false){const el=$(id);el.textContent=message;el.style.color=error?'#9b1c1c':'#126154'}
@@ -39,7 +39,7 @@ function el(tag,text){const n=root.document.createElement(tag);if(text!==undefin
 function text(v){return String(v??'—')}
 function rows(name){return Array.isArray(state.catalog?.[name])?state.catalog[name]:[]}
 function allowed(){return !!state.db&&!!state.userId&&!!state.catalog}
-function lock(b){state.busy=b;['p3Save','p3Refresh','p3SignIn','p3SignOut','p3Grant','p3ClientSelect'].forEach(id=>{if($(id))$(id).disabled=b||(id==='p3Save'&&state.needsVerifiedRefresh)})}
+function lock(b){state.busy=b;['p3Save','p3Refresh','p3SignIn','p3SignOut','p3Grant','p3ClientSelect'].forEach(id=>{if($(id))$(id).disabled=b||(id==='p3Save'&&state.needsVerifiedRefresh)||(id==='p3Grant'&&state.needsAccessRefresh)})}
 async function supa(){
  if(state.db)return state.db;
  if(!root.supabase?.createClient)throw Error('Supabase SDK unavailable; check your network connection.');
@@ -84,7 +84,7 @@ async function catalog(){
  if(!data||!Array.isArray(data.clients)||!Array.isArray(data.requests))
    throw Error('Server did not confirm a valid authorized Phase 3 catalog.');
  state.userId=user.id;state.mode=mode;state.role=role;state.selectedClient=selected;
- state.allowedClients=clients;state.catalog=data;state.needsVerifiedRefresh=false;
+ state.allowedClients=clients;state.catalog=data;state.needsVerifiedRefresh=false;state.needsAccessRefresh=false;
  if(mode==='scoped'&&state.tab==='aliases')state.tab='clients';
  $('p3Workspace').hidden=false;$('p3SignOut').hidden=false;
  status('p3Session','Approved staging session • '+user.email+' • '+(mode==='admin'?'administrator':role+' / reviewed client only'));
@@ -111,7 +111,7 @@ async function switchClient(clientId){
  finally{lock(false)}
 }
 function privateReset(message){
- state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];state.needsVerifiedRefresh=false;
+ state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];state.needsVerifiedRefresh=false;state.needsAccessRefresh=false;
  $('p3Workspace').hidden=true;
  $('p3SignOut').hidden=true;
  $('p3ScopeSection').hidden=true;$('p3AccessSection').hidden=true;
@@ -124,9 +124,10 @@ function privateReset(message){
  status('p3SaveStatus','No pending changes.');
  status('p3AccessStatus','No staff access changes.');
 }
-function render(){
+function render(rebuildForm=true){
  if(!allowed())return;
  $('p3Save').disabled=state.busy||state.needsVerifiedRefresh;
+ $('p3Grant').disabled=state.busy||state.needsAccessRefresh;
  const scoped=state.mode==='scoped',reader=scoped&&state.role==='viewer';
  $('p3ScopeSection').hidden=!scoped;
  $('p3AccessSection').hidden=scoped;
@@ -136,6 +137,33 @@ function render(){
  if(scoped)clientPicker.value=state.selectedClient;
  accessPicker.replaceChildren(new Option('Select verified legal client',''),
    ...state.allowedClients.map(c=>new Option(c.client_code+' — '+c.legal_name,c.id)));
+ if(!scoped){
+  const people=Array.isArray(state.catalog.staff)?state.catalog.staff:[];
+  const userSelect=$('p3AccessUser');
+  userSelect.replaceChildren(new Option(people.length?'Select existing staff member':'No verified staff accounts yet',''));
+  for(const staff of people){
+   userSelect.append(new Option(staff.email+' — '+staff.role+
+     (staff.disabled?' (disabled; revoke only)':''),staff.id));
+  }
+  const memberships=Array.isArray(state.catalog.memberships)?state.catalog.memberships:[];
+  const wrap=$('p3Memberships');wrap.replaceChildren();
+  if(!memberships.length)wrap.append(el('p','No recorded client-access grants.'));
+  else{
+   const table=el('table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
+   for(const label of ['Staff','Client','Permission','Status'])head.append(el('th',label));
+   thead.append(head);
+   for(const item of memberships.slice(0,100)){
+    const line=el('tr');
+    const staff=people.find(p=>p.id===item.staff_id);
+    const client=state.allowedClients.find(c=>c.id===item.client_id);
+    for(const v of [staff?.email||item.staff_id,client?.legal_name||item.client_id,
+       item.access_level,item.revoked_at?'Revoked':'Active'])line.append(el('td',v));
+    tbody.append(line);
+   }
+   table.append(thead,tbody);wrap.append(table);
+   if(memberships.length>100)wrap.append(el('p','Showing 100 recorded grant episodes; use admin audit for full history.'));
+  }
+ }
  const adminOnly=new Set(['client.create','alias.review','agency.create']);
  for(const option of $('p3Action').options){
   option.hidden=scoped&&adminOnly.has(option.value);
@@ -166,13 +194,23 @@ function render(){
   body.append(line);
  }
  $('p3RecordInfo').textContent=visible.length+' of '+rows(state.tab).length+' verified '+state.tab+' records'+(visible.length>250?' (first 250 shown)':'');
- buildFields();
+ if(rebuildForm)buildFields();
 }
-function options(name){
+function requestTargets(req){
+ if(!req)return [];
+ const editorOnly=state.mode==='scoped';
+ if(req.status==='draft')return ['submitted','cancelled'];
+ if(req.status==='submitted')return editorOnly?['draft','cancelled']:['draft','approved','cancelled'];
+ if(req.status==='approved'&&!editorOnly)return ['cancelled'];
+ return []; // Fulfilled requires independently verified Phase 4 employee assignments.
+}
+function options(name,action){
  const catalogOptions={
   clients:rows('clients').filter(x=>x.status==='active').map(x=>[x.id,x.client_code+' — '+x.legal_name]),
   workUnits:rows('workUnits').map(x=>[x.id,x.unit_code+' — '+x.display_name]),
-  requests:rows('requests').map(x=>[x.id,x.request_number+' — '+x.status]),
+  requests:rows('requests').filter(x=>action==='line.create'?x.status==='draft':
+    action==='request.transition'?requestTargets(x).length>0:true)
+    .map(x=>[x.id,x.request_number+' — '+x.status]),
   requestLines:rows('requestLines').map(x=>[x.id,x.position_title+' × '+x.quantity]),
   agencies:rows('agencies').filter(x=>x.status==='active').map(x=>[x.id,x.agency_code+' — '+x.legal_name]),
   sourcing:rows('sourcing').filter(x=>x.status==='verified').map(x=>[x.id,x.request_line_id]),
@@ -190,12 +228,13 @@ function buildFields(){
   if(type.startsWith('choices:')||['clients','workUnits','requests','requestLines','agencies','sourcing','interviews'].includes(type)){
    input=el('select');
    input.append(new Option(required?'Select a verified record':'— None —',''));
-   const list=type.startsWith('choices:')?type.slice(8).split('|').map(v=>[v,v]):options(type);
+   const list=type.startsWith('choices:')?type.slice(8).split('|').map(v=>[v,v]):options(type,action);
    for(const [value,display] of list)input.append(new Option(display,value));
   }else{
    input=el('input');
    input.type=type;
    if(type==='number')input.min='1';
+   if(type==='datetime-local')input.step='60';
    if(type==='date'){
     const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
     const part=k=>parts.find(p=>p.type===k)?.value;
@@ -204,9 +243,20 @@ function buildFields(){
   }
   input.name=name;input.required=required;input.id='p3field-'+name;
   if(type==='number')input.step='1';
-  if(type==='text'&&name==='startsAt')input.placeholder='2027-01-05T11:00:00+03:00';
+  if(type==='datetime-local')input.title='Saudi Arabia local time (UTC+03:00); saved with time zone';
   if(type==='text')input.maxLength=250;
   wrapper.append(input);form.append(wrapper);
+ }
+ if(action==='request.transition'){
+  const request=$('p3field-requestId'),target=$('p3field-to');
+  const sync=()=>{
+   const req=rows('requests').find(x=>x.id===request.value);
+   const targets=requestTargets(req);
+   target.replaceChildren(new Option('Select permitted next stage',''),
+     ...targets.map(x=>new Option(x,x)));
+   target.disabled=!targets.length;
+  };
+  request.addEventListener('change',sync);sync();
  }
 }
 function values(){
@@ -215,6 +265,11 @@ function values(){
   let v=input.value.trim();
   if(!v)continue;
   if(input.type==='number'){v=Number(v);if(!Number.isSafeInteger(v))throw Error('Enter a whole number for '+input.name);}
+  if(input.type==='datetime-local'){
+   // Saudi Arabia has fixed UTC+03:00; never store a browser-local naive timestamp.
+   v=v.length===16?v+':00+03:00':v+'+03:00';
+   if(!Number.isFinite(Date.parse(v)))throw Error('Select a valid Saudi Arabia interview date and time.');
+  }
   out[input.name]=v;
  }
  return out;
@@ -245,6 +300,7 @@ function prevalidate(action,v){
    if(!line)throw Error('Choose a verified requisition position');
    // Verify reviewed alias evidence for case links server side;
    // frontend does not rely on client-provided mappings.
+   if(v.status==='verified'&&!v.caseRowNo)throw Error('Verified sourcing requires an identified existing recruitment process and approved mapping.');
    api.sourcing({...v,approvedClientMappingEvidence:v.evidenceRef},requests,lines,agencies,actor);
    break;
   }
@@ -338,9 +394,9 @@ $('p3Refresh').addEventListener('click',async()=>{
 });
 $('p3Tabs').addEventListener('click',e=>{
  const tab=e.target?.dataset?.p3Tab;if(!tab||!kind[tab])return;
- state.tab=tab; $('p3Search').value='';render();
+ state.tab=tab; $('p3Search').value='';render(false);
 });
-$('p3Search').addEventListener('input',()=>{if(allowed())render()});
+$('p3Search').addEventListener('input',()=>{if(allowed())render(false)});
 $('p3ClientSelect').addEventListener('change',e=>{
  switchClient(e.target.value).catch(err=>privateReset('Client access denied: '+err.message));
 });
