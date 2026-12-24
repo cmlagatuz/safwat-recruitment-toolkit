@@ -118,6 +118,7 @@ function privateReset(message){
  $('p3TableHead').replaceChildren();$('p3TableBody').replaceChildren();
  $('p3Counts').replaceChildren();$('p3CommandFields').replaceChildren();
  $('p3ClientSelect').replaceChildren();$('p3AccessClient').replaceChildren();
+ $('p3AccessUser').replaceChildren();$('p3Memberships').replaceChildren();
  $('p3Search').value='';
  $('p3Password').value='';
  status('p3Session',message);
@@ -133,6 +134,7 @@ function render(rebuildForm=true){
  $('p3AccessSection').hidden=scoped;
  $('p3CommandSection').hidden=reader;
  const clientPicker=$('p3ClientSelect'),accessPicker=$('p3AccessClient');
+ const priorUser=$('p3AccessUser').value,priorAccessClient=accessPicker.value;
  clientPicker.replaceChildren(...state.allowedClients.map(c=>new Option(c.client_code+' — '+c.legal_name,c.id)));
  if(scoped)clientPicker.value=state.selectedClient;
  accessPicker.replaceChildren(new Option('Select verified legal client',''),
@@ -145,6 +147,8 @@ function render(rebuildForm=true){
    userSelect.append(new Option(staff.email+' — '+staff.role+
      (staff.disabled?' (disabled; revoke only)':''),staff.id));
   }
+  if(people.some(p=>p.id===priorUser))userSelect.value=priorUser;
+  if(state.allowedClients.some(c=>c.id===priorAccessClient))accessPicker.value=priorAccessClient;
   const memberships=Array.isArray(state.catalog.memberships)?state.catalog.memberships:[];
   const wrap=$('p3Memberships');wrap.replaceChildren();
   if(!memberships.length)wrap.append(el('p','No recorded client-access grants.'));
@@ -402,25 +406,48 @@ $('p3ClientSelect').addEventListener('change',e=>{
 });
 $('p3AccessForm').addEventListener('submit',async e=>{
  e.preventDefault();
- if(!allowed()||state.mode!=='admin'||state.busy)return;
- const userId=$('p3AccessUser').value.trim(),clientId=$('p3AccessClient').value;
+ if(!allowed()||state.mode!=='admin'||state.busy||state.needsAccessRefresh)return;
+ const userId=$('p3AccessUser').value,clientId=$('p3AccessClient').value;
  const action=$('p3AccessLevel').value,evidence=$('p3AccessEvidence').value.trim();
- if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)
-  ||!state.allowedClients.some(c=>c.id===clientId)||evidence.length<3)
-  return status('p3AccessStatus','Invalid staff UUID, verified client or evidence reference.',true);
+ const people=Array.isArray(state.catalog.staff)?state.catalog.staff:[];
+ if(!people.some(p=>p.id===userId)||!state.allowedClients.some(c=>c.id===clientId)||
+    evidence.length<3||evidence.length>250){
+  status('p3AccessStatus','Choose an existing verified staff account, client and approval reference (3–250 characters).',true);
+  return;
+ }
+ const choice=people.find(p=>p.id===userId);
+ if(action!=='revoke'&&(choice.disabled||choice.approval_status!=='approved'||
+   !['viewer','editor'].includes(choice.role)||action==='editor'&&choice.role!=='editor')){
+  status('p3AccessStatus','Only approved active editors/viewers can receive new grants. Revocation remains available.',true);
+  return;
+ }
  lock(true);
  status('p3AccessStatus','Checking verified account and saving authorization — not confirmed.');
+ let attempted=false,confirmed=false;
  try{
   const actor=await verifiedUser();
   if(actor.id!==state.userId)throw Error('Session changed before approval');
-  const reply=errorOf(await state.db.rpc('hrms_phase3_manage_access',{
+  attempted=true;
+  const reply=errorOf(await timedRpc(state.db.rpc('hrms_phase3_manage_access',{
     p_user_id:userId,p_client_id:clientId,p_level:action,p_evidence_ref:evidence
-  }),'Client access decision rejected');
-  if(reply?.confirmed!==true)throw Error('Server did not confirm staff scope decision');
-  status('p3AccessStatus','Confirmed '+action+' • '+clientId+' • evidence saved with server actor');
+  }),35000,'Access decision acknowledgement'),'Client access decision rejected');
+  if(reply?.confirmed!==true||!reply.id)throw Error('Server did not confirm staff scope decision');
+  confirmed=true;state.needsAccessRefresh=true;
+  status('p3AccessStatus','Confirmed '+action+' for '+choice.email+'; updating verified permissions.');
   $('p3AccessEvidence').value='';
- }catch(err){status('p3AccessStatus','Not confirmed: '+err.message,true)}
- finally{lock(false)}
+  try{
+   await timedRpc(catalog(),15000,'Staff permissions refresh');
+   status('p3AccessStatus','Confirmed '+action+' for '+choice.email+'. Current permission register refreshed.');
+  }catch(readError){
+   status('p3AccessStatus','Decision confirmed, but permission refresh failed: '+readError.message+
+     '. Click Refresh verified records before another access change.',true);
+  }
+ }catch(err){
+  if(attempted&&!confirmed)state.needsAccessRefresh=true;
+  status('p3AccessStatus',attempted?
+    'Decision not confirmed; it may already have applied. Refresh the permission register before retrying. '+err.message:
+    'Not saved: '+err.message,true);
+ }finally{lock(false)}
 });
 $('p3Action').addEventListener('change',buildFields);
 $('p3CommandForm').addEventListener('submit',async e=>{
@@ -439,6 +466,11 @@ root.addEventListener('pageshow',()=>{
 });
 root.addEventListener('beforeunload',()=>{state.catalog=null;state.userId=null});
 privateReset('Staging sign-in required. No business records shown.');
+// Existing sessions are restored ONLY after a fresh GoTrue identity check and
+// the signed-in server-side role/catalog authorization. No cached row is shown.
+supa().then(()=>verifiedUser()).then(async user=>{
+ if(!state.userId&&user?.id)await catalog();
+}).catch(()=>{});
 root.SafwatHrmsPhase3Staging=Object.freeze({
  getStatus:()=>Object.freeze({authenticated:allowed(),mode:state.mode,role:state.role,clientId:state.selectedClient,tab:state.tab,records:rows(state.tab).length}),
  refresh:()=>catalog()
