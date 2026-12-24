@@ -1,0 +1,43 @@
+name: Atomic Client correction simulated PostgreSQL
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261224060000_atomic_client_reallocation.sql'
+      - 'tests/client-reallocation-atomic.sql'
+      - 'tests/client-reallocation.test.js'
+      - 'public/js/client-reallocation-core.js'
+      - 'public/js/client-reallocation.js'
+      - '.github/workflows/client-reallocation-validation.yml'
+permissions:
+  contents: read
+jobs:
+  postgres17:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: client_correction_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d client_correction_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Simulate 100 visas, 100 recruitment cases and safe linked pairs in rollback-only PostgreSQL 17
+        run: |
+          set -euo pipefail
+          docker run --rm --network host -v "$PWD":/work -w /work \
+            -e PGPASSWORD=synthetic_fixture_only postgres:17 \
+            psql -h 127.0.0.1 -U postgres -d client_correction_test \
+              -v ON_ERROR_STOP=1 -f tests/client-reallocation-atomic.sql
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node tests/client-reallocation.test.js
