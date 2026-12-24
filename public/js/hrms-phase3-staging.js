@@ -120,6 +120,8 @@ function privateReset(message){
  $('p3ClientSelect').replaceChildren();$('p3AccessClient').replaceChildren();
  $('p3AccessUser').replaceChildren();$('p3Memberships').replaceChildren();
  $('p3Search').value='';
+ $('p3AccessUser').value='';$('p3AccessClient').value='';
+ $('p3AccessEvidence').value='';$('p3AccessLevel').value='viewer';
  $('p3Password').value='';
  status('p3Session',message);
  status('p3SaveStatus','No pending changes.');
