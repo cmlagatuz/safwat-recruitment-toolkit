@@ -74,13 +74,15 @@
    <h2>Approve scoped staff membership</h2>
    <p>Administrator-only. The target must already be an approved verified account in staging. Every grant or revocation records review evidence.</p>
    <form id="p3AccessForm" class="fields">
-    <label>Verified staff User ID<input type="text" id="p3AccessUser" required placeholder="Staff UUID" autocomplete="off"></label>
+    <label>Verified staff account<select id="p3AccessUser" required aria-label="Verified staff member"><option value="">No verified staff accounts yet</option></select></label>
     <label>Reviewed canonical client<select id="p3AccessClient" required></select></label>
     <label>Access action<select id="p3AccessLevel" required><option value="viewer">Viewer (read-only)</option><option value="editor">Editor</option><option value="revoke">Revoke client access</option></select></label>
     <label>Approval/revocation evidence<input type="text" id="p3AccessEvidence" required maxlength="250" placeholder="Internal approval reference"></label>
     <button type="submit" id="p3Grant">Confirm client membership</button>
    </form>
    <p id="p3AccessStatus" role="status" aria-live="assertive">No staff access changes.</p>
+   <h3>Staff client permissions</h3>
+   <div class="scroll" id="p3Memberships" aria-live="polite"><p>No recorded client-access grants.</p></div>
   </section>
  </section>
 </main>
