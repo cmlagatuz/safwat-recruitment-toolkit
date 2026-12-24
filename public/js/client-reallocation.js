@@ -80,6 +80,7 @@
    reason.placeholder='Example: Client allocation entered incorrectly; approved by [reference].';
    reason.style.cssText='width:100%;display:block;margin-top:7px;padding:10px;background:var(--surface,#fff);color:inherit;';
    reasonLabel.append(reason);d.append(reasonLabel);
+   const dirty=(()=>{try{return !!root.CLAIRE?.status?.().unsavedChanges;}catch{return false;}})();
    const warn=text('p','This is an allocation DATA CORRECTION, not an employee transfer. Deployed processes and unresolved historical links cannot be reassigned here.');
    warn.style.cssText='font-size:13px;color:#ae6020';d.append(warn);
    const result=text('div','Choose a Client to preview the exact affected records.');
@@ -89,6 +90,15 @@
    const approve=document.createElement('label');approve.style.cssText='display:block;margin:12px 0;font-size:13px';
    const check=document.createElement('input');check.type='checkbox';check.id='safwatClientCorrectionApprove';
    approve.append(check,document.createTextNode(' I reviewed this destination, linked partners, and correction reason.'));d.append(approve);
+   let acknowledgeDraft=null;
+   if(dirty){
+    const caution=document.createElement('label');caution.style.cssText='display:block;margin:12px 0;color:#ad5a23;font-weight:600;font-size:13px';
+    acknowledgeDraft=document.createElement('input');acknowledgeDraft.type='checkbox';
+    acknowledgeDraft.id='safwatCorrectionDiscardDraft';
+    caution.append(acknowledgeDraft,document.createTextNode(
+     ' I understand a previous save remains unconfirmed. This operation uses fresh server records and will discard my unrelated local draft on page refresh; I have copied anything I need to keep.'));
+    d.append(caution);
+   }
    const footer=document.createElement('div');footer.style.cssText='display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;';
    const cancel=text('button','Cancel');cancel.type='button';cancel.onclick=close;
    const save=text('button','Apply reviewed correction');save.type='button';save.id='safwatClientCorrectionSave';
@@ -110,12 +120,13 @@
       result.append(row);
      }
      if(draft.records.length>50)result.append(text('p','… plus '+(draft.records.length-50)+' more exact rows (all protected by server verification).'));
-     save.disabled=(!check.checked||reason.value.trim().length<8);
+     save.disabled=(!check.checked||reason.value.trim().length<8||(acknowledgeDraft&&!acknowledgeDraft.checked));
     }catch(err){result.append(text('p','Blocked: '+err.message));}
    };
    picker.onchange=preview;check.onchange=preview;reason.oninput=preview;
+   if(acknowledgeDraft)acknowledgeDraft.onchange=preview;
    save.onclick=async()=>{
-    if(busy||!draft||!check.checked||reason.value.trim().length<8)return;
+    if(busy||!draft||!check.checked||reason.value.trim().length<8||(acknowledgeDraft&&!acknowledgeDraft.checked))return;
     busy=true;save.disabled=true;cancel.disabled=true;
     result.append(text('p','Submitting once to Supabase; do not refresh or retry while confirmation is pending.'));
     let attempted=false;
