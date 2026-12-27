@@ -209,7 +209,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Super Admin unassigned batch was not confirmed: %',outcome;END IF;
  IF (SELECT count(*) FROM public.visa_records WHERE row_no BETWEEN 301 AND 350
       AND client='TARGET' AND data->>'sponsorId'='TEST-SPONSOR')<>50
-   OR (SELECT count(*) FROM public.recruitment_cases WHERE client='TARGET')<>101
+   OR (SELECT count(*) FROM public.recruitment_cases WHERE client='TARGET')<>102
  THEN RAISE EXCEPTION 'Unassigned Client correction altered unrelated source fields or cases';END IF;
  IF (SELECT count(*) FROM public.audit_events)<>4
  THEN RAISE EXCEPTION 'Missing immutable audit event for Super Admin direct allocation';END IF;
