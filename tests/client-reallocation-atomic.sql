@@ -186,7 +186,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Audit/event/identity invariants failed after synthetic batches';END IF;
 END;$fixture$;
 -- Patch the original guarded RPC, without modifying unrelated application tables.
-\\i supabase/migrations/20261227112000_superadmin_direct_client_correction.sql
+\i supabase/migrations/20261227112000_superadmin_direct_client_correction.sql
 -- Reproduce 50 real-world unassigned visa slots: 49 omitted Client keys
 -- and one explicit empty Client. All are synthetic and rolled back.
 SELECT pg_catalog.set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
