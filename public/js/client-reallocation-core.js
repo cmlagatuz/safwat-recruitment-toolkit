@@ -67,7 +67,8 @@
   for(const value of chosen.values()){
    const item=(value.kind==='visa'?visas:cases)[value.rowNo-1];
    if(value.fromClient===client)issues.push(value.kind+' '+value.id+' already belongs to the destination.');
-   if(!value.fromClient)issues.push(value.kind+' '+value.id+' has an empty old Client.');
+   // An unassigned source Client is a legitimate correction target. The
+   // server still checks exact row identity, original value and safe links.
    if(value.kind==='case'&&label(item.stage).toUpperCase()==='DEPLOYED')
      issues.push('Deployed process '+value.id+' needs a separately reviewed assignment transfer.');
    if(value.kind==='visa'&&item.linkedRecruitmentCaseId){
