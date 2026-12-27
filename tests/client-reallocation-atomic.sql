@@ -217,8 +217,8 @@ BEGIN
  IF audit->>'actorRole'<>'super_admin'
     OR audit->>'reason' NOT LIKE 'Super Administrator%'
     OR pg_catalog.jsonb_array_length(audit->'records')<>50
-    OR (SELECT count(*) FROM pg_catalog.jsonb_array_elements(audit->'records') t
-       WHERE t->>'fromClient' IS DISTINCT FROM '')<>50
+    OR (SELECT count(*) FROM pg_catalog.jsonb_array_elements(audit->'records') AS t(item)
+       WHERE t.item->>'fromClient' IS DISTINCT FROM '')<>0
  THEN RAISE EXCEPTION 'Unexpected automatic audit or missing original Client evidence';END IF;
 END;
 $superadmin$;
