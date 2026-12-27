@@ -73,11 +73,11 @@
      issues.push('Deployed process '+value.id+' needs a separately reviewed assignment transfer.');
    if(value.kind==='visa'&&item.linkedRecruitmentCaseId){
     const c=byId(cases,item.linkedRecruitmentCaseId,'case').r;
-    if(c.client!==value.fromClient)issues.push('Historical cross-client link for visa '+value.id);
+    if(label(c.client)!==value.fromClient)issues.push('Historical cross-client link for visa '+value.id);
    }
    if(value.kind==='case'&&item.linkedVisaId){
     const v=byId(visas,item.linkedVisaId,'visa').r;
-    if(v.client!==value.fromClient)issues.push('Historical cross-client link for process '+value.id);
+    if(label(v.client)!==value.fromClient)issues.push('Historical cross-client link for process '+value.id);
    }
   }
   if(issues.length)fail('No changes submitted. '+issues.slice(0,6).join(' '));
