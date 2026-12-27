@@ -1,9 +1,12 @@
-/* Phase 3 *isolated Supabase staging only*. No live workspace access.
- * The database RPC, not this UI, owns actor and row authorization.
+/* SAFWAT HRMS Phase 3: isolated staging or approved production staff workspace.
+ * Production reuses the existing Supabase Auth client/session and keeps server
+ * role, legal-client and audit enforcement authoritative.
  */
 (function(root){
 'use strict';
 const $=id=>root.document.getElementById(id);
+const PRODUCTION=root.SafwatHrmsPhase3Settings?.mode==='production';
+const environment=PRODUCTION?'HR Workspace':'staging';
 const STAGING_URL='https://xrcdzupcjydowwdilmlh.supabase.co';
 const STAGING_KEY='sb_publishable_soDJ8pV14e2iiMYHQ5m-Tw_9HyGhvBX';
 const api=root.SafwatHrmsPhase3Core;
@@ -42,6 +45,11 @@ function allowed(){return !!state.db&&!!state.userId&&!!state.catalog}
 function lock(b){state.busy=b;['p3Save','p3Refresh','p3SignIn','p3SignOut','p3Grant','p3ClientSelect'].forEach(id=>{if($(id))$(id).disabled=b||(id==='p3Save'&&state.needsVerifiedRefresh)||(id==='p3Grant'&&state.needsAccessRefresh)})}
 async function supa(){
  if(state.db)return state.db;
+ if(PRODUCTION){
+  if(!root.SafwatSupabase?.client)throw Error('Existing HR Workspace authentication is unavailable.');
+  state.db=await root.SafwatSupabase.client();
+  return state.db;
+ }
  if(!root.supabase?.createClient)throw Error('Supabase SDK unavailable; check your network connection.');
  state.db=root.supabase.createClient(STAGING_URL,STAGING_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'safwat-hrms-phase3-staging-v1'}});
  return state.db;
@@ -87,7 +95,7 @@ async function catalog(){
  state.allowedClients=clients;state.catalog=data;state.needsVerifiedRefresh=false;state.needsAccessRefresh=false;
  if(mode==='scoped'&&state.tab==='aliases')state.tab='clients';
  $('p3Workspace').hidden=false;$('p3SignOut').hidden=false;
- status('p3Session','Approved staging session • '+user.email+' • '+(mode==='admin'?'administrator':role+' / reviewed client only'));
+ status('p3Session','Approved '+environment+' session • '+user.email+' • '+(mode==='admin'?'administrator':role+' / reviewed client only'));
  render();
  return data;
 }
@@ -336,7 +344,7 @@ async function submit(command,data){
  if(state.busy)throw Error('A save is already in progress');
  if(state.needsVerifiedRefresh)throw Error('Refresh verified records before another save; a previous write may already be stored.');
  lock(true);
- status('p3SaveStatus','Saving to staging database — not yet confirmed.');
+ status('p3SaveStatus','Saving to '+environment+' database — not yet confirmed.');
  let attemptedWrite=false,confirmed=false;
  try{
   const user=await verifiedUser();
@@ -350,7 +358,7 @@ async function submit(command,data){
   if(saved?.confirmed!==true||!saved.id)throw Error('Database did not confirm the change');
   confirmed=true;
   state.needsVerifiedRefresh=true;
-  status('p3SaveStatus','Confirmed saved to staging • '+command+' • record '+saved.id+'. Refreshing verified records.');
+  status('p3SaveStatus','Confirmed saved to '+environment+' • '+command+' • record '+saved.id+'. Refreshing verified records.');
   const readOperation=state.mode==='admin'?'hrms_phase3_catalog':'hrms_phase3_scoped_catalog';
   try{
    const next=errorOf(await timedRpc(state.db.rpc(readOperation,
@@ -360,7 +368,7 @@ async function submit(command,data){
    state.catalog=next;
    state.needsVerifiedRefresh=false;
    render();
-   status('p3SaveStatus','Confirmed saved to staging • '+command+' • record '+saved.id);
+   status('p3SaveStatus','Confirmed saved to '+environment+' • '+command+' • record '+saved.id);
   }catch(readError){
    // Never recast a confirmed database write as an unconfirmed save. Leave
    // the prior list visible but block duplicate writes until verified reload.
@@ -388,11 +396,11 @@ $('p3AuthForm').addEventListener('submit',async e=>{
   errorOf(res,'Sign-in rejected');
   $('p3Password').value='';
   lock(false);await catalog();
- }catch(err){privateReset('Staging access denied: '+err.message);lock(false)}
+ }catch(err){privateReset('Access denied: '+err.message);lock(false)}
 });
 $('p3SignOut').addEventListener('click',async()=>{
  if(state.busy)return;lock(true);
- try{await state.db?.auth.signOut()}catch(_){}finally{privateReset('Signed out. Staging data cleared.');lock(false)}
+ try{await state.db?.auth.signOut()}catch(_){}finally{privateReset('Signed out. Client management data cleared.');lock(false)}
 });
 $('p3Refresh').addEventListener('click',async()=>{
  if(state.busy)return;lock(true);
@@ -464,10 +472,10 @@ $('p3CommandForm').addEventListener('submit',async e=>{
  }catch(err){if(!String($('p3SaveStatus').textContent).startsWith('Not confirmed:'))status('p3SaveStatus','Not saved: '+err.message,true)}
 });
 root.addEventListener('pageshow',()=>{
- if(!state.userId){privateReset('Staging sign-in required. No business records shown.')}
+ if(!state.userId){privateReset('Verified staff sign-in required. No client records shown.')}
 });
 root.addEventListener('beforeunload',()=>{state.catalog=null;state.userId=null});
-privateReset('Staging sign-in required. No business records shown.');
+privateReset('Verified staff sign-in required. No client records shown.');
 // Existing sessions are restored ONLY after a fresh GoTrue identity check and
 // the signed-in server-side role/catalog authorization. No cached row is shown.
 supa().then(()=>verifiedUser()).then(async user=>{
