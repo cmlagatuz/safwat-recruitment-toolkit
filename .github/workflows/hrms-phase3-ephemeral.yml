@@ -17,6 +17,7 @@ on:
       - '.github/workflows/hrms-phase3-ephemeral.yml'
       - 'supabase/migrations/20261227084000_hrms_phase3_safe_recruitment_clients.sql'
       - 'tests/hrms-phase3-production-preflight.sql'
+      - 'tests/hrms-phase3-production-bootstrap.sql'
       - 'tests/hrms-phase3-production-guard.sql'
 permissions:
   contents: read
@@ -59,7 +60,7 @@ jobs:
           set -euo pipefail
           docker run --rm --network host -e PGPASSWORD postgres:17 \
             createdb -h 127.0.0.1 -U postgres hrms_phase3_compat
-          for path in tests/hrms-phase2-bootstrap.sql tests/hrms-phase3-production-preflight.sql supabase/migrations/20261227084000_hrms_phase3_safe_recruitment_clients.sql tests/hrms-phase3-production-guard.sql; do
+          for path in tests/hrms-phase3-production-bootstrap.sql tests/hrms-phase3-production-preflight.sql supabase/migrations/20261227084000_hrms_phase3_safe_recruitment_clients.sql tests/hrms-phase3-production-guard.sql; do
             docker run --rm --network host -v "$PWD":/work -w /work \
               -e PGPASSWORD postgres:17 \
               psql -h 127.0.0.1 -U postgres -d hrms_phase3_compat -v ON_ERROR_STOP=1 -f "$path"
