@@ -38,4 +38,21 @@ assert.throws(()=>core.buildPlan(linked,[{kind:'visa',id:'VR-000001'}],'TARGET')
 linked.data.recruitmentCases[0].client='SOURCE';
 linked.data.visaRecords[0].id='VR-DEST'; // duplicate and wrong legacy reference
 assert.throws(()=>core.buildPlan(linked,[{kind:'case',id:'RC-000001'}],'TARGET'),/missing or ambiguous/);
+const unassigned=make();
+for(const item of unassigned.data.visaRecords.slice(0,50))delete item.client;
+const blankBatch=core.buildPlan(unassigned,
+ unassigned.data.visaRecords.slice(0,50).map(x=>({kind:'visa',id:x.id})),'TARGET');
+assert.equal(blankBatch.visaCount,50);
+assert.equal(blankBatch.caseCount,0);
+assert.ok(blankBatch.records.every(x=>x.fromClient===''),
+ 'missing old Client is a valid unassigned allocation, not a blocker');
+const linkedUnassigned=make();
+linkedUnassigned.data.visaRecords[0].client=null;
+linkedUnassigned.data.recruitmentCases[0].client='';
+linkedUnassigned.data.visaRecords[0].linkedRecruitmentCaseId='RC-000001';
+linkedUnassigned.data.recruitmentCases[0].linkedVisaId='VR-000001';
+const blankLink=core.buildPlan(linkedUnassigned,[{kind:'visa',id:'VR-000001'}],'TARGET');
+assert.equal(blankLink.records.length,2);
+assert.ok(blankLink.records.every(x=>x.fromClient===''));
+
 console.log('100 visa + 100 recruitment Client correction planner PASS: exact positions, linked auto-pairing, deployed/cross-client denial, no local mutations.');

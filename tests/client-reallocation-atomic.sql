@@ -185,5 +185,59 @@ BEGIN
     OR (SELECT sum(pg_catalog.jsonb_array_length(data->'records')) FROM public.audit_events)<>202
  THEN RAISE EXCEPTION 'Audit/event/identity invariants failed after synthetic batches';END IF;
 END;$fixture$;
+-- Patch the original guarded RPC, without modifying unrelated application tables.
+\i supabase/migrations/20261227112000_superadmin_direct_client_correction.sql
+-- Reproduce 50 real-world unassigned visa slots: 49 omitted Client keys
+-- and one explicit empty Client. All are synthetic and rolled back.
+SELECT pg_catalog.set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.visa_records(row_no,data)
+ SELECT 300+n,pg_catalog.jsonb_build_object('id','VR-UNASSIGNED-'||n,
+ 'statusVisa','ALLOCATED','sponsorId','TEST-SPONSOR')
+ FROM pg_catalog.generate_series(1,50) n;
+UPDATE public.visa_records SET data=data||'{"client":""}'::jsonb WHERE row_no=301;
+DO $superadmin$
+DECLARE items jsonb; outcome jsonb; audit jsonb;
+BEGIN
+ IF (SELECT count(*) FROM public.visa_records WHERE row_no BETWEEN 301 AND 350 AND (client IS NULL OR client=''))<>50
+ THEN RAISE EXCEPTION 'Synthetic blank-Client fixture incorrect';END IF;
+ SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+   'kind','visa','rowNo',v.row_no,'id',v.visa_id,'fromClient','') ORDER BY v.row_no)
+ INTO items FROM public.visa_records v WHERE v.row_no BETWEEN 301 AND 350;
+ outcome:=public.safwat_reallocate_clients(23,items,'TARGET',NULL);
+ IF outcome->>'confirmed'<>'true' OR (outcome->>'changed')::integer<>50
+    OR (outcome->>'revision')::integer<>24
+ THEN RAISE EXCEPTION 'Super Admin unassigned batch was not confirmed: %',outcome;END IF;
+ IF (SELECT count(*) FROM public.visa_records WHERE row_no BETWEEN 301 AND 350
+      AND client='TARGET' AND data->>'sponsorId'='TEST-SPONSOR')<>50
+   OR (SELECT count(*) FROM public.recruitment_cases WHERE client='TARGET')<>102
+ THEN RAISE EXCEPTION 'Unassigned Client correction altered unrelated source fields or cases';END IF;
+ IF (SELECT count(*) FROM public.audit_events)<>4
+ THEN RAISE EXCEPTION 'Missing immutable audit event for Super Admin direct allocation';END IF;
+ SELECT data INTO audit FROM public.audit_events ORDER BY row_no DESC LIMIT 1;
+ IF audit->>'actorRole'<>'super_admin'
+    OR audit->>'reason' NOT LIKE 'Super Administrator%'
+    OR pg_catalog.jsonb_array_length(audit->'records')<>50
+    OR (SELECT count(*) FROM pg_catalog.jsonb_array_elements(audit->'records') AS t(item)
+       WHERE COALESCE(t.item->>'fromClient','')<>'')<>0
+ THEN RAISE EXCEPTION 'Unexpected automatic audit or missing original Client evidence';END IF;
+END;
+$superadmin$;
+-- A verified but non-super administrator must still provide a reason.
+UPDATE public.staff_profiles SET client_scopes=NULL
+ WHERE user_id='00000000-0000-4000-8000-000000000003';
+SELECT pg_catalog.set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',true);
+DO $admin$
+BEGIN
+ BEGIN
+  PERFORM public.safwat_reallocate_clients(24,
+   '[{"kind":"visa","rowNo":301,"id":"VR-UNASSIGNED-1","fromClient":"TARGET"}]'::jsonb,
+   'SOURCE',NULL);
+  RAISE EXCEPTION 'Ordinary admin bypassed mandatory correction reason';
+ EXCEPTION WHEN invalid_parameter_value THEN NULL;END;
+ IF (SELECT revision FROM public.workspace_state WHERE id=1)<>24
+   OR (SELECT count(*) FROM public.audit_events)<>4
+ THEN RAISE EXCEPTION 'Denied admin attempt modified live revision/audit';END IF;
+END;
+$admin$;
 ROLLBACK;
 SELECT 'Atomic Client corrections simulated: 100 visa, 100 cases, linked pair, stale CAS, deployed guard, viewer/scoped/anonymous denial, audit PASS' AS result;

@@ -67,16 +67,17 @@
   for(const value of chosen.values()){
    const item=(value.kind==='visa'?visas:cases)[value.rowNo-1];
    if(value.fromClient===client)issues.push(value.kind+' '+value.id+' already belongs to the destination.');
-   if(!value.fromClient)issues.push(value.kind+' '+value.id+' has an empty old Client.');
+   // An unassigned source Client is a legitimate correction target. The
+   // server still checks exact row identity, original value and safe links.
    if(value.kind==='case'&&label(item.stage).toUpperCase()==='DEPLOYED')
      issues.push('Deployed process '+value.id+' needs a separately reviewed assignment transfer.');
    if(value.kind==='visa'&&item.linkedRecruitmentCaseId){
     const c=byId(cases,item.linkedRecruitmentCaseId,'case').r;
-    if(c.client!==value.fromClient)issues.push('Historical cross-client link for visa '+value.id);
+    if(label(c.client)!==value.fromClient)issues.push('Historical cross-client link for visa '+value.id);
    }
    if(value.kind==='case'&&item.linkedVisaId){
     const v=byId(visas,item.linkedVisaId,'visa').r;
-    if(v.client!==value.fromClient)issues.push('Historical cross-client link for process '+value.id);
+    if(label(v.client)!==value.fromClient)issues.push('Historical cross-client link for process '+value.id);
    }
   }
   if(issues.length)fail('No changes submitted. '+issues.slice(0,6).join(' '));

@@ -41,7 +41,7 @@
   dialog=document.createElement('dialog');
   dialog.id='safwatClientReallocationDialog';
   dialog.setAttribute('aria-label','Review Client allocation corrections');
-  dialog.style.cssText='background:var(--surface,#fff);color:var(--text,#152732);border:1px solid #597c81;border-radius:14px;padding:22px;max-width:min(94vw,760px);width:94vw;max-height:84vh;overflow:auto;box-shadow:0 20px 80px #0008;';
+  dialog.style.cssText='background:var(--paper-raised,#fff);color:var(--text,#152732);border:1px solid var(--rule,#597c81);border-radius:14px;padding:22px;max-width:min(94vw,760px);width:94vw;max-height:84vh;overflow:auto;box-shadow:0 20px 80px #0008;';
   dialog.addEventListener('close',()=>{dialog?.remove();dialog=null;selection=null;});
   document.body.append(dialog);
   return dialog;
@@ -60,14 +60,16 @@
    if(!envelope?.data||!Number.isSafeInteger(Number(envelope.version)))
     throw Error('Unable to verify the latest database revision.');
    const d=makeDialog();selection={kind,chosen,envelope,actorId:actor.id};
-   const title=text('h2','Change Client — reviewed batch correction');title.style.marginTop='0';
+   const superAdmin=profile.role==='super_admin';
+   const title=text('h2',superAdmin?'Change Client — batch allocation':'Change Client — reviewed batch correction');title.style.marginTop='0';
    d.append(title);
+   if(superAdmin)d.append(text('p','Super Administrator: choose the destination and apply. Your verified identity, original and new allocations are recorded automatically in the audit log.'));
    d.append(text('p',chosen.length+' selected '+(kind==='visa'?'Visa':'Recruitment')+
     ' row(s). Linked partner rows will be included automatically if their original Clients match. No other record will be edited.'));
    const line=document.createElement('label');line.textContent='Destination Client (exact existing label)';
    line.style.cssText='display:block;font-weight:600;margin:14px 0;';
    const picker=document.createElement('select');picker.id='safwatClientDestination';
-   picker.style.cssText='display:block;width:100%;padding:11px;background:var(--surface,#fff);color:inherit;margin-top:7px;';
+   picker.style.cssText='display:block;width:100%;padding:11px;background:var(--paper-raised,#fff);color:var(--text,#152732);border:1px solid var(--rule,#8a9a9c);border-radius:7px;margin-top:7px;';
    picker.required=true;picker.append(new Option('Select a Client',''));
    const clients=[...new Set([...envelope.data.visaRecords,...envelope.data.recruitmentCases]
      .map(x=>String(x?.client||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
@@ -78,8 +80,8 @@
    const reason=document.createElement('textarea');reason.id='safwatClientCorrectionReason';
    reason.required=true;reason.minLength=8;reason.maxLength=500;reason.rows=3;
    reason.placeholder='Example: Client allocation entered incorrectly; approved by [reference].';
-   reason.style.cssText='width:100%;display:block;margin-top:7px;padding:10px;background:var(--surface,#fff);color:inherit;';
-   reasonLabel.append(reason);d.append(reasonLabel);
+   reason.style.cssText='width:100%;display:block;margin-top:7px;padding:10px;background:var(--paper-raised,#fff);color:var(--text,#152732);border:1px solid var(--rule,#8a9a9c);';
+   reasonLabel.append(reason);if(!superAdmin)d.append(reasonLabel);
    const dirty=(()=>{try{return !!root.CLAIRE?.status?.().unsavedChanges;}catch{return false;}})();
    const warn=text('p','This is an allocation DATA CORRECTION, not an employee transfer. Deployed processes and unresolved historical links cannot be reassigned here.');
    warn.style.cssText='font-size:13px;color:#ae6020';d.append(warn);
@@ -89,7 +91,8 @@
    d.append(result);
    const approve=document.createElement('label');approve.style.cssText='display:block;margin:12px 0;font-size:13px';
    const check=document.createElement('input');check.type='checkbox';check.id='safwatClientCorrectionApprove';
-   approve.append(check,document.createTextNode(' I reviewed this destination, linked partners, and correction reason.'));d.append(approve);
+   check.checked=superAdmin;
+   approve.append(check,document.createTextNode(' I reviewed this destination, linked partners, and correction reason.'));if(!superAdmin)d.append(approve);
    let acknowledgeDraft=null;
    if(dirty){
     const caution=document.createElement('label');caution.style.cssText='display:block;margin:12px 0;color:#ad5a23;font-weight:600;font-size:13px';
@@ -101,7 +104,8 @@
    }
    const footer=document.createElement('div');footer.style.cssText='display:flex;justify-content:flex-end;gap:9px;flex-wrap:wrap;';
    const cancel=text('button','Cancel');cancel.type='button';cancel.onclick=close;
-   const save=text('button','Apply reviewed correction');save.type='button';save.id='safwatClientCorrectionSave';
+   cancel.style.cssText='background:var(--paper-raised,#fff);color:var(--text,#152732);border:1px solid var(--rule,#8a9a9c);border-radius:7px;padding:10px 15px;';
+   const save=text('button',superAdmin?'Apply Client allocation':'Apply reviewed correction');save.type='button';save.id='safwatClientCorrectionSave';
    save.disabled=true;save.style.cssText='background:#006d68;color:#fff;border-radius:7px;padding:10px 15px';
    footer.append(cancel,save);d.append(footer);
    let draft=null;
@@ -115,18 +119,18 @@
      result.append(totals);
      for(const record of draft.records.slice(0,50)){
       const row=text('div',record.kind.toUpperCase()+' #'+record.rowNo+' / '+record.id+
-       ' : '+record.fromClient+' → '+draft.newClient);
+       ' : '+(record.fromClient||'(Unassigned)')+' → '+draft.newClient);
       row.style.cssText='font-size:12px;padding-top:5px;word-break:break-word';
       result.append(row);
      }
      if(draft.records.length>50)result.append(text('p','… plus '+(draft.records.length-50)+' more exact rows (all protected by server verification).'));
-     save.disabled=(!check.checked||reason.value.trim().length<8||(acknowledgeDraft&&!acknowledgeDraft.checked));
+     save.disabled=(!superAdmin&&(!check.checked||reason.value.trim().length<8))||(acknowledgeDraft&&!acknowledgeDraft.checked);
     }catch(err){result.append(text('p','Blocked: '+err.message));}
    };
-   picker.onchange=preview;check.onchange=preview;reason.oninput=preview;
+   picker.onchange=preview;if(!superAdmin){check.onchange=preview;reason.oninput=preview;}
    if(acknowledgeDraft)acknowledgeDraft.onchange=preview;
    save.onclick=async()=>{
-    if(busy||!draft||!check.checked||reason.value.trim().length<8||(acknowledgeDraft&&!acknowledgeDraft.checked))return;
+    if(busy||!draft||(!superAdmin&&(!check.checked||reason.value.trim().length<8))||(acknowledgeDraft&&!acknowledgeDraft.checked))return;
     busy=true;save.disabled=true;cancel.disabled=true;
     result.append(text('p','Submitting once to Supabase; do not refresh or retry while confirmation is pending.'));
     let attempted=false;
@@ -143,7 +147,7 @@
        p_expected_revision:draft.version,
        p_records:draft.records,
        p_new_client:draft.newClient,
-       p_reason:reason.value.trim()
+       p_reason:superAdmin?null:reason.value.trim()
       });
       if(typeof rpc.abortSignal==='function')rpc=rpc.abortSignal(controller.signal);
       reply=await rpc;
@@ -154,7 +158,7 @@
        Number(reply.data.revision)!==draft.version+1)
       throw Error('Database confirmation did not match the reviewed records. Check cloud revision.');
      result.replaceChildren(text('strong','Confirmed: '+reply.data.changed+' exact Client records updated atomically. Refreshing from cloud…'));
-     notify(reply.data.changed+' Client allocations saved, with approval evidence.');
+     notify(reply.data.changed+' Client allocations saved with an audited administrator record.');
      // Never reuse stale/dirty in-memory records; pull the revision-confirmed
      // new workspace by reloading the authenticated app.
      root.setTimeout(()=>root.location.reload(),650);
