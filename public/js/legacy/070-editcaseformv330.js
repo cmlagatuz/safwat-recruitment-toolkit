@@ -430,7 +430,7 @@
       window.DB.recruitmentCases=window.DB.recruitmentCases||[]; window.DB.recruitmentCases.push(rec);
     }
     if(typeof window.makeIdCounter==='function'&&window.DB){ try{ window.DB_ID_COUNTER=window.makeIdCounter(window.DB); }catch{} }
-    const operation={id:rec.id,isNew,editor,context:editor.context,epoch,db:window.DB,version:window.SafwatPersistence?.versionFor(window.DB,CLOUD_PATH),requestId:++requestSequence,draft:draftSignature()};
+    const operation={id:rec.id,isNew,editor,context:editor.context,epoch,db:window.DB,access:access(),scope:databaseScope(),version:window.SafwatPersistence?.versionFor(window.DB,CLOUD_PATH),requestId:++requestSequence,draft:draftSignature()};
     const label=rec.name+' · '+rec.id;
     pending.add(operation); pendingById.set(rec.id,operation); editor.request=operation;
     saveState(true,'Saving to the shared database…');
@@ -462,7 +462,19 @@
       }
     };
     Promise.resolve(write).then(result=>{
-      if(!isContextCurrent(operation.context)){ release(); return; }
+      if(!isContextCurrent(operation.context)){
+        // A database refresh can replace the in-memory DB and retire the
+        // editor epoch *after* the server has confirmed its CAS write.
+        // A matching, still-authorized actor and identical workspace scope
+        // may receive the truthful saved event; never claim success from a
+        // timeout, refused write, sign-out or user/client scope switch.
+        if(result===true&&sameAccess(operation.access,access())&&
+           sameScope(operation.scope,databaseScope())){
+          report('saved','Database confirmed after a refreshed record snapshot.');
+          log('Saved '+operation.id+' (confirmed after refresh)');
+        }
+        release();return;
+      }
       if(result!==true){
         const message=result===false?'Not saved yet. Your entries remain here; check the save status before retrying.':'Save was not confirmed. Your entries remain here; check the save status before retrying.';
         if(mine()) Toast().warn(result===false?'Not saved yet':'Not saved',label+' — '+message);
