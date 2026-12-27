@@ -12,6 +12,10 @@
         "destination": "/supabase-full.html"
       },
       {
+        "source": "/hrms/clients",
+        "destination": "/hrms-clients.html"
+      },
+      {
         "source": "**",
         "destination": "/supabase-full.html"
       }
