@@ -170,12 +170,18 @@
       // be verified in the new snapshot. Actual sign-out/scope loss closes it.
       const protectedDraft=!!window.SafwatSupabaseBridge&&!!EDITOR&&replaced&&
         !lostAccess&&!accessChanged&&!scopeChanged&&!echo&&!rebased;
+      // A verified write can replace the in-memory cloud snapshot BEFORE the
+      // original write promise resolves. Preserve this save's presentation
+      // context until its actual CAS acknowledgement. Do NOT preserve it
+      // across sign-out, role changes or a different database scope.
+      const awaitingOwnAck=replaced&&!lostAccess&&!accessChanged&&!scopeChanged&&
+        [...pending].some(operation=>operation.epoch===epoch);
       if(protectedDraft){
         EDITOR.stale=true;
         saveState(true,'The cloud replaced this applicant while you were editing. Your draft remains visible; copy it and reopen to save safely.');
       }
       observedAccess=authority; observedDb=db; observedScope=scope;
-      if(lostAccess||accessChanged||scopeChanged||(replaced&&!echo&&!rebased&&!protectedDraft))
+      if(lostAccess||accessChanged||scopeChanged||(replaced&&!echo&&!rebased&&!protectedDraft&&!awaitingOwnAck))
         invalidateContext(lostAccess||accessChanged?'access':'database');
     }finally{ checkingContext=false; }
   }
