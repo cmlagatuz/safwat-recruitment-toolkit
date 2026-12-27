@@ -1,0 +1,79 @@
+name: HRMS Phase 3 isolated PostgreSQL review
+on:
+  pull_request:
+    paths:
+      - 'docs/HRMS_PHASE3_STAGING_EXTENSION.sql'
+      - 'docs/HRMS_PHASE3_AUTHENTICATED_API_STAGING.sql'
+      - 'docs/HRMS_PHASE3_CLIENT_EVIDENCE_STAGING.sql'
+      - 'tests/hrms-phase3-authenticated.sql'
+      - 'docs/HRMS_PHASE3_SCOPED_ACCESS_STAGING.sql'
+      - 'docs/HRMS_PHASE3_ACCESS_REVOCATION_STAGING.sql'
+      - 'docs/HRMS_PHASE3_INTERVIEW_OUTCOME_STAGING.sql'
+      - 'docs/HRMS_PHASE3_ADMIN_ROSTER_STAGING.sql'
+      - 'tests/hrms-phase3-scoped.sql'
+      - 'docs/HRMS_PHASE2_STAGING_SCHEMA.sql'
+      - 'tests/hrms-phase3-staging.sql'
+      - 'tests/hrms-phase2-bootstrap.sql'
+      - '.github/workflows/hrms-phase3-ephemeral.yml'
+permissions:
+  contents: read
+jobs:
+  postgres17:
+    name: Phase 3 synthetic relationships, privacy and rollback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: hrms_phase3
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d hrms_phase3"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Phase 2 base and additive Phase 3 schema against synthetic Postgres
+        env:
+          PGPASSWORD: synthetic_fixture_only
+        run: |
+          set -euo pipefail
+          for path in tests/hrms-phase2-bootstrap.sql docs/HRMS_PHASE2_STAGING_SCHEMA.sql docs/HRMS_PHASE3_STAGING_EXTENSION.sql tests/hrms-phase3-staging.sql docs/HRMS_PHASE3_AUTHENTICATED_API_STAGING.sql docs/HRMS_PHASE3_CLIENT_EVIDENCE_STAGING.sql docs/HRMS_PHASE3_SCOPED_ACCESS_STAGING.sql docs/HRMS_PHASE3_ACCESS_REVOCATION_STAGING.sql docs/HRMS_PHASE3_INTERVIEW_OUTCOME_STAGING.sql docs/HRMS_PHASE3_ADMIN_ROSTER_STAGING.sql tests/hrms-phase3-authenticated.sql tests/hrms-phase3-scoped.sql; do
+            docker run --rm --network host -v "$PWD":/work -w /work \
+              -e PGPASSWORD postgres:17 \
+              psql -h 127.0.0.1 -U postgres -d hrms_phase3 -v ON_ERROR_STOP=1 -f "$path"
+          done
+
+      - name: Rehearse Phase 3 synthetic schema backup and restore
+        env:
+          PGPASSWORD: synthetic_fixture_only
+        run: |
+          set -euo pipefail
+          backup_dir="$(mktemp -d)"
+          chmod 777 "$backup_dir"
+          trap 'rm -rf "$backup_dir"' EXIT
+          docker run --rm --network host -v "$backup_dir:/snapshot" \
+            -e PGPASSWORD postgres:17 \
+            pg_dump -h 127.0.0.1 -U postgres -d hrms_phase3 \
+            -Fc -f /snapshot/phase3.dump
+          docker run --rm --network host -e PGPASSWORD postgres:17 \
+            createdb -h 127.0.0.1 -U postgres hrms_phase3_recovery
+          docker run --rm --network host -v "$backup_dir:/snapshot" \
+            -e PGPASSWORD postgres:17 \
+            pg_restore -h 127.0.0.1 -U postgres -d hrms_phase3_recovery \
+            --exit-on-error /snapshot/phase3.dump
+          recovered="$(docker run --rm --network host -e PGPASSWORD postgres:17 \
+            psql -h 127.0.0.1 -U postgres \
+            -d hrms_phase3_recovery -At -F '|' -v ON_ERROR_STOP=1 -c \
+            "SELECT (SELECT count(*) FROM pg_tables WHERE schemaname='safwat_private'),
+              (SELECT count(*) FROM pg_class WHERE relnamespace='safwat_private'::regnamespace AND relkind='r' AND relrowsecurity),
+              (SELECT count(*) FROM auth.users),
+              (SELECT count(*) FROM safwat_private.hrms_staff_client_access),
+              has_function_privilege('anon','public.hrms_phase3_manage_access(uuid,uuid,text,text)','EXECUTE');")"
+          test "$recovered" = '13|13|0|0|f'
+          echo 'Restored all 13 RLS private tables, zero synthetic identities/grants and denied anonymous access.'
