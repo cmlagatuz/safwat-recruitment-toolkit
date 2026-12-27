@@ -11,7 +11,17 @@ test('Safwat live root, explicit index and expired migration utility redirect to
  for(const origin of ['/','/index.html','/supabase-reconcile.html']){
   assert.deepEqual(path(origin),{source:origin,destination:'/workspace',type:302});
  }
- assert.deepEqual(manifest.hosting.rewrites,[{source:'/workspace',destination:'/supabase-full.html'},{source:'**',destination:'/supabase-full.html'}]);
+ assert.deepEqual(manifest.hosting.rewrites,[
+  {source:'/workspace',destination:'/supabase-full.html'},
+  {source:'/hrms/clients',destination:'/hrms-clients.html'},
+  {source:'**',destination:'/supabase-full.html'}
+ ]);
+ const clientPage=fs.readFileSync('public/hrms-clients.html','utf8');
+ assert.match(clientPage,/SafwatHrmsPhase3Settings=Object\.freeze\(\{mode:'production'\}\)/);
+ assert.match(clientPage,/\/js\/supabase-backend\.js\?v=/);
+ assert.match(clientPage,/\/js\/hrms-phase3-staging\.js\?v=/);
+ assert.match(full,/href="\/hrms\/clients"/);
+ assert.doesNotMatch(clientPage,/service_role|sb_secret_|firebase-database-compat/);
  assert.equal(manifest.hosting.public,'public');
  assert.equal(manifest.hosting.ignore.includes('**/node_modules/**'),true);
 });

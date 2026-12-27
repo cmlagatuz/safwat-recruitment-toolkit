@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>SAFWAT HRMS — Phase 3 staging</title>
+<link rel="stylesheet" href="./css/hrms-phase3-staging.css">
+</head>
+<body>
+<header class="top">
+ <div><span class="overline">SAFWAT • isolated development workspace</span><h1>Recruitment &amp; Client Management</h1><p>Phase 3 staging. No access to production applicants, visas or employee records.</p></div>
+ <span class="stage">STAGING • NOT LIVE</span>
+</header>
+<main>
+ <section class="box" id="p3AuthSection" aria-label="Staff sign-in">
+  <h2>Verified staff access</h2>
+  <p>This uses the isolated Supabase staging project. Verified, approved administrators and explicitly assigned staff may access only their approved client records. No staging staff accounts exist by default.</p>
+  <form id="p3AuthForm" class="fields" autocomplete="on">
+   <label>Work email<input id="p3Email" name="email" type="email" required autocomplete="username" placeholder="name@company.com"></label>
+   <label>Password<input id="p3Password" name="password" type="password" required autocomplete="current-password"></label>
+   <button type="submit" id="p3SignIn">Sign in</button>
+   <button type="button" id="p3SignOut" class="secondary" hidden>Sign out</button>
+  </form>
+  <p id="p3Session" role="status" aria-live="polite">Not signed in. Staging access only.</p>
+ </section>
+ <section id="p3Workspace" hidden aria-label="Phase 3 recruitment and client workspace">
+  <section class="box" id="p3ScopeSection" hidden>
+   <h2>Authorized client scope</h2><p>Only reviewed, explicitly approved client records appear in this view.</p>
+   <label class="scope-select">Selected client<select id="p3ClientSelect" aria-label="Authorized client"></select></label>
+  </section>
+  <section class="box">
+   <div class="row-between"><div><h2>Client and recruitment workspace</h2><p>Changes are saved only after server confirmation. No client names are automatically matched or converted.</p></div><button type="button" id="p3Refresh" class="secondary">Refresh verified records</button></div>
+   <div id="p3Counts" class="metrics" aria-live="polite"></div>
+   <nav id="p3Tabs" class="tabs" aria-label="Phase 3 modules">
+    <button type="button" data-p3-tab="clients" aria-pressed="true">Clients</button>
+    <button type="button" data-p3-tab="aliases" aria-pressed="false">Alias review</button>
+    <button type="button" data-p3-tab="workUnits" aria-pressed="false">Projects &amp; sites</button>
+    <button type="button" data-p3-tab="contacts" aria-pressed="false">Contacts</button>
+    <button type="button" data-p3-tab="requests" aria-pressed="false">Requests</button>
+    <button type="button" data-p3-tab="requestLines" aria-pressed="false">Positions</button>
+    <button type="button" data-p3-tab="agencies" aria-pressed="false">Agencies</button>
+    <button type="button" data-p3-tab="sourcing" aria-pressed="false">Sourcing</button>
+    <button type="button" data-p3-tab="interviews" aria-pressed="false">Interviews</button>
+    <button type="button" data-p3-tab="requestHistory" aria-pressed="false">History</button>
+   </nav>
+   <label class="search">Search displayed records<input id="p3Search" type="search" placeholder="Filter verified records" autocomplete="off"></label>
+   <p id="p3RecordInfo" role="status"></p>
+   <div class="scroll"><table><thead id="p3TableHead"></thead><tbody id="p3TableBody"></tbody></table></div>
+  </section>
+  <section class="box" id="p3CommandSection">
+   <h2>Record an authorized change</h2>
+   <p>Every action is independent. Choose a verified client UUID from the directory, not a similar-looking legacy name. Changing a client on one visa does not alter other visa records.</p>
+   <form id="p3CommandForm">
+    <label>Action<select id="p3Action" required>
+     <option value="client.create">Create verified client</option>
+     <option value="alias.review">Review client alias</option>
+     <option value="workUnit.create">Add project, branch or site</option>
+     <option value="contact.create">Add client contact</option>
+     <option value="request.create">Create manpower request</option>
+     <option value="line.create">Add requested position</option>
+     <option value="request.transition">Change request status</option>
+     <option value="agency.create">Register recruitment agency</option>
+     <option value="sourcing.create">Link sourcing process</option>
+     <option value="interview.create">Schedule interview</option>
+     <option value="interview.transition">Record interview outcome</option>
+    </select></label>
+    <div id="p3CommandFields" class="fields"></div>
+    <button id="p3Save" type="submit">Save to staging database</button>
+   </form>
+   <p id="p3SaveStatus" role="status" aria-live="assertive">No pending changes.</p>
+  </section>
+  <section class="box" id="p3AccessSection" hidden>
+   <h2>Approve scoped staff membership</h2>
+   <p>Administrator-only. The target must already be an approved verified account in staging. Every grant or revocation records review evidence.</p>
+   <form id="p3AccessForm" class="fields">
+    <label>Verified staff account<select id="p3AccessUser" required aria-label="Verified staff member"><option value="">No verified staff accounts yet</option></select></label>
+    <label>Reviewed canonical client<select id="p3AccessClient" required></select></label>
+    <label>Access action<select id="p3AccessLevel" required><option value="viewer">Viewer (read-only)</option><option value="editor">Editor</option><option value="revoke">Revoke client access</option></select></label>
+    <label>Approval/revocation evidence<input type="text" id="p3AccessEvidence" required maxlength="250" placeholder="Internal approval reference"></label>
+    <button type="submit" id="p3Grant">Confirm client membership</button>
+   </form>
+   <p id="p3AccessStatus" role="status" aria-live="assertive">No staff access changes.</p>
+   <h3>Staff client permissions</h3>
+   <div class="scroll" id="p3Memberships" aria-live="polite"><p>No recorded client-access grants.</p></div>
+  </section>
+ </section>
+</main>
+<footer><p>SAFWAT is the legal employer. Approved recruitment requests do not establish employment or deployment. Historical case, visa and employee identities are protected.</p></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.js" defer></script>
+<script src="./js/hrms-phase3-core.js" defer></script>
+<script src="./js/hrms-phase3-staging.js" defer></script>
+</body>
+</html>
