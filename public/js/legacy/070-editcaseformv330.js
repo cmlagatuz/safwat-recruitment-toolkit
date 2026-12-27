@@ -175,7 +175,15 @@
       // context until its actual CAS acknowledgement. Do NOT preserve it
       // across sign-out, role changes or a different database scope.
       const awaitingOwnAck=replaced&&!lostAccess&&!accessChanged&&!scopeChanged&&
-        [...pending].some(operation=>operation.epoch===epoch);
+        [...pending].some(operation=>{
+          if(operation.epoch!==epoch||!Array.isArray(db?.recruitmentCases))return false;
+          const matches=db.recruitmentCases.filter(row=>row&&
+            row.id===operation.id&&row.client===operation.sourceClient&&
+            String(row.candidateProfileId||'')===operation.sourceCandidateProfile);
+          // A real cloud echo has the *submitted* process row. An arbitrary
+          // local DB replacement, even with identical IDs, is never an echo.
+          return matches.length===1&&JSON.stringify(matches[0])===operation.submittedRecord;
+        });
       if(protectedDraft){
         EDITOR.stale=true;
         saveState(true,'The cloud replaced this applicant while you were editing. Your draft remains visible; copy it and reopen to save safely.');
@@ -436,7 +444,7 @@
       window.DB.recruitmentCases=window.DB.recruitmentCases||[]; window.DB.recruitmentCases.push(rec);
     }
     if(typeof window.makeIdCounter==='function'&&window.DB){ try{ window.DB_ID_COUNTER=window.makeIdCounter(window.DB); }catch{} }
-    const operation={id:rec.id,isNew,editor,context:editor.context,epoch,db:window.DB,version:window.SafwatPersistence?.versionFor(window.DB,CLOUD_PATH),requestId:++requestSequence,draft:draftSignature()};
+    const operation={id:rec.id,isNew,editor,context:editor.context,epoch,db:window.DB,sourceClient:rec.client,sourceCandidateProfile:String(rec.candidateProfileId||''),submittedRecord:JSON.stringify(rec),version:window.SafwatPersistence?.versionFor(window.DB,CLOUD_PATH),requestId:++requestSequence,draft:draftSignature()};
     const label=rec.name+' · '+rec.id;
     pending.add(operation); pendingById.set(rec.id,operation); editor.request=operation;
     saveState(true,'Saving to the shared database…');
