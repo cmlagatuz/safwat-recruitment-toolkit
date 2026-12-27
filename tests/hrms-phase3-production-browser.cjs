@@ -153,7 +153,10 @@ const {chromium}=require('playwright');
   await run('workUnit.create',{clientId:client,kind:'project',
     unitCode:'PROJECT-01',displayName:'Synthetic project'});
   const unit=await page.evaluate(()=>window.__actionFixture.data.workUnits[0].id);
-  await run('contact.create',{clientId:client,name:'Synthetic office contact',email:'office@synthetic.test'});
+  assert.equal(await page.locator('#p3Action option[value="contact.create"]').isDisabled(),true,
+    'Unapproved real contact retention must never enable production PII collection');
+  assert.equal(await page.locator('#p3ContactPolicyNotice').isVisible(),true,
+    'Production mode explains the pending contact retention authorization');
   await run('agency.create',{agencyCode:'AGENCY-1',legalName:'Synthetic staffing agency',country:'Philippines'});
   const agency=await page.evaluate(()=>window.__actionFixture.data.agencies[0].id);
   await run('request.create',{clientId:client,workUnitId:unit,requestNumber:'RQ-SYN-001',
