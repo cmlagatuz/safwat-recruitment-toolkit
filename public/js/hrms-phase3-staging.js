@@ -7,6 +7,7 @@
 const $=id=>root.document.getElementById(id);
 const PRODUCTION=root.SafwatHrmsPhase3Settings?.mode==='production';
 const environment=PRODUCTION?'HR Workspace':'staging';
+const CONTACTS_APPROVED=!PRODUCTION||root.SafwatHrmsPhase3Settings?.contactRetentionApproved===true;
 const STAGING_URL='https://xrcdzupcjydowwdilmlh.supabase.co';
 const STAGING_KEY='sb_publishable_soDJ8pV14e2iiMYHQ5m-Tw_9HyGhvBX';
 const api=root.SafwatHrmsPhase3Core;
@@ -137,6 +138,7 @@ function privateReset(message){
 }
 function render(rebuildForm=true){
  if(!allowed())return;
+ if($('p3ContactPolicyNotice'))$('p3ContactPolicyNotice').hidden=CONTACTS_APPROVED;
  $('p3Save').disabled=state.busy||state.needsVerifiedRefresh;
  $('p3Grant').disabled=state.busy||state.needsAccessRefresh;
  const scoped=state.mode==='scoped',reader=scoped&&state.role==='viewer';
@@ -181,7 +183,8 @@ function render(rebuildForm=true){
  const adminOnly=new Set(['client.create','alias.review','agency.create']);
  for(const option of $('p3Action').options){
   option.hidden=scoped&&adminOnly.has(option.value);
-  option.disabled=scoped&&adminOnly.has(option.value);
+  option.disabled=(scoped&&adminOnly.has(option.value))||(!CONTACTS_APPROVED&&option.value==='contact.create');
+  if(!CONTACTS_APPROVED&&option.value==='contact.create')option.hidden=true;
  }
  if($('p3Action').selectedOptions[0]?.disabled)$('p3Action').value='workUnit.create';
  $('p3Tabs').querySelectorAll('[data-p3-tab="aliases"]').forEach(btn=>btn.hidden=scoped);
@@ -289,6 +292,7 @@ function values(){
  return out;
 }
 function prevalidate(action,v){
+ if(!CONTACTS_APPROVED&&action==='contact.create')throw Error('Client contact collection is unavailable until an approved retention policy is recorded.');
  const actor={role:state.mode==='admin'?'super_admin':state.role,clientScopes:state.mode==='admin'?null:[state.selectedClient]};
  const clients=rows('clients').map(c=>({id:c.id,status:c.status}));
  const units=rows('workUnits').map(x=>({id:x.id,clientId:x.client_id}));
