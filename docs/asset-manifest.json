@@ -912,10 +912,10 @@
       "kind": "js",
       "path": "public/js/legacy/070-editcaseformv330.js",
       "sourceLine": 19615,
-      "sha256": "6d01ae44b585b879fb15174b0c7b75c605b585c1a7cf0e12bb116740a6dc19d5",
-      "lines": 527,
+      "sha256": "f6c6b450bd95f6756db4be122eb32297bc431b5af0dc4edcfd82ac302038f900",
+      "lines": 535,
       "title": "editcaseformv330",
-      "revisionNote": "2026-12-27: confirmed same-session candidate CAS writes retain their event context through a database snapshot replacement; true sign-out, permission and scope changes still invalidate the editor."
+      "revisionNote": "2026-12-27: only an exact submitted case snapshot for the same active authorized session can retain pending CAS event context across a database refresh. Arbitrary DB changes, signout and role changes still invalidate."
     },
     {
       "kind": "css",
