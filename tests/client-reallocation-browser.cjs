@@ -86,7 +86,7 @@ const path=require('node:path');
    await page.waitForFunction(()=>window.__test.rpcCalls===1&&window.__test.revision===6);
    assert.equal(await page.evaluate(()=>window.__test.data.visaRecords[100].client),'TARGET');
    assert.equal(await page.evaluate(()=>window.__test.data.recruitmentCases[100].client),'TARGET');
-   const changed=await page.evaluate(k=>(k==='visa'?window.__test.data.visaRecords:window.__test.data.recruitmentCases).slice(0,100).filter(x=>x.client==='TARGET').length,kind);
+   const changed=await page.evaluate(k=>(k==='case'?window.__test.data.recruitmentCases:window.__test.data.visaRecords).slice(0,100).filter(x=>x.client==='TARGET').length,kind);
    assert.equal(changed,selectedLimit);
    assert.deepEqual(errors,[]);
    await page.close();
