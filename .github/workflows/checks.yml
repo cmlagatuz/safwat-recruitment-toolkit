@@ -53,6 +53,7 @@ jobs:
       - run: node tests/client-reallocation-browser.cjs
       - run: node tests/hrms-phase3-browser.cjs
       - run: node tests/hrms-phase3-actions-browser.cjs
+      - run: node tests/hrms-phase3-production-browser.cjs
       - run: node tests/hrms-phase3-scoped-browser.cjs
       - run: node tests/r05-portable-browser.cjs
       - run: node tests/safwat-reconcile-browser.cjs
