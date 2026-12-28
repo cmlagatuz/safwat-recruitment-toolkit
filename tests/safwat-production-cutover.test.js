@@ -62,3 +62,12 @@ test('Firebase cutover refuses late source edits at live deploy time',()=>{
  assert.match(verifier,/if\(digest\(snapshot\.data\)!==EXPECTED_SOURCE_SHA256\)/);
  assert.doesNotMatch(verifier,/\.set\(|\.update\(|\.remove\(|delete\s+from/i);
 });
+
+test('SAFWAHR routes HR-03 before the workspace fallback and preserves report links',()=>{
+ const {hosting}=JSON.parse(fs.readFileSync('firebase.safwahr.json','utf8'));
+ assert.deepEqual(hosting.rewrites,[
+  {source:'/reports',destination:'/reports/index.html'},
+  {source:'/reports/**',destination:'/reports/index.html'},
+  ...manifest.hosting.rewrites
+ ]);
+});
