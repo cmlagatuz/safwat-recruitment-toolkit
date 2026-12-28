@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-workspace-home="overview">
 <head>
 <script data-safwat-supabase-callback>
 /* Supabase email verification must be consumed by the Supabase workspace.
@@ -53,6 +53,7 @@
 <div id="entAuthGate" class="open" role="dialog" aria-modal="true" aria-label="Sign in">
   <div class="ent-auth-card">
     <div class="ent-auth-head">
+      <img class="sf-mark" src="/images/safwahr-workspace-logo.svg" alt="SAFWAHR" width="48" height="48">
       <span class="ent-auth-stamp">Safwat HR Workspace</span>
       <h2 id="entAuthTitle">Sign in</h2>
       <p class="ent-auth-sub" id="entAuthSub">Enter your work email and password to continue.</p>
@@ -96,7 +97,7 @@
       <button class="tab" data-tab="visa"><span class="idx">R-01</span> Visa Report</button>
       <button class="tab" data-tab="operations"><span class="idx">R-03</span> Operations</button>
       <button class="tab" data-tab="client-status"><span class="idx">R-05</span> Client Status Center</button>
-      <a id="phase3ClientNav" class="tab" href="/hrms/clients" title="Open the verified Recruitment &amp; Clients management workspace"><span class="idx">HR-03</span> Recruitment &amp; Clients</a>
+      <a id="phase3ClientNav" class="ws-extra-nav" href="/hrms/clients" title="Open the verified Recruitment &amp; Clients management workspace"><span class="idx">HR-03</span> Recruitment &amp; Clients</a>
       <div class="navgroup-label" id="wsWorkforceLabel" hidden>Workforce</div>
       <button class="tab" id="wsHandoverNav" data-tab="handover" hidden><span class="idx">HR-01</span> Deployment Handover</button>
       <div class="navgroup-label">Documents</div>
@@ -120,6 +121,7 @@
       <button class="tab" data-tab="applicant-package"><span class="idx">F-13</span> Applicant Package Optimizer</button>
       <button class="tab danger" data-tab="delete"><span class="idx">F-09</span> Delete Word Files</button>
     </nav>
+    <div class="sf-status"><span id="sfConnection"></span><span id="sfRole"></span></div>
     <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account approvals</button><button type="button" id="wsHealth" hidden>Data health &amp; security</button><button type="button" id="wsBackups" hidden>Backups</button><button type="button" id="wsHelp" hidden>Help &amp; shortcuts</button><button type="button" id="wsSignOut" hidden>Sign out</button></div>
   </aside>
 
@@ -127,24 +129,52 @@
     <header class="ws-toolbar">
       <button id="wsMenu" class="ws-menu" aria-label="Toggle navigation" aria-expanded="false" aria-controls="wsSidebar">☰</button>
       <button type="button" id="wsCollapse" class="ws-collapse" aria-label="Collapse sidebar" aria-controls="wsSidebar" aria-expanded="true">Rail</button>
-      <div class="ws-breadcrumb"><span>Workspace /</span><strong id="wsLocation">Recruitment overview</strong></div>
-      <label class="appearance-control">Theme<select data-appearance-picker aria-label="Workspace color theme"><option value="dark">Graphite</option><option value="black">Midnight</option><option value="light">Light</option></select></label>
+      <div class="ws-breadcrumb"><span><time id="sfClock"></time></span><strong id="wsLocation">Overview</strong></div>
       <button id="wsSync" class="ws-sync" type="button" hidden aria-label="Save and synchronization details"></button>
-      <button id="wsFind" aria-haspopup="dialog">Search <span aria-hidden="true">Ctrl K</span></button>
+      <button id="wsFind" aria-haspopup="dialog" aria-label="Search workspaces and records"><span>Search records, tools…</span><kbd>Ctrl K</kbd></button>
+      <button type="button" id="sfTheme" aria-label="Switch theme"></button>
+      <button type="button" id="sfAlerts" aria-label="Priority actions" hidden><span></span></button>
+      <button type="button" id="wsAddCandidate" aria-label="Add candidate" hidden><span>New</span></button>
+      <button type="button" id="sfProfile" popovertarget="sfAccount" aria-label="Account and settings">HR</button>
     </header>
     <section class="panel" id="panel-home" aria-label="Recruitment overview">
-      <div class="ws-home-head"><div><h2>Recruitment overview</h2><p>Review candidate progress, visa inventory and operational priorities.</p></div><time id="wsDate" class="ws-date"></time></div>
-      <div class="ws-overview-toolbar"><button type="button" id="wsAddCandidate" hidden>Add candidate</button><p id="wsOverviewStatus" role="status">Load a database to view recruitment metrics.</p><button type="button" id="wsOverviewRefresh" class="secondary">Refresh overview</button></div>
-      <div id="wsOverviewMetrics" class="ws-metrics" aria-label="Recruitment metrics"></div>
-      <div class="ws-section-head"><h3>Quick actions</h3><button type="button" data-ws-open="guide">All tools</button></div>
-      <div class="ws-launch-grid">
-        <button class="ws-launch" data-ws-open="pipeline"><strong>Recruitment pipeline</strong><small>Review and update candidate records</small></button>
-        <button class="ws-launch" data-ws-open="visa"><strong>Visa inventory</strong><small>Review slots, assignments and expiry dates</small></button>
-        <button class="ws-launch" data-ws-open="operations"><strong>Operations</strong><small>Review follow-ups and deadlines</small></button>
-        <button class="ws-launch" data-ws-open="handover" hidden><strong>Deployment handover</strong><small>Review client assignment and recorded start dates</small></button>
-        <button class="ws-launch" data-ws-open="offer"><strong>Create offer letter</strong><small>Prepare employment offers</small></button>
-        <button class="ws-launch" data-ws-open="offer-signing"><strong>Sign offers</strong><small>Apply local signature and stamp images</small></button>
+      <div class="sf-overview">
+        <section class="sf-glass sf-welcome">
+          <div class="sf-row"><time id="wsDate"></time><button id="wsOverviewRefresh" type="button" title="Refresh overview" aria-label="Refresh overview"></button></div>
+          <h2 id="sfGreeting">Recruitment overview</h2>
+          <div id="sfTotals"></div>
+          <p id="sfSummary"></p>
+          <div class="sf-row"><h3>Quick actions</h3><button class="sf-link" data-ws-open="guide">All tools</button></div>
+          <div class="ws-launch-grid">
+            <button class="ws-launch" data-ws-open="pipeline"><strong>Recruitment</strong><small>Review candidates</small></button>
+            <button class="ws-launch" data-ws-open="visa"><strong>Visa inventory</strong><small>Check assignments</small></button>
+            <button class="ws-launch" data-ws-open="operations"><strong>Operations</strong><small>Track deadlines</small></button>
+            <button class="ws-launch" data-ws-open="client-status"><strong>Client status</strong><small>View applications</small></button>
+            <button class="ws-launch" data-ws-open="handover" hidden><strong>Handover</strong><small>Review deployments</small></button>
+            <button class="ws-launch" data-ws-open="offer"><strong>Offer letters</strong><small>Prepare an offer</small></button>
+          </div>
+        </section>
+        <section class="sf-glass sf-visa" id="sfVisa" hidden>
+          <div class="sf-row"><div><h3>Visa usage</h3><small>All recorded slots</small></div><button data-ws-open="visa">Report</button></div>
+          <div class="sf-dial">
+            <svg viewBox="0 0 240 240" aria-hidden="true"><g id="sfMarks"></g><g id="sfNeedle"><circle cx="120" cy="16" r="9" fill="white"/><circle cx="120" cy="16" r="3.5" fill="#36bda9"/></g></svg>
+            <div aria-live="polite"><b id="sfKind"></b><strong id="sfPercent"></strong><small id="sfRatio"></small></div>
+          </div>
+          <div class="sf-segment" aria-label="Visa status"><button value="USED" aria-pressed="true">Used</button><button value="ALLOCATED" aria-pressed="false">Allocated</button><button value="UNUSED" aria-pressed="false">Unused</button></div>
+        </section>
       </div>
+      <div id="wsOverviewMetrics" class="ws-metrics" aria-label="Recruitment metrics"></div>
+      <section class="sf-glass sf-docs">
+        <div class="sf-row"><div><h3>Document tools</h3><small>Offers, PDFs and applicant files</small></div><button class="sf-link" data-ws-open="guide">All tools</button></div>
+        <div class="sf-photos">
+          <button data-ws-open="offer"><span>Create offer</span></button>
+          <button data-ws-open="offer-signing"><span>Sign offers</span></button>
+          <button data-ws-open="merge"><span>Merge PDFs</span></button>
+          <button data-ws-open="pdf-compress"><span>Compress PDF</span></button>
+          <button data-ws-open="applicant-package"><span>Package files</span></button>
+        </div>
+      </section>
+      <p id="wsOverviewStatus" role="status">Load a database to view recruitment metrics.</p>
       <div class="ws-analysis">
         <section class="ws-surface"><h3>Recruitment lifecycle</h3><p class="ws-note">Current candidate distribution by recorded stage</p><div id="wsStages"></div></section>
         <section class="ws-surface"><h3>Priority actions</h3><p class="ws-note">Recorded deadlines within 30 days and follow-ups after 14 days without an update.</p><div id="wsPriorities"></div><button type="button" data-ws-open="operations" class="secondary">Review Operations</button></section>
@@ -1036,7 +1066,10 @@
   </div>
 </div>
 
+<div id="sfAccount" popover="auto" role="region" aria-label="Account and settings">
 <div class="ent-topstrip" id="entTopStrip">
+      <label class="appearance-control">Theme<select data-appearance-picker aria-label="Workspace color theme"><option value="dark">Graphite</option><option value="black">Midnight</option><option value="light">Light</option></select></label>
+
   <span class="ent-badge">◆ SAFWAT REC · ENTERPRISE v2.0</span>
   <span class="ent-role" id="entRolePill">Role: —</span>
   <span id="entConnStatus"><span class="ent-dot" id="entConnDot"></span> <span id="entConnText">Checking connection</span></span>
@@ -1046,6 +1079,7 @@
   <button type="button" id="entOpenBackups">Backups</button>
   <button type="button" id="entOpenSecurity">Security</button>
   <button type="button" id="entOpenHelp" title="Ctrl+/">?</button>
+</div>
 </div>
 
 <div class="ent-slideover" id="entApprovalsPanel" role="dialog" aria-label="Approvals queue">
@@ -1350,9 +1384,9 @@
 
 <link rel="stylesheet" href="/css/legacy/026-when-force-r01-class-is-set-on-html-hide-r-00-content-aggressivel.css">
 
-<script src="/js/legacy/046-preflightforcer01.js"></script>
+<script src="/js/legacy/046-preflightforcer01.js?v=20261228-1"></script>
 
-<script src="/js/legacy/047-hotfixv2838.js"></script>
+<script src="/js/legacy/047-hotfixv2838.js?v=20261228-1"></script>
 
 <script src="/js/legacy/048-hotfixv2839.js"></script>
 
@@ -1539,7 +1573,7 @@
 <link rel="stylesheet" href="/css/legacy/051-v401-bulk-row-display-grid-grid-template-columns-1fr-1fr-gap-10px.css">
 <script src="/js/legacy/079-pasteblankfixv401.js"></script>
 
-<script src="/js/legacy/080-entcorev410.js"></script>
+<script src="/js/legacy/080-entcorev410.js?v=20261228-1"></script>
 
 <link rel="stylesheet" href="/css/legacy/052-hide-only-the-legacy-duplicate-block-never-our-own-v41exp.css">
 <script src="/js/legacy/081-safwatfixesv411.js?v=20261218-cutover1"></script>
@@ -1636,7 +1670,7 @@
 <script src="/js/appearance.js?v=20261218-hrms1"></script>
 <dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button><button type="button" id="wsRecordEdit" hidden>Edit using existing form</button></dialog>
 <script src="/js/hrms-handover-core.js?v=20261218-hrms1"></script>
-<script src="/js/workspace.js?v=20261220-saveguard1"></script>
+<script src="/js/workspace.js?v=20261228-1"></script>
 <script src="/js/hrms-client-review-core.js?v=20261219-phase2-draft1"></script>
 <script src="/js/hrms-data-quality.js?v=20261219-phase2-draft1"></script>
 <link rel="stylesheet" href="/css/offer-signing.css">
@@ -1659,5 +1693,7 @@
 <script src="/js/supabase-visa-client-guard.js?v=20261221-row-edit1"></script>
 <script src="/js/client-reallocation-core.js?v=20261224-atomic1"></script>
 <script src="/js/client-reallocation.js?v=20261224-atomic1"></script>
+<link rel="stylesheet" href="/css/glass.css?v=20261228-1">
+<script src="/js/glass.js?v=20261228-1"></script>
 </body>
 </html>

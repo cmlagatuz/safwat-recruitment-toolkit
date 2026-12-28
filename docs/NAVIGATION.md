@@ -35,3 +35,13 @@ The legacy layers also create auxiliary screens (account management, health, CEO
 Overview is the session landing workspace. Its metrics, stages and clients route through existing sidebar controls and session-only record scopes. The top-bar search lists enabled, visible tools and permitted record results, excluding passport matching. Search results, derived scopes and recent tools clear at sign-out. Mobile navigation uses a focus-contained, dismissible sidebar.
 
 PROJECT D (`wsExecutive`) and CLAIRE (`wsClaire`) invoke their existing dynamic views. Account, health and backup links invoke the existing administrative controls and follow their current role visibility. These proxy buttons do not grant access. See [REDESIGN.md](REDESIGN.md) for workflow and scope definitions.
+
+## Production appearance and navigation
+
+On the Supabase route, the authenticated session opens Overview. The shell opts out of the old R-01 redirect timers and click interception. Its existing role-based controls still govern access. The Firebase recovery page retains its original behavior.
+
+- The moon or sun switches between Light and Graphite. Open the initials menu for Midnight, profile details and available administration actions.
+- The bell opens Operations. New uses the existing Add Candidate control. The revision or warning button opens CLAIRE save details.
+- The dial compares Used, Allocated or Unused slots against **all** accessible visa records, including expired and cancelled slots in the denominator. The three shares may total less than 100%. The Report button opens R-01. Metric bars show current proportions, with follow-ups measured against active cases.
+- HR-03 opens the separate Recruitment & Clients workspace at `/hrms/clients`.
+- The visual reference was [Halvo](https://demo.codeandchill.store/halvo/#/home). The implementation uses original CSS and JavaScript, generated office artwork and the local Urbanist variable font from Fontsource under the [SIL Open Font License](../public/fonts/Urbanist-OFL.txt). The existing Arabic fallback is retained.

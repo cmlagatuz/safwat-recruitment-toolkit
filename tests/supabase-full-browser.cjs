@@ -106,6 +106,29 @@ const vendor=[
      '15-second poll must use an authenticated scalar revision request');
    assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),initialFullLoads,
      'Unchanged revision must not re-download the full workspace on a timer');
+   assert.equal(await page.locator('.panel.active').getAttribute('id'),'panel-home','No legacy R-01 timer overrides Overview');
+   await page.locator('.sf-segment button[value="UNUSED"]').click();
+   assert.equal(await page.locator('#sfRatio').innerText(),'2 of 2 slots');
+   assert.equal(await page.locator('#sfPercent').innerText(),'100%');
+   await page.locator('#sfTheme').click();
+   assert.equal(await page.locator('body').getAttribute('data-appearance'),'dark');
+   await page.locator('#sfProfile').click();
+   assert.equal(await page.locator('#entRolePill').isVisible(),true);
+   await page.locator('#sfAccount select[data-appearance-picker]').selectOption('black');
+   await page.keyboard.press('Escape');
+   await page.locator('#sfTheme').click();
+   assert.equal(await page.locator('body').getAttribute('data-appearance'),'light');
+   await page.locator('#wsCollapse').click();
+   await page.waitForFunction(()=>document.getElementById('wsSidebar').offsetWidth<100);
+   await page.locator('#wsCollapse').click();
+   await page.waitForFunction(()=>document.getElementById('wsSidebar').offsetWidth>240);
+   await page.setViewportSize({width:390,height:844});
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Overview fits a phone');
+   await page.locator('#wsMenu').click();
+   await page.locator('#wsSidebar [data-tab="home"]').click();
+   await page.setViewportSize({width:1366,height:900});
+   await page.locator('.ws-launch[data-ws-open="visa"]').click();
+   await page.waitForSelector('#panel-visa.active');
    const idleSaveStatus=await page.evaluate(()=>window.CLAIRE?.status?.());
    assert.ok(idleSaveStatus?.dbLoaded,'Approved Supabase load should initialize save coordinator');
    assert.equal(idleSaveStatus.loadedRevision,await page.evaluate(()=>window.__supabaseTest.currentVersion),
@@ -163,6 +186,8 @@ const vendor=[
    assert.equal(await page.locator('#wsQualitySearch').inputValue(),'','Role downgrade clears the previous admin-only search');
    await page.evaluate(()=>{ window.EntRbac.myRecord.verifiedRole='super_admin'; document.body.classList.toggle('synthetic-role-transition'); });
    await page.waitForFunction(()=>!document.getElementById('wsDataQualityNav').hidden);
+   await page.locator('#wsSidebar [data-tab="visa"]').click();
+   await page.waitForSelector('#panel-visa.active');
    // Regress the live Supabase route, not just an isolated form. Retired
    // Firebase locks must never block R-01 or show a phantom Force override.
    await page.evaluate(()=>{
@@ -219,7 +244,7 @@ const vendor=[
    // Both visas share one document number. Editing Client on one visible row
    // must NOT modify the other, and Save must persist only explicitly edited
    // fields (including no date rewrites).
-   await page.evaluate(()=>window._entViewData());
+   await page.locator('#vdViewBtn').click();
    await page.waitForFunction(()=>document.querySelectorAll('#vdGrid tbody tr').length===2);
    await page.waitForTimeout(1100); // ensure Phase 3 auto-fill hook is installed
    const clients=page.locator('#vdGrid tbody tr [data-f="client"]');
@@ -333,9 +358,11 @@ const vendor=[
    assert.match(await page.locator('#ctPdfStatus').innerText(),/uploaded to Supabase and linked/);
    const previewDir='/tmp/safwat-hrms-synthetic';fs.mkdirSync(previewDir,{recursive:true});
    await page.locator('[data-tab="home"]').first().click();
-   await page.locator('[data-appearance-picker]').first().selectOption('light');
+   await page.locator('#sfProfile').click();
+   await page.locator('#sfAccount [data-appearance-picker]').selectOption('light');
    assert.equal(await page.locator('#entRolePill').evaluate(el=>el.scrollWidth<=el.clientWidth+1),true,'Verified role is fully visible');
-   await page.screenshot({path:path.join(previewDir,'overview-light-desktop.png')});
+   await page.keyboard.press('Escape');
+   await page.screenshot({path:path.join(previewDir,'overview-light-desktop.png'),animations:'disabled'});
    for(const tab of ['home','pipeline','visa','operations','client-status','handover']){
      await page.locator('[data-tab="'+tab+'"]').first().click();
      assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),true,'Authorization remained active: '+tab);
@@ -359,6 +386,9 @@ const vendor=[
    await page.evaluate(()=>window.firebase.auth().signOut());
    await page.waitForFunction(()=>!document.body.classList.contains('ent-authenticated')&&!window.DB);
    assert.equal(await page.evaluate(()=>window.DB),null);
+   assert.equal(await page.locator('#sfTotals').textContent(),'');
+   assert.equal(await page.locator('#sfRatio').textContent(),'');
+   assert.equal(await page.locator('#sfGreeting').textContent(),'Recruitment overview');
    assert.equal(await page.evaluate(()=>window.CLAIRE.status().dbLoaded),false,'Signed-out CLAIRE must not claim an authorized database');
    assert.equal(await page.evaluate(()=>window.CLAIRE.status().baselineVerified),false,'Sign-out invalidates the prior save baseline');
    await page.waitForFunction(()=>document.getElementById('wsDataQualityNav').hidden && document.querySelectorAll('#wsQualityMetrics strong').length===0);

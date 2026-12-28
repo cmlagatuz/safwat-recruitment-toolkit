@@ -50,6 +50,8 @@
     }
     document.documentElement.classList.add('ent-force-r01');
 
+    // The authenticated workspace owns the landing screen and subsequent navigation.
+    if (document.documentElement.dataset.workspaceHome) return;
     /* If hash isn't already R-01+, redirect */
     const cur = (location.hash || '').toUpperCase().replace('#', '');
     if (cur === 'R-00' || cur === '') {

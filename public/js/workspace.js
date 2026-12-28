@@ -141,6 +141,7 @@
     $('opsQueueCard')?.scrollIntoView({ block: 'start' });
   }
   function clearOverview() {
+    window.SafwatGlass?.clear();
     ['wsOverviewMetrics', 'wsStages', 'wsPriorities', 'wsClients'].forEach(id => $(id)?.replaceChildren());
     $('wsOverviewStatus').textContent = 'Load a database to view recruitment metrics.';
     $('wsOverviewRefresh').disabled = !signedIn();
@@ -161,9 +162,10 @@
       ['Deployed candidates', sum('deployed'), 'pipeline', () => setScope('pipeline', { type: 'state', value: 'deployed', label: 'Deployed candidates' })],
       ['Follow-ups due', sum('stale'), 'operations', () => openOperations('follow-up')]
     ];
-    for (const [label, count, key, action] of metrics) {
+    for (const [index, [label, count, key, action]] of metrics.entries()) {
       if (!permitted(key)) continue;
       const b = button(undefined, action, 'ws-metric');
+      b.dataset.metric = index;
       b.append(element('span', label), element('strong', fmt(count)), element('small', 'View matching records'));
       $('wsOverviewMetrics').append(b);
     }
@@ -207,6 +209,7 @@
       $('wsClients').append(row);
     }
     if (!model.clients.length) { const tr = element('tr'), td = element('td', 'No client records.'); td.colSpan = 5; tr.append(td); $('wsClients').append(tr); }
+    window.SafwatGlass?.render(model, accessible.visaRecords, permitted, openOperations);
     $('wsOverviewStatus').textContent = 'Loaded-record snapshot · ' + new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh' }) + ' Riyadh · Refresh after edits or cloud updates.';
   }
   $('wsOverviewRefresh').addEventListener('click', refreshOverview);

@@ -6,6 +6,7 @@ The application shell loads classic scripts in the same order as before extracti
 
 | File | Responsibility |
 | --- | --- |
+| `public/css/glass.css`, `public/js/glass.js` | Production sign-in, Overview, navigation, profile and visa usage. HR-03 shares the stylesheet and appearance preference. |
 | `public/supabase-full.html` | Primary Supabase workspace shell, tool panels and ordered asset references |
 | `public/index.html` | Legacy recovery shell structure, tool panels and ordered asset references |
 | `public/js/toolkit-core.js` | Pure data, dates, validation, CSV and operations calculations |
