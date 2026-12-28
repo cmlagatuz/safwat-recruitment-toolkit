@@ -21,17 +21,12 @@ seed.tree.safwat.databases.main.data.customStages.push('Unused custom review');
   const app = await createCandidateFixture({ fixture: seed });
   let page = app.page;
   try {
-    const installProbe = async () => {
-      // Initial hydration can precede the realtime subscription. Changing
-      // database scope correctly invalidates an editor, even during a save.
-      await page.waitForFunction(() => window.EntSync?.status === 'connected' && window.EntSync.dbRef?.key === 'main');
-      await page.evaluate(() => {
-        window.__caseEvents = [];
-        window.__contextResets = [];
-        document.addEventListener('safwat:case-save', event => window.__caseEvents.push(event.detail));
-        document.addEventListener('safwat:case-context-reset', event => window.__contextResets.push(event.detail.reason));
-      });
-    };
+    const installProbe = () => page.evaluate(() => {
+      window.__caseEvents = [];
+      window.__contextResets = [];
+      document.addEventListener('safwat:case-save', event => window.__caseEvents.push(event.detail));
+      document.addEventListener('safwat:case-context-reset', event => window.__contextResets.push(event.detail.reason));
+    });
     const open = async id => {
       await page.locator('[data-tab="pipeline"]').click();
       // Use the real enabled row control, including 070's capture handler.
