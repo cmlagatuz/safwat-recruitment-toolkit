@@ -251,6 +251,8 @@ body[data-appearance] :is(#entCandCard,#pipeBulkCard,#rcCard,#vdCard,.modal-box)
 body[data-appearance] :is(#entCandCard,#pipeBulkCard,#rcCard,.modal-box) :is(input,select,textarea):not([aria-invalid=true],.ent-field-error){
   background:var(--paper-raised)!important;color:var(--text)!important
 }
+body[data-appearance] #entCandBody .ent-cand-summary{font:600 13px/1.5 var(--ws-font);color:var(--text);background:var(--tile);border-color:var(--tint);border-radius:10px}
+body[data-appearance] #entCandBody .ent-cand-summary.warn{color:var(--ws-negative);background:var(--paper-raised);border-color:currentColor}
 body[data-appearance] :is(#entCandCard .ent-cand-toggle button.active,#entCandCard .primary,#rc_save,#vdSave,#vf_saveBtn){
   background:var(--ws-primary-fill)!important;color:var(--ws-primary-text)!important;font-weight:700
 }
