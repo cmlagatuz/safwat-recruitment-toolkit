@@ -416,16 +416,27 @@ const vendor=[
    // on the app would trap the reduced-motion drawer behind its backdrop.
    await page.emulateMedia({reducedMotion:'reduce'});
    await page.setViewportSize({width:390,height:844});
-   await page.evaluate(()=>sessionStorage.setItem('synthetic-restore','1'));
-   await page.reload({waitUntil:'load'});
-   await page.waitForFunction(()=>window.EntAuth?.authInstance && window.__finishSessionRead);
-   assert.equal(await page.locator('#entAuthGate').isVisible(),false);
-   assert.equal(await page.locator('.app').isVisible(),false);
-   assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),false);
-   await page.evaluate(()=>window.__finishSessionRead());
+   async function reloadSession(hash){
+     // The previous R-05 edit leaves an applicant deep link in the URL.
+     // Test it explicitly, then exercise a plain workspace reload separately.
+     await page.evaluate(hash=>{
+       history.replaceState(null,'',location.pathname+hash);
+       sessionStorage.setItem('synthetic-restore','1');
+     },hash);
+     await page.reload({waitUntil:'load'});
+     await page.waitForFunction(()=>window.EntAuth?.authInstance && window.__finishSessionRead);
+     assert.equal(await page.locator('#entAuthGate').isVisible(),false);
+     assert.equal(await page.locator('.app').isVisible(),false);
+     assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),false);
+     await page.evaluate(()=>window.__finishSessionRead());
+     await page.waitForFunction(()=>window.DB?.visaRecords?.length===45);
+     assert.equal(await page.evaluate(()=>window.__loginFrames),0,'No login frame on an authenticated reload');
+   }
+   await reloadSession('#r05/project/DEMO%20CLIENT/applicant/0');
+   await page.waitForSelector('#panel-client-status.active #ctProfile');
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
+   await reloadSession('');
    await page.waitForSelector('#panel-home.active');
-   await page.waitForFunction(()=>window.DB?.visaRecords?.length>25);
-   assert.equal(await page.evaluate(()=>window.__loginFrames),0,'No login frame on an authenticated reload');
    await page.waitForFunction(()=>document.querySelector('#sfRatio')?.textContent.includes('45 slots'));
    await page.locator('#wsMenu').click();
    await page.waitForSelector('#wsMenu[aria-expanded="true"]');
