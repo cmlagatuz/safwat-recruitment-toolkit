@@ -412,6 +412,10 @@ const vendor=[
 
    // Exercise a true page refresh while the synthetic session check is held.
    // The login screen must remain hidden from the very first browser paint.
+   // Start the returning staff session at a real phone viewport. A transform
+   // on the app would trap the reduced-motion drawer behind its backdrop.
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await page.setViewportSize({width:390,height:844});
    await page.evaluate(()=>sessionStorage.setItem('synthetic-restore','1'));
    await page.reload({waitUntil:'load'});
    await page.waitForFunction(()=>window.EntAuth?.authInstance && window.__finishSessionRead);
@@ -422,10 +426,9 @@ const vendor=[
    await page.waitForSelector('#panel-home.active');
    await page.waitForFunction(()=>window.DB?.visaRecords?.length>25);
    assert.equal(await page.evaluate(()=>window.__loginFrames),0,'No login frame on an authenticated reload');
-   // A transform on the app would trap the mobile drawer behind its backdrop.
-   await page.emulateMedia({reducedMotion:'reduce'});
-   await page.setViewportSize({width:390,height:844});
+   await page.waitForFunction(()=>document.querySelector('#sfRatio')?.textContent.includes('45 slots'));
    await page.locator('#wsMenu').click();
+   await page.waitForSelector('#wsMenu[aria-expanded="true"]');
    await page.locator('#wsSidebar [data-tab="home"]').click();
    await page.setViewportSize({width:1366,height:900});
    await page.emulateMedia({reducedMotion:'no-preference'});
