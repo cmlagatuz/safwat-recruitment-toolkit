@@ -67,12 +67,24 @@ async function createCandidateFixture(options = {}) {
   }
   async function signIn(page = state.page) {
     const identity = options.fixture || fixture;
+    // The sign-in gate schedules email autofocus after opening. Let it finish
+    // before Playwright types the password, including after reauthentication.
+    await page.waitForFunction(() => window.EntAuth?.ready && document.activeElement?.id === 'entAuthEmail');
     await page.locator('#entAuthEmail').fill(identity.email);
     await page.locator('#entAuthPassword').fill('fixture-password-never-sent');
     await page.locator('#entAuthPrimary').click();
     const expectedCount = identity.tree.safwat.databases.main.data.recruitmentCases.length;
     await page.waitForFunction(count => document.body.classList.contains('ent-authenticated') && window.DB?.recruitmentCases?.length === count && window.Session?.role === 'admin', expectedCount, { timeout: 20000 });
-    await page.waitForFunction(() => window.EntRbac?.myRecord?.role === 'admin' && window.CLAIRE);
+    // The first snapshot can arrive before EntSync attaches to main. Confirm
+    // the coordinator has adopted this session and revision before asking it
+    // to normalize the fixture. A scope change cancels pending writes by design.
+    await page.waitForFunction(() => {
+      if (window.EntRbac?.myRecord?.role !== 'admin' || window.EntSync?.status !== 'connected' ||
+          window.EntSync.dbRef?.key !== 'main') return false;
+      const state = window.CLAIRE?.status();
+      return state?.baselineVerified && state.cloudReady && !state.saving && !state.queued &&
+        state.loadedRevision === window.__safwatMock.read('safwat/databases/main').version;
+    });
     const saveCheck=await page.evaluate(async()=>{ const start=window.DB; const ok=await window.dbSave(); return {ok, status:window.CLAIRE.status(),sameDb:window.DB===start, baselineVersion:window.SafwatPersistence.versionFor(window.DB,'safwat/databases/main'), savedAt:window.DB?.meta?.savedAt}; });
     assert.equal(saveCheck.ok,true,'fixture normalization confirmed by actual save coordinator: '+JSON.stringify(saveCheck));
     await page.waitForFunction(() => { const value = window.CLAIRE.status(); return !value.saving && !value.queued; });

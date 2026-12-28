@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const { createCandidateFixture, fixture } = require('./helpers/candidate-fixture.cjs');
 
 const seed = structuredClone(fixture);
+// This fixture has no visas. Start at the current visa schema so the timed
+// gender backfill in 028 cannot change the first candidate's echoed snapshot.
+seed.tree.safwat.databases.main.data.meta.schemaVersion = 4;
 const records = seed.tree.safwat.databases.main.data.recruitmentCases;
 records[0].stage = '';
 records[1].stage = null;

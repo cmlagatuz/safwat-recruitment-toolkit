@@ -13,7 +13,7 @@
 
     /* Only override hash if it's currently R-00 or empty */
     const cur = (location.hash || '').toUpperCase().replace('#', '');
-    if (!cur || cur === 'R-00') {
+    if (!document.documentElement.dataset.workspaceHome && (!cur || cur === 'R-00')) {
       /* Use replaceState to avoid a history entry for R-00 */
       history.replaceState(null, '', location.pathname + location.search + '#R-01');
     }

@@ -91,7 +91,7 @@
      (Cadences chosen to be gentle — this is the whole point.)
      ============================================================ */
   every('core.super',   grantSuper,     2000);
-  every('core.nav',     armNav,         1000);
+  if (!document.documentElement.dataset.workspaceHome) every('core.nav', armNav, 1000);
   every('core.records', guardRecords,    800);
   every('core.presence',prunePresence, 30000);
   setTimeout(prunePresence, 3000);
