@@ -67,6 +67,9 @@ async function createCandidateFixture(options = {}) {
   }
   async function signIn(page = state.page) {
     const identity = options.fixture || fixture;
+    // The sign-in gate schedules email autofocus after opening. Let it finish
+    // before Playwright types the password, including after reauthentication.
+    await page.waitForFunction(() => window.EntAuth?.ready && document.activeElement?.id === 'entAuthEmail');
     await page.locator('#entAuthEmail').fill(identity.email);
     await page.locator('#entAuthPassword').fill('fixture-password-never-sent');
     await page.locator('#entAuthPrimary').click();
