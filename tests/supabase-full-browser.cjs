@@ -38,11 +38,25 @@ const vendor=[
    cases[0].linkedVisaId='VR-000001';
    cases[1].linkedVisaId='VR-000002';
    visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',visaDocumentNumber:'DOC-SHARED-001',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
-   let signedIn=false,revision=1,failWorkspace=false,fullLoads=0,revisionChecks=0;
+   const restoring=sessionStorage.getItem('synthetic-restore')==='1';
+   let initialRead;
+   if(restoring){
+     sessionStorage.removeItem('synthetic-restore');
+     initialRead=new Promise(resolve=>{window.__finishSessionRead=resolve;});
+     window.__loginFrames=0;
+     const sample=()=>{
+       const gate=document.getElementById('entAuthGate');
+       if(gate?.getClientRects().length && getComputedStyle(gate).visibility==='visible')window.__loginFrames++;
+       if(!document.body?.classList.contains('ent-authenticated'))requestAnimationFrame(sample);
+     };
+     requestAnimationFrame(sample);
+     for(let i=3;i<=45;i++)visas.push({id:'VR-'+String(i).padStart(6,'0'),client:'DEMO CLIENT',statusVisa:'UNUSED',visaCategory:'ENGINEER',createdAt:'2026-12-17T00:00:00Z'});
+   }
+   let signedIn=restoring,revision=1,failWorkspace=false,fullLoads=0,revisionChecks=0;
    let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:4,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
    window.__supabaseTest={setFailWorkspace:v=>failWorkspace=v,get writes(){return this.saved.length;},saved:[],get currentVersion(){return revision;},get fullLoads(){return fullLoads;},get revisionChecks(){return revisionChecks;}};
    window.SafwatSupabase={
-     currentUser:async()=>signedIn?user:null,profile:async()=>signedIn?profile:null,
+     currentUser:async()=>{await initialRead;return signedIn?user:null;},profile:async()=>signedIn?profile:null,
      client:async()=>({auth:{
        getSession:async()=>({data:{session:{access_token:'synthetic'}}}),
        refreshSession:async()=>({data:{session:{access_token:'synthetic'}}}),
@@ -396,6 +410,58 @@ const vendor=[
    await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Sign in'));
    await page.waitForFunction(()=>document.getElementById('entRolePill')?.textContent==='Role: —'&&document.getElementById('entSyncText')?.textContent==='Supabase signed out');
 
+   // Exercise a true page refresh while the synthetic session check is held.
+   // The login screen must remain hidden from the very first browser paint.
+   await page.evaluate(()=>sessionStorage.setItem('synthetic-restore','1'));
+   await page.reload({waitUntil:'load'});
+   await page.waitForFunction(()=>window.EntAuth?.authInstance && window.__finishSessionRead);
+   assert.equal(await page.locator('#entAuthGate').isVisible(),false);
+   assert.equal(await page.locator('.app').isVisible(),false);
+   assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),false);
+   await page.evaluate(()=>window.__finishSessionRead());
+   await page.waitForSelector('#panel-home.active');
+   await page.waitForFunction(()=>window.DB?.visaRecords?.length>25);
+   assert.equal(await page.evaluate(()=>window.__loginFrames),0,'No login frame on an authenticated reload');
+   // A transform on the app would trap the mobile drawer behind its backdrop.
+   await page.emulateMedia({reducedMotion:'reduce'});
+   await page.setViewportSize({width:390,height:844});
+   await page.locator('#wsMenu').click();
+   await page.locator('#wsSidebar [data-tab="home"]').click();
+   await page.setViewportSize({width:1366,height:900});
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   await page.locator('#wsSidebar [data-tab="visa"]').click();
+   await page.waitForSelector('#visaMainTable tbody tr:nth-child(10)');
+   await page.waitForSelector("#vupbSection");
+   for (const collapsed of [false,true]){
+     if(collapsed) await page.locator('#wsCollapse').click();
+     await page.waitForFunction(collapsed=>collapsed===document.body.classList.contains('ws-rail')&&
+        (!collapsed||document.getElementById('wsSidebar').offsetWidth===84),collapsed);
+     // Late report cards and the rail transition can shift the list.
+     // Recreate the exact overlap before measuring either header.
+     await page.waitForFunction(()=>{
+       const list=document.getElementById('visaMainTable').closest('.rowlist');
+       const shift=list.getBoundingClientRect().top-46;
+       if(Math.abs(shift)>2){
+         window.scrollBy({top:shift,behavior:'instant'});
+         return false;
+       }
+       if(list.scrollLeft<100||list.scrollTop<50){
+         list.scrollLeft=200;list.scrollTop=90;
+         return false;
+       }
+       const bar=document.getElementById('entStickyVisaBar')?.getBoundingClientRect();
+       const panel=document.getElementById('panel-visa').getBoundingClientRect();
+       const cell=document.querySelector('#visaMainTable thead th:nth-child(2)').getBoundingClientRect();
+       return bar?.height>0 && Math.abs(bar.left-panel.left)<2 && Math.abs(bar.width-panel.width)<2 &&
+          cell.top>=bar.bottom && cell.top<bar.bottom+15 && cell.left>panel.left && cell.left<panel.left+130;
+     });
+     assert.match(await page.locator('#entStickyKpiRow .ent-sk-num').first().evaluate(el=>getComputedStyle(el).fontFamily),/Urbanist/);
+   }
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
+   await page.evaluate(()=>window.firebase.auth().signOut());
+   await page.waitForSelector('#entAuthGate.open');
+   assert.equal(await page.locator('#entStickyVisaBar').isVisible(),false);
+   assert.deepEqual(pageErrors,[]);
    console.log('Supabase full legacy UI synthetic PASS: no Firebase SDK, approved sign-in, R-00–R-05 navigation, server profile and signout.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

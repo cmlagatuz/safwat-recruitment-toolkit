@@ -323,8 +323,193 @@ body[data-appearance] :is(#entCandCard .ent-cand-toggle button.active,#entCandCa
   @media(hover:hover){body #panel-home :is(.ws-metric,.ws-launch,.sf-photos button):hover{scale:1.015}}
 }
 @media(prefers-reduced-motion:reduce){
-  body[data-appearance] :is(.app,#wsSidebar,#wsCollapse,button,#sfNeedle,#sfMarks path,.sf-photos button::before){transition:none!important;animation:none!important;scale:1!important}
+  body[data-appearance] :is(.app,#wsSidebar,#wsCollapse,button,#sfNeedle,#sfMarks path,.sf-photos button::before){transition:none!important;animation:none!important;scale:none!important}
 }
 @supports not (backdrop-filter:blur(1px)){body[data-appearance]{--glass:var(--paper-raised)}}
 }
 @media print{#sfAccount,#wsCollapse,.sf-photos,.sf-docs,.ws-toolbar{display:none!important}}
+
+@media screen {
+body[data-appearance]{
+  --ent-mono:var(--ws-font);
+  --sf-dialog:rgba(255,255,255,.89);
+  --sf-frost:blur(36px) saturate(1.6);
+  --sf-secondary:rgba(255,255,255,.62);
+  --sf-danger:#b63c36;--sf-good:#146c50;--sf-warn:#8b5507;
+}
+body[data-appearance=dark],body[data-appearance=black]{
+  --sf-dialog:rgba(24,27,32,.86);
+  --sf-secondary:rgba(48,49,53,.62);
+  --sf-danger:#ff9c94;--sf-good:#82dfb6;--sf-warn:#f8c978;
+}
+body[data-appearance=black]{--sf-dialog:#101114ed;--sf-secondary:#212228a6}
+body[data-appearance] :is(.app,.ent-slideover,.ent-wait-card,#entStickyVisaBar,#clairePanel,#ceoDashOv,.modal-box,dialog,.ent-toast,#entAuthGate,#rcCard,#vdCard,#entCandCard,#pipeBulkCard,.box)
+  :is(h1,h2,h3,h4,h5,p,span,div,strong,b,em,small,button,select,textarea,input,label,summary,th,td,dt,dd,a,legend,li):not(.material-icons,[class*="fa-"],[class*="icon-font"],code *,pre *){
+  font-family:var(--ws-font)!important
+}
+body[data-appearance] :is(.app main .panel,.ent-slideover,dialog,.ceo-card,#clairePanel,.box)
+  :is(button,select,input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea):not(.ws-metric,.ws-launch,[aria-pressed],.sf-photos button,.close,.ent-close,[data-ws-inspect],.ws-result,.ws-icon){
+  border-radius:13px!important
+}
+body[data-appearance] .app main .panel:not(#panel-home) :is(.panel-head,.ws-home-head) h2,
+body.sf-clients .top h1{
+  font-size:clamp(28px,3vw,38px)!important;line-height:1.12;letter-spacing:-.025em;font-weight:600!important
+}
+body[data-appearance] .app main .panel:not(#panel-home)::before{background:var(--glass)}
+body[data-appearance] .app main .panel:not(#panel-home) :is(.card,.chart-card,.ops-metric,.ws-handover-metric,.ws-board-column,.cs-project,.kpi-card,.filter-bar,.ws-copy-pane,.notice),
+body[data-appearance] #ceoDashOv :is(.ceo-tile,.ceo-chart,.xd-card,.xd-kpi,.ceo-sec){
+  background:var(--sf-secondary)!important;border-color:var(--rule)!important;border-radius:18px!important
+}
+body[data-appearance] :is(.v45-exp-title,.v45-exp-sub,.vupb-title,.ent-sk-label,.ent-slideover .ent-sub){color:var(--text-soft)!important;letter-spacing:.035em}
+body[data-appearance] :is(.panel,.ent-slideover,dialog,.box,.ceo-card) :is(input,textarea,select):not([type=checkbox],[type=radio],[type=range],[type=color],[aria-invalid=true],.ent-field-error){
+  background-color:color-mix(in srgb,var(--paper-raised) 70%,transparent)!important;color:var(--text)!important;border-color:var(--rule)!important
+}
+body[data-appearance] :is(select option,select optgroup){background:var(--paper-raised);color:var(--text)}
+body[data-appearance] :is(input,textarea)::placeholder{color:var(--text-soft);opacity:.82}
+body[data-appearance] :is(#entWaitingGate,#entRejectedGate){background:linear-gradient(var(--veil),var(--veil)),url('/images/riyadh.webp') center/cover!important}
+body[data-appearance] .ent-wait-card :is(h2,p){color:var(--text)!important}
+body.sf-clients:has(#p3Workspace:not([hidden])) #p3AuthSection :is(label,#p3SignIn,p:not([id]):not(:has(a))){display:none}
+body.sf-clients:has(#p3Workspace:not([hidden])) #p3AuthSection{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+body.sf-clients:has(#p3Workspace:not([hidden])) #p3AuthSection h2{display:none}
+body.sf-clients #p3Session{overflow-wrap:anywhere;min-width:0}
+body.sf-clients #p3AuthForm:has(#p3SignOut:not([hidden])){display:flex;margin-inline-start:auto;order:2}
+body.sf-clients .top p,body.sf-clients footer p,body.sf-clients .top .overline{color:var(--text-soft)}
+/* Fixed toolbars use the same gutters and a stronger tint over scrolling text. */
+body[data-appearance] #entStickyVisaBar,
+body[data-appearance] .app main #entR02Bar.is-stuck{
+  background:color-mix(in srgb,var(--paper-raised) 88%,transparent)!important;
+  backdrop-filter:var(--sf-frost);border:0!important;box-shadow:var(--rim)!important;
+  border-radius:18px!important;box-sizing:border-box;
+}
+body[data-appearance] #entStickyVisaBar{
+  top:8px!important;left:var(--sf-left,calc(var(--rail) + 2 * var(--inset)))!important;
+  right:auto!important;width:var(--sf-width,calc(100% - var(--rail) - 3 * var(--inset)))!important;
+  padding:10px 14px;transform:none!important;transition:none!important;
+}
+body:not(.ent-authenticated) #entStickyVisaBar,body:not(:has(#panel-visa.active)) #entStickyVisaBar,
+body.ws-menu-open #entStickyVisaBar{display:none!important}
+body[data-appearance] #entStickyFilterRow{grid-template-columns:repeat(7,minmax(0,1fr)) minmax(0,1.45fr);gap:8px;margin-bottom:8px}
+body[data-appearance] #entStickyFilterRow label{font:650 10.5px/1.4 var(--ws-font);letter-spacing:.035em}
+body[data-appearance] #entStickyFilterRow :is(input,select){
+  background:var(--tile)!important;color:var(--text)!important;border:1px solid var(--rule)!important;
+  font:500 13px var(--ws-font);border-radius:10px;height:34px;min-width:0;padding:4px 8px
+}
+body[data-appearance] #entStickyKpiRow{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+body[data-appearance] #entStickyKpiRow .ent-sk-card{
+  background:var(--tile)!important;border:0;border-radius:10px;align-items:center;gap:6px;min-width:0;
+  flex-wrap:wrap;line-height:1.2;box-shadow:inset 0 0 0 1px var(--rule)
+}
+body[data-appearance] #entStickyKpiRow .ent-sk-num{font:650 17px/1.15 var(--ws-font);font-variant-numeric:tabular-nums}
+body[data-appearance] #entStickyKpiRow .ent-sk-label{display:inline;font:600 10.5px/1.15 var(--ws-font);letter-spacing:.02em;text-transform:none}
+body[data-appearance] #entStickyKpiRow .used .ent-sk-num{color:var(--sf-blue)!important}
+body[data-appearance] #entStickyKpiRow .unused .ent-sk-num{color:var(--sf-good)!important}
+body[data-appearance] #entStickyKpiRow .allocated .ent-sk-num{color:var(--sf-warn)!important}
+body[data-appearance] #entStickyKpiRow :is(.expired,.expiring) .ent-sk-num{color:var(--sf-danger)!important}
+body[data-appearance] .app main #entR02Bar.is-stuck{padding-inline:10px!important;z-index:39!important}
+body[data-appearance] :is(#panel-visa #visaMainTable,#panel-pipeline #pipelineMainTable) thead tr>th:nth-child(n){
+  top:var(--sf-row-top,0px)!important;z-index:11!important;background:var(--paper-raised)!important
+}
+body[data-appearance] :is(#panel-visa #visaMainTable,#panel-pipeline #pipelineMainTable) thead tr>th:nth-child(-n+2){z-index:12!important}
+body[data-appearance] :is(#panel-visa,#panel-pipeline) .ws-copy-layout.ws-copy-active>.ws-copy-pane{
+  z-index:14!important;top:var(--sf-pane-top,155px);max-height:calc(100dvh - var(--sf-pane-top,155px) - 18px)
+}
+@media(max-width:1140px),(max-height:540px){
+  body[data-appearance] #entStickyVisaBar{padding:8px;overflow:auto;scrollbar-width:thin;overscroll-behavior-x:contain;max-height:38dvh}
+  body[data-appearance] #entStickyFilterRow{min-width:920px}
+  body[data-appearance] #entStickyKpiRow{min-width:920px}
+  body[data-appearance] #entStickyKpiRow .ent-sk-card{padding:5px 8px}
+}
+/* The background remains visible around dialogs. The stronger glass on
+   reading surfaces keeps the text underneath from showing through. */
+body[data-appearance] :is(#wsSearchDialog,#wsRecordDialog,#clairePanel,#ceoDashOv .ceo-card,.ent-slideover,.modal-box,#entCandCard,#rcCard,#pipeBulkCard,#vdCard){
+  background:var(--sf-dialog)!important;backdrop-filter:var(--sf-frost)!important;
+  color:var(--text)!important;box-shadow:var(--rim)!important;border:0!important;border-radius:24px!important;
+  font-family:var(--ws-font)!important
+}
+body[data-appearance] #wsSearchDialog {width:min(620px,94vw);max-height:84dvh}
+body[data-appearance] :is(#wsSearchDialog,#wsRecordDialog)::backdrop,
+body[data-appearance] :is(#ceoDashOv,#entCandOverlay,#rcOverlay,#vdOverlay,#pipeBulkOverlay,.modal-overlay,.ent-shade){
+  background:rgba(8,11,16,.39)!important;backdrop-filter:blur(6px)
+}
+body[data-appearance] :is(.ent-slideover,#wsRecordDialog){
+  top:var(--inset)!important;bottom:auto!important;width:min(540px,calc(100vw - 2 * var(--inset)))!important;
+  height:calc(100dvh - 2 * var(--inset))!important;max-height:calc(100dvh - 2 * var(--inset));overflow:hidden
+}
+body[data-appearance] .ent-slideover:not(.open){visibility:hidden;pointer-events:none}
+body[data-appearance] .ent-slideover.open,body[data-appearance] #wsRecordDialog[open]{right:var(--inset)!important}
+body[data-appearance] #wsRecordDialog[open]{overflow-y:auto}
+body[data-appearance] .ent-slideover :is(.ent-slideover-header,.ent-slideover-footer),
+body[data-appearance] #clairePanel :is(.ch,.tabs),body[data-appearance] #ceoDashOv .ceo-head{
+  background:var(--sf-secondary)!important;border-color:var(--rule)!important;color:var(--text)!important
+}
+body[data-appearance] .ent-slideover .ent-slideover-header{align-items:center}
+body[data-appearance] .ent-slideover .ent-close,body[data-appearance] #ceoDashClose{
+  background:var(--tile)!important;border:1px solid var(--rule)!important;min-width:36px;height:36px;
+  color:var(--text)!important;border-radius:50%!important;display:grid;place-items:center;padding:0
+}
+body[data-appearance] #clairePanel{max-width:calc(100vw - 24px)!important;max-height:calc(100dvh - 100px)!important;overflow:hidden}
+body[data-appearance] #claireDock #claireChip.show{max-width:min(400px,calc(100vw - 112px));border-radius:15px!important}
+body[data-appearance]:has(:is(.ent-slideover,#ceoDashOv,#rcOverlay,#vdOverlay,#pipeBulkOverlay,#entCandOverlay,.modal-overlay).open,dialog[open],#sfAccount:popover-open) #claireDock,
+body[data-appearance].ws-menu-open #claireDock{visibility:hidden!important;pointer-events:none!important}
+body[data-appearance] .ent-toast{background:var(--sf-dialog)!important;border-radius:16px!important}
+@media (prefers-reduced-motion:no-preference){
+  body[data-appearance] .app main .panel.active:not(#panel-home) {animation:sf-reveal .33s ease-out}
+  body[data-appearance] .app main .panel.active:not(#panel-home)>:is(.card,.notice,.ws-home-head,.ws-surface,.ws-handover-metrics,.ops-grid,.doc-workspace,.ws-section,.panel-head),
+  body[data-appearance] :is(#clairePanel.open,#ceoDashOv.open .ceo-card,#vdOverlay.open #vdCard,#rcOverlay.open #rcCard,#entCandOverlay.open #entCandCard,.modal-overlay.open .modal-box,.ent-toast){
+    animation:sf-arrive .4s cubic-bezier(.22,1,.36,1) backwards
+  }
+  body[data-appearance] .app main .panel.active:not(#panel-home)>.card:nth-child(n+2){animation-delay:.055s}
+  body[data-appearance] .app main .panel.active:not(#panel-home)>.card:nth-child(n+3){animation-delay:.1s}
+  body[data-appearance] :is(.ent-slideover.open,#wsRecordDialog[open]){animation:sf-slide .36s cubic-bezier(.22,1,.36,1) backwards;transition:none}
+  body[data-appearance] .ent-slideover:not(.open){transition:right .28s ease,visibility 0s linear .28s}
+  @keyframes sf-reveal{from{opacity:0}to{opacity:1}}
+  @keyframes sf-slide{from{opacity:0;translate:30px 0}to{opacity:1;translate:0 0}}
+}
+@media(prefers-reduced-motion:reduce){
+  body[data-appearance] :is(.panel,.ent-slideover,dialog,.ceo-ov,.modal-overlay,.ent-toast,#entStickyVisaBar,#clairePanel){animation:none!important;transition:none!important}
+}
+@supports not (backdrop-filter:blur(1px)){
+  body[data-appearance]{--sf-dialog:var(--paper-raised);--sf-secondary:var(--paper-raised)}
+}
+}
+@media screen{
+body[data-appearance] :is(#cvCard,#visaIntelCard,#vupbClientCard,#hpDetail .box,#ceoModOv .ceo-card,.ct-history-dialog,.ct-pdf-dialog){
+  background:var(--sf-dialog)!important;backdrop-filter:var(--sf-frost);border:0!important;
+  box-shadow:var(--rim)!important;border-radius:22px!important;color:var(--text)!important
+}
+body[data-appearance] :is(#cvCard,#visaIntelCard,#vupbClientCard,#hpDetail .box,#ceoModOv .ceo-card),
+body[data-appearance] :is(#cvCard,#visaIntelCard,#vupbClientCard,#hpDetail .box,#ceoModOv .ceo-card) :is(div,span,button,input,label,select,th,td,h2,h3,p){
+  font-family:var(--ws-font)!important
+}
+body[data-appearance] :is(#cvOverlay,#visaIntelOverlay,#vupbClientOv,#hpDetail,#ceoModOv),
+body[data-appearance] :is(.ct-history-dialog,.ct-pdf-dialog)::backdrop{
+  background:rgba(8,11,16,.39)!important;backdrop-filter:blur(6px)
+}
+body[data-appearance] #rcOverlay.rc-inline{background:transparent!important;backdrop-filter:none!important}
+body[data-appearance] :is(#cvHead,#vdHead,#visaIntelHead,#ceoModOv .ceo-head,.ct-history-dialog header,.ct-pdf-dialog header){
+  background:var(--paper-raised)!important;color:var(--text)!important;border-color:var(--rule)!important
+}
+body[data-appearance] :is(#cvHead,#vdHead,#visaIntelHead,.ceo-head) :is(.t,.sub,h2,h3){color:var(--text)!important}
+body[data-appearance] :is(#cvHead,#vdHead,#visaIntelHead,.ceo-head) button{
+  background:var(--tile)!important;border:1px solid var(--rule)!important;color:var(--text)!important;border-radius:12px!important
+}
+body[data-appearance] :is(#cvHead,#vdHead) button.clear{color:var(--sf-danger)!important}
+body[data-appearance] .app main :is(#entUnifiedAddVisaBtn,#vdViewBtn,#cvViewBtn),
+body[data-appearance] :is(#cvHead,#vdHead) button.save{
+  color:var(--ws-primary-text)!important;background:var(--ws-primary-fill)!important;border:0!important;
+  font-weight:650!important;border-radius:13px!important
+}
+body[data-appearance]:has(:is(#cvOverlay,#visaIntelOverlay,#vupbClientOv,#hpDetail,#ceoModOv).open) #claireDock{visibility:hidden!important;pointer-events:none!important}
+body[data-appearance] #entToastHost{max-width:min(340px,calc(100vw - 32px));right:16px;bottom:78px;gap:7px}
+body[data-appearance] #entToastHost .ent-toast{padding:12px 34px 12px 14px;min-width:0}
+body[data-appearance] #entToastHost .ent-toast-title{font-weight:650;font-size:14px}
+body[data-appearance] #entToastHost .ent-toast-body{font-size:13px;color:var(--text-soft)}
+body[data-appearance] #entToastHost .ent-toast.err{box-shadow:var(--rim),inset 4px 0 var(--sf-danger)!important}
+body[data-appearance] #entToastHost .ent-toast.warn{box-shadow:var(--rim),inset 4px 0 var(--sf-warn)!important}
+body[data-appearance] #entToastHost .ent-toast.ok{box-shadow:var(--rim),inset 4px 0 var(--sf-good)!important}
+@media(prefers-reduced-motion:no-preference){
+  body[data-appearance] :is(#cvOverlay.open #cvCard,#visaIntelOverlay.open #visaIntelCard,#ceoModOv.open .ceo-card,#vupbClientOv.open #vupbClientCard){
+    animation:sf-arrive .38s cubic-bezier(.22,1,.36,1) backwards
+  }
+}
+}

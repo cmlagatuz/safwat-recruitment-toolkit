@@ -484,7 +484,7 @@ privateReset('Verified staff sign-in required. No client records shown.');
 // the signed-in server-side role/catalog authorization. No cached row is shown.
 supa().then(()=>verifiedUser()).then(async user=>{
  if(!state.userId&&user?.id)await catalog();
-}).catch(()=>{});
+}).catch(()=>{}).finally(()=>{ if(PRODUCTION)document.documentElement.removeAttribute('data-sf-start'); });
 root.SafwatHrmsPhase3Staging=Object.freeze({
  getStatus:()=>Object.freeze({authenticated:allowed(),mode:state.mode,role:state.role,clientId:state.selectedClient,tab:state.tab,records:rows(state.tab).length}),
  refresh:()=>catalog()

@@ -2,6 +2,9 @@
    No credentials, raw records or history are cached by the dashboard. */
 (() => {
   'use strict';
+  if (window.Chart?.defaults?.font) {
+    window.Chart.defaults.font.family = getComputedStyle(document.body).getPropertyValue('--ws-font').trim();
+  }
   const $ = id => document.getElementById(id);
   const signedIn = () => document.body.classList.contains('ent-authenticated');
   const fmt = n => n.toLocaleString('en');
@@ -176,4 +179,97 @@
     identity();
   }
   window.SafwatGlass={render,clear};
+})();
+
+// The Supabase bridge notifies this listener only after its initial session
+// read. Account approval remains the sole authority that reveals the app.
+(() => {
+  const html = document.documentElement;
+  let known = false, hasIdentity = false;
+  const observer = new MutationObserver(reveal);
+  function reveal() {
+    if (!known) return;
+    const approved = document.body.classList.contains('ent-authenticated');
+    const decision = document.querySelector('#entAccessErrorGate.open,#entWaitingGate.open,#entRejectedGate.open,#entVerifyGate.open,#entDisabledGate.open');
+    if (hasIdentity ? !approved && !decision : !document.querySelector('#entAuthGate.open')) return;
+    observer.disconnect();
+    stop();
+    html.removeAttribute('data-sf-start');
+  }
+  observer.observe(document.body, {attributes:true,attributeFilter:['class']});
+  document.querySelectorAll('[id^="ent"][id$="Gate"]').forEach(el =>
+    observer.observe(el,{attributes:true,attributeFilter:['class']}));
+  const stop = window.firebase.auth().onAuthStateChanged(user => {
+    known = true;
+    hasIdentity = !!user;
+    reveal();
+  });
+})();
+
+// The visa mirror is fixed to the window, whereas the real report is centered
+// and its width follows the animated sidebar. Keep both on the same edges.
+// Inner tables scroll independently. Only move their heading cells while
+// the sticky filters actually overlap the top of the list.
+(() => {
+  const $ = id => document.getElementById(id);
+  const sections = ['visa','pipeline'].map(key => ({
+    panel:$('panel-'+key), table:$(key+'MainTable'),
+    barId:key==='visa'?'entStickyVisaBar':'entR02Bar'
+  }));
+  let frame = 0;
+  function schedule() {
+    if (!frame) frame = requestAnimationFrame(layout);
+  }
+  const sizes = new ResizeObserver(schedule);
+  const classes = new MutationObserver(schedule);
+  function layout() {
+    frame = 0;
+    const active = sections.find(s=>s.panel.classList.contains('active'));
+    if (!active) return;
+    const {panel, table, barId} = active;
+    const bar = $(barId);
+    if (!bar || !panel.clientWidth) return;
+    if (active.bar !== bar) {
+      active.bar = bar;
+      sizes.observe(bar);
+      classes.observe(bar,{attributes:true,attributeFilter:['class']});
+    }
+    const list = table.closest('.rowlist');
+    if (list && active.list !== list) {
+      active.list = list;
+      sizes.observe(list);
+    }
+    const bounds = panel.getBoundingClientRect();
+    const visa = barId === 'entStickyVisaBar';
+    if (visa) {
+      bar.style.setProperty('--sf-left',bounds.left+'px');
+      bar.style.setProperty('--sf-width',bounds.width+'px');
+    }
+    const box = bar.getBoundingClientRect();
+    const stuck = visa ? bar.classList.contains('ent-sticky-active') : box.top <= 10;
+    const bottom = stuck && box.height ? Math.ceil(box.bottom)+6 : 0;
+    if (list && table.tHead) {
+      const region = list.getBoundingClientRect();
+      const offset = bottom && region.bottom > bottom ?
+        Math.min(Math.max(0,bottom-region.top),Math.max(0,region.height-table.tHead.offsetHeight)) : 0;
+      table.tHead.style.setProperty('--sf-row-top',Math.ceil(offset)+'px');
+    }
+    const pane = panel.querySelector('.ws-copy-active .ws-copy-pane');
+    if (pane) pane.style.setProperty('--sf-pane-top',Math.max(12,bottom)+'px');
+  }
+  for (const {panel} of sections) {
+    sizes.observe(panel);
+    classes.observe(panel,{attributes:true,attributeFilter:['class']});
+  }
+  // Both legacy bars can be created lazily.
+  const mounts = new MutationObserver(() => {
+    schedule();
+    if (sections.every(s=>$(s.barId))) mounts.disconnect();
+  });
+  mounts.observe(document.body,{childList:true});
+  mounts.observe($('pipelineDashboard'),{childList:true});
+  window.addEventListener('scroll',schedule,{passive:true});
+  window.addEventListener('resize',schedule);
+  document.addEventListener('click',schedule,true);
+  schedule();
 })();

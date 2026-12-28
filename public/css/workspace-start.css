@@ -1,0 +1,36 @@
+/* Loaded in the head before any of the legacy styles or sign-in markup. */
+html[data-sf-start] {
+  --boot-veil:#ece5d958;
+  background:#e9e5df;
+  overflow:hidden;
+}
+html[data-sf-start][data-sf-dark] { --boot-veil:#0e1014a8; background:#121417 }
+html[data-sf-start] body:not(.ent-authenticated) {
+  visibility:hidden!important;
+  opacity:0!important;
+  pointer-events:none!important;
+}
+html[data-sf-start] :is(#entAuthGate,#p3AuthSection) {display:none!important}
+html[data-sf-start]::before,html[data-sf-start]::after {
+  content:""; position:fixed;inset:0;z-index:2147483646;
+}
+html[data-sf-start]::before {
+  background:linear-gradient(var(--boot-veil),var(--boot-veil)),url(/images/riyadh.webp) center/cover no-repeat;
+}
+html[data-sf-start]::after {
+  width:56px;height:56px;padding:20px;margin:auto;
+  background:#ffffffbe url(/images/safwahr-workspace-logo.svg) center/56px no-repeat;
+  border-radius:28px;box-shadow:0 15px 38px #0002;
+  backdrop-filter:blur(28px) saturate(1.6);
+}
+html[data-sf-start][data-sf-dark]::after{background-color:#181b20bf}
+@media(prefers-reduced-motion:no-preference){
+  html[data-sf-start]::after{animation:sf-pulse 1.25s ease-in-out infinite alternate}
+  @keyframes sf-pulse{to{scale:1.05;box-shadow:0 16px 42px #0004,0 0 0 6px #70dbca4d}}
+}
+html[data-sf-start=delayed]::after{
+  content:"Still checking your session. Refresh to retry.";
+  font:600 15px/1.5 Urbanist,system-ui,sans-serif;text-align:center;
+  background:#24262a;color:white;width:min(290px,75vw);height:auto;inset:50% 0 auto;
+  transform:translateY(-50%);animation:none;
+}

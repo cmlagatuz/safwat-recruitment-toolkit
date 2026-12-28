@@ -34,7 +34,11 @@ const {chromium}=require('playwright');
     staff:[{id:staffId,email:'editor@synthetic.test',role:'editor',approval_status:'approved',disabled:false}],
     memberships:[]
    };
-   let current=null,seq=100;
+   const restoring=sessionStorage.getItem('synthetic-p3')==='1';
+   let current=restoring?{id:adminId,email:'admin@synthetic.test',email_confirmed_at:'2026-12-24T00:00:00Z'}:null,seq=100;
+   if(restoring){
+    window.__p3Restoring=new Promise(resolve=>{window.__p3Ready=resolve;});
+   }
    const audit=[];
    const copy=o=>JSON.parse(JSON.stringify(o));
    const result=(id,entity)=>({data:{id,entity,confirmed:true},error:null});
@@ -108,7 +112,7 @@ const {chromium}=require('playwright');
      grants:()=>audit.filter(x=>x.type==='access').length};
    window.__mockSupabase={createClient:()=>({
     auth:{async signInWithPassword({email}){current={id:adminId,email,email_confirmed_at:'2026-12-24T00:00:00Z'};return{data:{user:current},error:null};},
-      async getUser(){return{data:{user:current},error:null};},
+      async getUser(){await window.__p3Restoring;return{data:{user:current},error:null};},
       async signOut(){current=null;return{data:{},error:null};}},
     rpc
    })};
@@ -236,6 +240,15 @@ const {chromium}=require('playwright');
    'Staff directory must clear after sign-out');
   assert.equal(await page.locator('#p3Memberships').innerText(),'',
    'Membership audit must clear after sign-out');
+  assert.equal(await page.locator('#p3SignIn').isVisible(),true);
+  await page.evaluate(()=>sessionStorage.setItem('synthetic-p3','1'));
+  await page.reload();
+  assert.equal(await page.locator('#p3SignIn').isVisible(),false,'Sign in stays hidden during restoration');
+  await page.evaluate(()=>window.__p3Ready());
+  await page.waitForSelector('#p3Workspace');
+  assert.equal(await page.locator('#p3SignIn').isVisible(),false,'Approved staff only see session controls');
+  await page.locator('#p3SignOut').click();
+  await page.waitForSelector('#p3SignIn');
   assert.deepEqual(errors,[], 'No uncaught UI JavaScript errors');
   console.log('Phase 3 PRODUCTION ROUTE Chromium PASS: 12 server-backed actions, 10 tabs, search/draft retention, Riyadh interview, admin grant/revoke and sign-out privacy.');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

@@ -45,3 +45,9 @@ On the Supabase route, the authenticated session opens Overview. The shell opts 
 - The dial compares Used, Allocated or Unused slots against **all** accessible visa records, including expired and cancelled slots in the denominator. The three shares may total less than 100%. The Report button opens R-01. Metric bars show current proportions, with follow-ups measured against active cases.
 - HR-03 opens the separate Recruitment & Clients workspace at `/hrms/clients`.
 - The visual reference was [Halvo](https://demo.codeandchill.store/halvo/#/home). The implementation uses original CSS and JavaScript, generated office artwork and the local Urbanist variable font from Fontsource under the [SIL Open Font License](../public/fonts/Urbanist-OFL.txt). The existing Arabic fallback is retained.
+
+### Restoring a staff session
+
+The workspace and HR-03 load a themed SAFWAHR mark before their forms. The workspace waits for the Supabase session result and account gate. HR-03 waits for its verified user and catalog check. The loading screen cannot grant access. If the check stalls, it offers a refresh message. Signing out shows the sign-in form again.
+
+The R-01 filter strip follows the report width as the sidebar moves. At narrow widths the strip scrolls horizontally. R-01 and R-02 keep table headers below the filter controls during nested scrolling.
