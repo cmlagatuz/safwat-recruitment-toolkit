@@ -3,7 +3,7 @@
 <head>
 <link rel="stylesheet" href="/css/workspace-start.css?v=20261228-2">
 <link rel="preload" as="font" href="/fonts/urbanist.woff2" type="font/woff2" crossorigin>
-<link rel="preload" as="style" href="/css/glass.css?v=20261228-2">
+<link rel="preload" as="style" href="/css/glass.css?v=20261228-3">
 <script src="/js/workspace-start.js?v=20261228-2"></script>
 <script data-safwat-supabase-callback>
 /* Supabase email verification must be consumed by the Supabase workspace.
@@ -81,6 +81,7 @@
     </div>
     <div class="ent-auth-foot">
       Recruitment, visas and documents · Staff access requires approval
+      <a class="sf-credit" href="https://starappleapps.com/" target="_blank" rel="noopener noreferrer">Powered by <img class="sf-light-mark" src="/images/starapple-light.png" width="120" height="40" alt="StarApple Apps"><img class="sf-dark-mark" src="/images/starapple-dark.png" width="120" height="40" alt="StarApple Apps"></a>
     </div>
   </div>
 </div>
@@ -125,7 +126,7 @@
       <button class="tab" data-tab="applicant-package"><span class="idx">F-13</span> Applicant Package Optimizer</button>
       <button class="tab danger" data-tab="delete"><span class="idx">F-09</span> Delete Word Files</button>
     </nav>
-    <div class="sf-status"><span id="sfConnection"></span><span id="sfRole"></span></div>
+    <a class="sf-credit" href="https://starappleapps.com/" target="_blank" rel="noopener noreferrer"><img class="sf-light-mark" src="/images/starapple-light.png" width="120" height="40" alt="StarApple Apps"><img class="sf-dark-mark" src="/images/starapple-dark.png" width="120" height="40" alt="StarApple Apps"></a>
     <div class="ws-sidebar-tools" aria-label="Additional workspaces"><button type="button" id="wsExecutive" hidden>PROJECT D</button><button type="button" id="wsClaire" hidden>CLAIRE Assistant</button><button type="button" id="wsAccounts" hidden>Account approvals</button><button type="button" id="wsHealth" hidden>Data health &amp; security</button><button type="button" id="wsBackups" hidden>Backups</button><button type="button" id="wsHelp" hidden>Help &amp; shortcuts</button><button type="button" id="wsSignOut" hidden>Sign out</button></div>
   </aside>
 
@@ -193,8 +194,14 @@
     </div>
 
     <section class="panel" id="panel-guide" aria-label="Toolkit guide">
-      <div class="panel-head"><div class="eyebrow">R-04 · Find your tool</div><h2>Toolkit Guide</h2><p class="desc">Choose the workspace that matches your task. Your account permissions still apply.</p></div>
-      <div class="card"><label for="guideSearch">Find a tool</label><input id="guideSearch" type="search" placeholder="Try visa, offer, folders or PDF" style="width:100%;padding:12px;box-sizing:border-box"><div id="guideTools"></div><p id="guideCount" role="status"></p></div>
+      <div class="panel-head"><div class="eyebrow">R-04 · Find your tool</div><h2>Toolkit Guide</h2><p class="desc">Choose a tool or search by task, name or code.</p></div>
+      <div class="guide-finder">
+        <label for="guideSearch">Find a tool</label>
+        <input id="guideSearch" type="search" placeholder="Try visa, PDF or R-02" aria-controls="guideTools">
+        <div id="guideGroups" role="group" aria-label="Filter tools by category"></div>
+        <span id="guideCount" role="status"></span>
+      </div>
+      <div id="guideTools"></div>
       <div class="card"><h3>Daily recruitment workflow</h3><ol><li>Review Operations for follow-ups and visa deadlines.</li><li>Update candidates in Recruitment Pipeline and assignments in Visa Report.</li><li>Check the save confirmation before leaving the page.</li><li>Export client summaries for reporting.</li></ol><p>If a save conflict appears, export unsaved work before reloading and reconciling changes.</p></div>
     </section>
 
@@ -1666,7 +1673,7 @@
 <link rel="stylesheet" href="/css/client-quick.css">
 <script src="/js/client-quick-core.js"></script>
 <script src="/js/client-quick.js"></script>
-<script src="/js/toolkit-guide.js?v=20261218-hrms1"></script>
+<script src="/js/toolkit-guide.js?v=20261228-3"></script>
 <link rel="stylesheet" href="/css/workspace.css">
 <button id="wsDismiss" class="ws-dismiss" aria-label="Close navigation" hidden></button>
 <dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search workspaces and records</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces and records</label><input id="wsSearch" type="search" placeholder="Search tools, candidate names, clients or IDs" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
@@ -1697,7 +1704,7 @@
 <script src="/js/supabase-visa-client-guard.js?v=20261221-row-edit1"></script>
 <script src="/js/client-reallocation-core.js?v=20261224-atomic1"></script>
 <script src="/js/client-reallocation.js?v=20261224-atomic1"></script>
-<link rel="stylesheet" href="/css/glass.css?v=20261228-2">
-<script src="/js/glass.js?v=20261228-2"></script>
+<link rel="stylesheet" href="/css/glass.css?v=20261228-3">
+<script src="/js/glass.js?v=20261228-3"></script>
 </body>
 </html>

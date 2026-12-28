@@ -11,7 +11,7 @@ This is an authenticated single-page application. A search-engine sitemap would 
 | R-03 Operations | `panel-operations` | Client summaries, follow-ups and deadlines |
 | R-05 Client Status Center | `panel-client-status` | Client directory → detailed documentation tracker → individual applicant profile; privacy-safe snapshots |
 | HR-01 Deployment Handover | `panel-handover` | Read-only deployment-stage case aggregates by client, date gaps and Pipeline drill-through |
-| R-04 Toolkit Guide | `panel-guide` | Search and open tools permitted by current navigation |
+| R-04 Toolkit Guide | `panel-guide` | Search by name, task or code and filter permission-aware tiles by category |
 | F-01 Offer Letter Creation | `panel-offer` | Template-driven offer letters |
 | F-10 Offer Signing | `panel-offer-signing` | Batch PDF signature/stamp placement and export |
 | F-02 Extract Files by Type | `panel-extract` | File extraction |

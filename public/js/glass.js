@@ -91,9 +91,8 @@
     update('sfGreeting',active?'Good '+day+(first?', '+first:''):'Recruitment overview');
     update('sfProfile',first?($('entUserAvatar')?.textContent||'HR'):'HR');
     const connection=active?$('entSyncText')?.textContent||'':'';
-    update('sfConnection',connection);
+    $('sfProfile').title=connection || 'Account and settings';
     $('sfProfile').classList.toggle('online',connection==='Supabase connected');
-    update('sfRole',active?($('entRolePill').firstChild?.textContent||'').replace(/^Role: /,''):'');
   }
   new MutationObserver(identity).observe($('entTopStrip'),{subtree:true,childList:true,characterData:true});
   new MutationObserver(identity).observe(document.body,{attributes:true,attributeFilter:['class']});

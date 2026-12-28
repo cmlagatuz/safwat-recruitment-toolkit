@@ -125,11 +125,13 @@ const {chromium}=require('playwright');
   assert.equal(await page.evaluate(()=>window.SafwatSupabase?.config?.url),
     'https://vmpgfvudnkuxqqwgyorh.supabase.co',
     'Production HR-03 must share the existing staff Supabase project/session');
+  await page.waitForSelector('#p3AuthSection .sf-credit img:visible');
   await page.locator('#p3Email').fill('admin@synthetic.test');
   await page.locator('#p3Password').fill('synthetic-only');
   await page.locator('#p3SignIn').click();
   await page.waitForFunction(()=>window.SafwatHrmsPhase3Staging?.getStatus().authenticated===true &&
     document.querySelector('#p3Save')?.disabled===false);
+  assert.equal(await page.locator('#p3AuthSection .sf-credit').isVisible(),false);
   assert.equal(await page.locator('#p3AccessUser option').count(),2,'Verified staff selector available without UUID typing');
   async function run(action,fields){
    const before=await page.evaluate(()=>window.__actionFixture.commands());

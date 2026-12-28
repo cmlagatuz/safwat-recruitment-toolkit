@@ -77,9 +77,6 @@ body #wsSidebar nav .idx{margin-inline-start:auto;order:1;font-size:10px!importa
 #wsSidebar .ws-sidebar-tools{display:flex;justify-content:space-between;gap:4px;margin:4px 0 0}
 #wsSidebar .ws-sidebar-tools button{flex:1;justify-content:center}
 #wsSidebar .ws-sidebar-tools .ws-nav-label{display:none}
-#wsSidebar .sf-status{padding:11px 13px;background:var(--tile);border-radius:16px;margin-top:8px;box-shadow:inset 0 0 0 1px var(--rule)}
-#sfConnection,#sfRole{display:block;font-size:12px;color:var(--text-soft)}
-#sfConnection{font-size:13px;color:var(--text);font-weight:650}
 body[data-appearance] #wsCollapse{
   position:fixed;z-index:55;left:calc(var(--rail) + var(--inset) - 14px);top:40px;
   width:28px;min-width:0!important;height:28px;min-height:0;display:grid;place-items:center;border-radius:50%;
@@ -89,7 +86,7 @@ body[data-appearance] #wsCollapse{
 body.ws-rail #wsCollapse svg{rotate:180deg}
 @media(min-width:801px){
   body[data-appearance].ws-rail{--rail:84px}
-  body.ws-rail #wsSidebar :is(.brand h1,.brand p,.ws-nav-label,.idx,.sf-status){display:none}
+  body.ws-rail #wsSidebar :is(.brand h1,.brand p,.ws-nav-label,.idx){display:none}
   body.ws-rail #wsSidebar .navgroup-label{height:18px;padding:0!important}
   body.ws-rail #wsSidebar nav #phase3ClientNav{font-size:0!important;gap:0}
   body.ws-rail #wsSidebar .ws-sidebar-tools{flex-direction:column}
@@ -511,5 +508,67 @@ body[data-appearance] #entToastHost .ent-toast.ok{box-shadow:var(--rim),inset 4p
   body[data-appearance] :is(#cvOverlay.open #cvCard,#visaIntelOverlay.open #visaIntelCard,#ceoModOv.open .ceo-card,#vupbClientOv.open #vupbClientCard){
     animation:sf-arrive .38s cubic-bezier(.22,1,.36,1) backwards
   }
+}
+
+/* Staff sign-in and navigation share the selected workspace appearance. */
+body[data-appearance] .sf-credit{
+  display:flex;align-items:center;justify-content:center;width:fit-content;margin:8px auto 0;
+  font:550 12px/1.3 var(--ws-font);color:var(--text-soft);text-decoration:none;letter-spacing:0;
+  border-radius:10px;flex:none
+}
+.sf-credit img{display:block;width:120px;height:auto}
+.sf-credit .sf-dark-mark,body:is([data-appearance="dark"],[data-appearance="black"]) .sf-credit .sf-light-mark,
+body.sf-clients:has(#p3Workspace:not([hidden])) #p3AuthSection .sf-credit{display:none}
+body:is([data-appearance="dark"],[data-appearance="black"]) .sf-credit .sf-dark-mark{display:block}
+.sf-credit:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+body[data-appearance] .sf-credit:hover{background:var(--tile)}
+#wsSidebar .sf-credit img{width:132px}
+@media(min-width:801px){
+  body.ws-rail #wsSidebar .sf-credit{width:31px;height:42px;overflow:hidden;justify-content:flex-start}
+  body.ws-rail #wsSidebar .sf-credit img{margin-left:-10px;max-width:none;flex:none}
+}
+
+/* Toolkit Guide */
+#panel-guide .guide-finder{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:18px}
+#panel-guide .guide-finder label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#panel-guide #guideSearch{width:100%;min-width:0;height:46px;border-radius:14px;padding-inline:16px}
+#guideGroups{display:flex;flex-wrap:wrap;gap:6px}
+#guideCount{margin-inline-start:auto;color:var(--text-soft);font-size:13px;white-space:nowrap}
+#guideTools{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,252px),1fr));gap:14px;margin-bottom:24px}
+#panel-guide #guideTools [hidden]{display:none!important}
+body[data-appearance] #panel-guide :is(#guideGroups,#guideTools) button{
+  background:var(--tile)!important;color:var(--text)!important;border:1px solid var(--rule)!important;
+  box-shadow:none!important;letter-spacing:0;white-space:normal;text-transform:none;min-width:0;margin:0
+}
+body[data-appearance] #panel-guide #guideGroups button{padding:8px 14px!important;border-radius:24px!important;font-size:13px;font-weight:600;min-height:36px}
+body[data-appearance] #panel-guide #guideGroups button[aria-pressed=true]{
+  color:var(--ws-primary-text)!important;background:var(--ws-primary-fill)!important;border-color:transparent!important
+}
+body[data-appearance] #panel-guide #guideTools .guide-tile{
+  display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;gap:6px;
+  padding:18px!important;border-radius:18px!important;text-align:start;overflow-wrap:anywhere;
+  font:500 14px/1.4 var(--ws-font);height:auto;width:100%;--accent:var(--focus)
+}
+#guideTools .guide-tile .guide-top{display:flex;align-items:center;gap:10px;margin-bottom:6px;color:var(--text-soft);font-size:12px;font-weight:650}
+#guideTools .guide-top::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:1.6px 1.6px 0 0;rotate:45deg;margin-inline: auto 4px}
+#guideTools .guide-top:dir(rtl)::after{rotate:225deg}
+#guideTools .guide-top svg{box-sizing:content-box;width:21px;height:21px;padding:10px;border-radius:13px;color:var(--accent);background:color-mix(in srgb,currentColor 13%,transparent)}
+#guideTools .guide-title{font-size:18px;font-weight:680;line-height:1.18}
+#guideTools .guide-description{font-size:14px;color:var(--text-soft)}
+body[data-appearance] #panel-guide #guideTools .guide-tile[data-group="Documents"]{--accent:var(--sf-warn)}
+body[data-appearance] #panel-guide #guideTools .guide-tile[data-group="File utilities"]{--accent:var(--sf-blue)}
+body[data-appearance] #panel-guide #guideTools .guide-tile[data-group="Administration"]{--accent:var(--sf-danger)}
+body[data-appearance] #panel-guide :is(#guideGroups,#guideTools) button:is(:hover,:focus-visible){
+  background:var(--tile-hover)!important;border-color:var(--focus)!important
+}
+#guideTools .guide-empty{grid-column:1/-1;padding:26px;text-align:center;color:var(--text-soft)}
+@media(prefers-reduced-motion:no-preference){
+  #guideTools .guide-tile{transition:translate .24s var(--ws-ease),background-color .2s,border-color .2s,scale .2s}
+  #guideTools .guide-tile:hover{translate:0 -3px}
+  #panel-guide.active #guideTools{animation:sf-arrive .32s var(--ws-ease) backwards}
+}
+@media(max-width:600px){
+  #guideTools{gap:10px}
+  #panel-guide #guideGroups button{min-height:40px}
 }
 }
