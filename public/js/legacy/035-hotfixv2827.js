@@ -130,6 +130,7 @@
   /* =========================================================
      FIX 2 — Force cloud database load if it didn't happen
      ========================================================= */
+  if (window.SafwatServer?.active) return; // Paged reports have no full DB to recover.
   const banner = $('entDbLoadBanner');
   const msg = $('entDbLoadMsg');
   const retryBtn = $('entDbRetryBtn');

@@ -9,6 +9,17 @@ create table visa_records(row_no int primary key,data jsonb,client text generate
 insert into recruitment_cases(row_no,data,candidate_profile_id) select i,jsonb_build_object('client',case when i%2=0 then 'OTHER CLIENT' else 'DEMO CLIENT' end,'id','RC-'||lpad(i::text,6,'0'),'name','SYNTHETIC '||i,'stage',case when i%3=0 then 'DEPLOYED' else 'PENDING OFFER LETTER' end,'passport','CASE'||i,'nationality','FILIPINO','position','ENGINEER','createdAt','2026-05-01','linkedVisaId','VR-'||i),i::text from generate_series(1,2203)i;
 insert into visa_records(row_no,data,linked_case_row_no) select i,jsonb_build_object('client',case when i%2=0 then 'OTHER CLIENT' else 'DEMO CLIENT' end,'id','VR-'||i,'fullName','TEST VISA '||i,'statusVisa','UNUSED','visaDocumentNumber','BLOCK-'||(i/12),'linkedRecruitmentCaseId','RC-'||lpad(i::text,6,'0'),'expirationDate','2027-01-14','nationality','FILIPINO'),case when i<=2203 then i end from generate_series(1,2671)i;`);
 await db.exec(fs.readFileSync('supabase/migrations/20261229070000_paged_staff_reports.sql','utf8'));
+await db.exec(`create schema auth;
+ create function auth.uid() returns uuid language sql as $$select '11111111-1111-4111-8111-111111111111'::uuid$$;
+ create table auth.users(id uuid primary key,email_confirmed_at timestamptz); insert into auth.users values(auth.uid(),now());
+ create table staff_profiles(user_id uuid primary key, role text,client_scopes text[],approval_status text,disabled boolean);
+ insert into staff_profiles values(auth.uid(),'super_admin',null,'approved',false);
+ create table audit_events(row_no integer primary key,data jsonb);
+ alter table workspace_state add column updated_at timestamptz;
+ grant usage on schema safwat_private to authenticated;
+ `);
+await db.exec(fs.readFileSync('supabase/migrations/20261224060000_atomic_client_reallocation.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261229084500_staff_record_changes.sql','utf8'));
 return db;
 };
 module.exports=setup;

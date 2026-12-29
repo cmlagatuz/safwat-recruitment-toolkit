@@ -56,7 +56,31 @@
   let enabled=true,actor,summary=null,controller,epoch=0,view,searchTimer,searchController,dialog,fullPending=false;
   const active=()=>enabled&&!document.documentElement.classList.contains('ceo-route');
   const fresh=section=>({section,page:0,filters:{},search:'',sort:''});
+  const sync=window.SafwatChanges;
+  let refreshTimer;
+  function refreshChanges(local=false){
+    if(local){
+      if(view?.result&&view.ready){
+        const v=view;
+        v.scroll=[v.box.scrollLeft,v.box.scrollTop];
+        renderResult(v,structuredClone(v.result),v.s.section==='tracker'?25:50);
+      }
+      return;
+    }
+    summary=null;
+    clearTimeout(refreshTimer);
+    refreshTimer=setTimeout(()=>{
+      if(!active()||!who())return;
+      if(view){
+        if(view.timer)clearTimeout(view.timer);
+        view.scroll=[view.box.scrollLeft,view.box.scrollTop];fetchPage();
+      }else if(['home','handover','data-quality'].includes(tab())&&!dialog?.open)visit(tab(),true);
+    },100);
+  }
+  sync.init({modal,el,button,canEdit,refresh:refreshChanges});
+  const editor=window.SafwatRecordEditor({modal,el,button,profile,canEdit,options:()=>view?.options||{},sync,full:advancedEdit});
   function reset(){
+    sync.reset();clearTimeout(refreshTimer);
     enabled=true;actor=null;summary=null;fullPending=false;
     epoch++;controller?.abort();searchController?.abort();clearTimeout(searchTimer);
     state.clear();closeView();dialog?.close();
@@ -97,10 +121,26 @@
   function current(ticket){
     return active()&&ticket===epoch&&actor&&actor===who();
   }
+  function summaryExport(key){
+    const source={home:'wsOverviewRefresh',handover:'wsHandoverRefresh','data-quality':'wsQualityRefresh'}[key];
+    const anchor=source&&$(source);
+    if(!anchor||$(source+'CSV'))return;
+    const control=button('Export CSV',()=>{
+      const ticket=epoch;
+      const cols=key==='handover'?[['deployed','Deployed'],['arrived','Arrival recorded'],['started','Work start recorded']]:
+        key==='data-quality'?[['total','Recruitment cases'],['visas','Visas']]:
+          [['active','Active'],['deployed','Deployed'],['available','Available visas'],['stale','Follow-ups']];
+      const spec={section:key,version:summary?.version};
+      if(key==='handover')Object.assign(spec,{search:$('wsHandoverSearch').value,missing:$('wsHandoverMissing').checked,sort:$('wsHandoverSort').value});
+      if(key==='data-quality')spec.search=$('wsQualitySearch').value;
+      window.SafwatExport(control,spec,[['cl','Client'],...cols],()=>backend.client(),()=>current(ticket));
+    },'secondary sr-summary-export');
+    control.id=source+'CSV';anchor.after(control);
+  }
   function visit(key,force=false){
     if(!active()||!who())return;
     if(actor&&who()!==actor)reset();
-    actor=who();document.body.classList.add('sr-mode');
+    actor=who();sync.start();document.body.classList.add('sr-mode');
     const ticket=++epoch;
     controller?.abort();controller=new AbortController();closeView();dialog?.close();$('srNotice')?.remove();
     if(Object.hasOwn(sectionFor,key)){
@@ -113,6 +153,7 @@
       }
       state.set(key,s);mount(key,s);fetchPage();
     }
+    summaryExport(key);
     if(['home','handover','data-quality'].includes(key)&&(!summary||force)){
       if(!summary)notice('Loading workspace totals…');
       backend.reportPage({section:'home'},controller.signal).then(p=>{
@@ -138,7 +179,7 @@
     status.setAttribute('role','status');
     const box=el('div',null,'sr-scroll');box.tabIndex=0;
     const card=el('div',null,'card');card.append(status,box);
-    const v=view={key,s,host,box,filters,status,metrics,options:null,selects:new Map(),ticket:0};
+    const v=view={key,s,host,selected:new Map(),box,filters,status,metrics,options:null,selects:new Map(),ticket:0};
     host.append(head,tools,filters,metrics,card);
     if(key==='visa'){
       for(const id of ['visa','blocks','expiry']){
@@ -150,7 +191,26 @@
     }
     if(section==='tracker')tools.append(button('All projects',()=>projectRoute('')));
     if(['visa','pipeline'].includes(key)&&canEdit()){
-      tools.append(button(key==='visa'?'+ Add visa':'+ Add candidate',()=>full(()=>$(key+'AddBtn').click()),'primary'));
+      const kind=key==='visa'?'visa':'case';
+      tools.append(button(key==='visa'?'+ Add visa':'+ Add candidate',()=>editor.open([{kind}]),'primary'),
+        button('Bulk add',()=>editor.addMany(kind)));
+    }
+    if(['visa','pipeline','tracker'].includes(section)&&canEdit()&&s.ordinal==null){
+      v.bulk=button('Edit selected',()=>editor.open([...v.selected.values()],()=>v.selected.clear()));
+      v.bulk.disabled=true;
+      tools.append(v.bulk);
+    }
+    if(s.ordinal==null){
+      const download=button('Export CSV',()=>{
+        if(!v.ready||!v.version)return;
+        const defs=section==='projects'?[['cl','Client'],['total','Applicants'],['deployed','Deployed'],['active','Active'],['visas','Visas'],['available','Available']]:
+          section==='tracker'?[['clientReference','Applicant Reference'],...window.SafwatDocumentationCore.columns.filter(([k])=>!['manpower','visaStatus'].includes(k))]:columns[section];
+        const filter=JSON.stringify(s);
+        window.SafwatExport(download,{...s,version:v.version,prefix:s.project?window.SafwatDocumentationCore.clientCode(s.project):''},
+          defs,()=>backend.client(),()=>v===view&&actor===who()&&JSON.stringify(s)===filter);
+      });
+      tools.append(download);
+
     }
     tools.append(button('Refresh',()=>visit(key,true)),button('Full workspace',()=>full()));
     tools.lastChild.title='Load the complete workspace for advanced reports, bulk editing, print and exports';
@@ -208,6 +268,7 @@
     }));
   }
   function change(v,delay=0){
+    v.selected.clear();if(v.bulk){v.bulk.disabled=true;v.bulk.textContent='Edit selected';}
     v.s.page=0;v.ticket++;v.ready=false;clearTimeout(v.timer);
     v.box.replaceChildren();v.metrics.replaceChildren();v.status.textContent='Filtering…';
     v.timer=setTimeout(()=>{if(v===view)fetchPage();},delay);
@@ -227,6 +288,7 @@
       if(summary?.version!==p.version)summary=null;
       window.SafwatSupabaseBridge.reportRead(p.version);
       v.version=p.version;
+
       if(s.ordinal==null&&s.page&&s.page*size>=p.total){s.page=Math.max(0,Math.ceil(p.total/size)-1);return fetchPage();}
       if(!v.options){
         v.options=s.section==='operations'?{client:p.clients.map(c=>c.cl),type:['expiry','follow-up','data-quality']}:p.options||{};
@@ -235,6 +297,19 @@
           select.value=s.filters[field]||'';
         }
       }
+      v.result=p;
+      renderResult(v,structuredClone(p),size);
+    }catch(err){
+      if(!live())return;
+      v.version=null;v.ready=true;box.replaceChildren();box.removeAttribute('aria-busy');v.metrics.replaceChildren();
+      window.SafwatPages.release('server');
+      status.textContent='Unable to load this report. Check your connection and access, then retry. ';
+      status.append(button('Retry',()=>visit(v.key,true)));
+    }
+  }
+  function renderResult(v,p,size){
+      const {s,box,status}=v;
+      for(const item of p.rows)sync.overlay(item);
       v.metrics.replaceChildren();box.replaceChildren();box.removeAttribute('aria-busy');
       const totals=p.totals||(s.section==='operations'?p.actions:null)||{};
       for(const [label,count] of Object.entries(totals).sort((a,b)=>b[1]-a[1])){
@@ -242,7 +317,7 @@
       }
       status.textContent=fmt(p.total)+' '+(s.section==='projects'?'clients':s.section==='blocks'||s.section==='expiry'?'blocks · '+fmt(p.matches)+' visas':'matching records')+' · Cloud revision '+p.version;
       if(s.ordinal!=null){
-        v.host.querySelector('.sr-tools').prepend(button('Back to applicants',()=>projectRoute(s.project)));
+        if(!v.back){v.back=true;v.host.querySelector('.sr-tools').prepend(button('Back to applicants',()=>projectRoute(s.project)));}
         if(p.rows[0])details(p.rows[0],box);else box.append(el('p','Applicant unavailable.'));
       }else{
         window.SafwatPages.range('server',p.total,box,next=>{s.page=next;box.scrollTop=0;fetchPage();},'',size,s.page);
@@ -259,13 +334,6 @@
       }
       box.scrollTo({top:v.scroll?.[1]||0,left:v.scroll?.[0]??box.scrollLeft,behavior:'instant'});v.scroll=null;
       v.ready=true;
-    }catch(err){
-      if(!live())return;
-      v.version=null;v.ready=true;box.replaceChildren();box.removeAttribute('aria-busy');v.metrics.replaceChildren();
-      window.SafwatPages.release('server');
-      status.textContent='Unable to load this report. Check your connection and access, then retry. ';
-      status.append(button('Retry',()=>visit(v.key,true)));
-    }
   }
   function localPair(item){
     return {recruitmentCases:[item.record],visaRecords:item.linked?[item.linked]:[]};
@@ -288,14 +356,43 @@
     const defs=tracker?window.SafwatDocumentationCore.columns.filter(([k])=>!['manpower','visaStatus'].includes(k)):columns[section];
     const table=el('table',null,'ws-table sr-table'),head=table.createTHead().insertRow(),body=table.createTBody();
     const interactive=p.rows[0].record||section==='operations';
+    let all;
+    const toggles=[];
+    const update=()=>{
+      const count=v.selected.size;
+      v.bulk.textContent=count?'Edit selected ('+count+')':'Edit selected';
+      v.bulk.disabled=!count;
+      all.checked=toggles.length>0&&toggles.every(t=>t.checked);
+      all.indeterminate=!all.checked&&toggles.some(t=>t.checked);
+    };
+    if(v.bulk){
+      const th=el('th');all=el('input');all.type='checkbox';all.setAttribute('aria-label','Select this page');
+      all.onchange=()=>{
+        const checked=all.checked;
+        for(const t of toggles)if(t.checked!==checked){t.checked=checked;t.onchange();}
+      };
+      th.append(all);head.append(th);
+    }
     if(interactive)head.append(el('th','View'));
     for(const [,label] of defs)head.append(el('th',label));
     for(const item of p.rows){
       const tr=body.insertRow(),row=rowOf(section,item);
+      if(v.bulk){
+        const t=el('input'),id=item.kind+':'+item.rowNo;
+        t.type='checkbox';t.checked=v.selected.has(id);t.setAttribute('aria-label','Select '+item.record.id);
+        t.onchange=()=>{
+          if(t.checked&&v.selected.size>=100){t.checked=false;v.status.textContent='Select up to 100 records per batch.';}
+          if(t.checked)v.selected.set(id,item);else v.selected.delete(id);
+          update();
+        };
+        tr.insertCell().append(t);toggles.push(t);
+      }
       if(interactive){
         const open=()=>tracker?projectRoute(v.s.project,item.ordinal):section==='operations'?lookup(item.kind,item.id):show(item);
         const cell=tr.insertCell();cell.append(button('View',open,'small secondary'));
         if(item.record&&canEdit())cell.append(button('Edit',()=>edit(item),'small secondary'));
+        if(item.pending)cell.append(el('small','Pending','sr-pending'));
+        if(tracker&&item.linked&&canEdit())cell.append(button('Edit visa',()=>edit(editor.partner(item)),'small secondary'));
         const visa=item.kind==='visa'?item.record:item.linked;
         if(visa?.visaCopyStoragePath)cell.append(button('PDF',()=>pdf(visa),'small secondary'));
       }
@@ -308,9 +405,11 @@
         }else cell.textContent=value||value===0?value:'—';
       }
     }
+    if(v.bulk)update();
     v.box.append(table);
   }
-  function edit(item){
+  function edit(item){editor.open([item]);}
+  function advancedEdit(item){
     const expected=item.record;
     full(()=>{
       const visa=item.kind==='visa',rows=window.DB[visa?'visaRecords':'recruitmentCases'];
@@ -325,6 +424,7 @@
     const d=item.record;
     const head=el('div',null,'sr-tools');head.append(el('h3',d.name||d.fullName||d.id));
     if(canEdit())head.append(button('Edit',()=>edit(item)));
+    if(canEdit()&&item.linked)head.append(button(item.kind==='case'?'Edit visa':'Edit candidate',()=>edit(editor.partner(item))));
     const visa=item.kind==='visa'?d:item.linked;
     if(visa?.visaCopyStoragePath)head.append(button('View visa PDF',()=>pdf(visa)));
     box.append(head);
@@ -445,6 +545,7 @@
   // CAS baseline. Activate it only on deliberate entry, never on a read error.
   async function full(after){
     if(!active()||fullPending||!who())return;
+    if(sync.pending()){sync.review();return;}
     const user=who(),key=tab(),ticket=++epoch,s=view?.s;
     controller?.abort();dialog?.close();fullPending=true;
     notice('Loading the complete workspace for editing and exports…');
@@ -489,15 +590,16 @@
     capture:()=>view?{key:view.key,s:view.s,scroll:[view.box.scrollLeft,view.box.scrollTop]}:null,
     unavailable(){
       if(!active()||!actor)return;
-      summary=null;dialog?.close();
+      summary=null;
       const key=tab();
-      if(view||['home','handover','data-quality'].includes(key))visit(key,true);
+      if(view)refreshChanges();else if(!dialog?.open&&['home','handover','data-quality'].includes(key))visit(key,true);
     },
     recheck(version){
       if(!active()||!actor)return;
       if(actor!==who()){reset();return;}
       if(summary&&summary.version!==version)summary=null;
-      if((view?.ready&&view.version!==version)||(!summary&&['home','data-quality','handover'].includes(tab())))visit(tab(),true);
+      if(view?.ready&&view.version!==version)refreshChanges();
+      else if(!view&&!dialog?.open&&!summary&&['home','data-quality','handover'].includes(tab()))visit(tab(),true);
     },
     scope(key,scope){
       const s=fresh(key);
@@ -520,7 +622,7 @@
     if(['wsOverviewRefresh','wsHandoverRefresh','wsQualityRefresh'].includes(b.id)&&e.isTrusted)visit(tab(),true);
     if(['wsExecutive','wsClaire','claireBtn','wsBackups','wsHealth','wsAddCandidate'].includes(b.id)){
       e.stopImmediatePropagation();e.preventDefault();
-      if(b.id==='wsAddCandidate')full(()=>b.click());else preview(b);
+      if(b.id==='wsAddCandidate')editor.open([{kind:'case'}]);else preview(b);
     }
   },true);
   window.addEventListener('popstate',()=>{if(active()&&auth()&&tab()==='client-status')visit('client-status');});

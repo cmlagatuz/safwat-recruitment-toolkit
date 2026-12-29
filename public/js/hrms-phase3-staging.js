@@ -255,6 +255,12 @@ async function readTable(ticket,page){
   if(page&&page*50>=result.total)return readTable(ticket,Math.max(0,Math.ceil(result.total/50)-1));
   body.replaceChildren();
   presentTable(result.rows,kind[tab],body);
+  const download=$('p3Export');
+  if(download&&root.SafwatExport){
+    download.hidden=false;
+    download.onclick=()=>{if(live())root.SafwatExport(download,{section:'hrms',tab,client,search},
+      kind[tab].map(([name,key])=>[key,name]),()=>state.db,live);};
+  }
   root.SafwatPages.range('clients',result.total,box,next=>{
     box.scrollTop=0;readTable(++tableTicket,next);
   },JSON.stringify([tab,client,search]),50,page);

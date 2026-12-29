@@ -443,8 +443,8 @@
       "kind": "js",
       "path": "public/js/legacy/035-hotfixv2827.js",
       "sourceLine": 12574,
-      "sha256": "52d545814aab5e1de8d5013b918ae2111366970fd4b77425354ae2e6be5dec76",
-      "lines": 243,
+      "sha256": "ceffea547b5b96c396b63fc49736107789bc581ffdd4be0806d60c45a4c81e1c",
+      "lines": 244,
       "title": "hotfixv2827"
     },
     {
@@ -468,8 +468,8 @@
       "kind": "js",
       "path": "public/js/legacy/037-hotfixv2829.js",
       "sourceLine": 13149,
-      "sha256": "99c6e293f3531dfcd8433089ff4ca3a72b435be0bcd68988718b7196de68d3b4",
-      "lines": 276,
+      "sha256": "d5df8aab6142f4f0b7ab283bbed39eea993693c9184dca232589f74a9dd27a42",
+      "lines": 277,
       "title": "hotfixv2829",
       "revisionNote": "Register scoped cloud revision on load; see docs/SAVE_BASELINE_FIX.md."
     },

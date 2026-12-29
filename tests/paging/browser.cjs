@@ -1,8 +1,22 @@
 'use strict';
 const assert=require('node:assert/strict');
-const calls=[];
+const calls=[],writes=[];
 exports.install=async page=>{
  const db=await require('./setup.cjs')();
+ await page.exposeFunction('readVersion',async()=>(await db.query('select revision::int v from workspace_state')).rows[0].v);
+ await page.exposeFunction('recordRpc',async(name,args)=>{
+   assert.ok(['safwat_save_changes','safwat_export_page','safwat_change_review'].includes(name));
+   if(name==='safwat_save_changes'&&args.request.changes[0].patch.notes==='Conflicting value'){
+     const id=args.request.changes[0].rowNo;
+     await db.query("update visa_records set data=data||jsonb_build_object('notes','Remote value') where row_no=$1",[id]);
+   }
+   if(args.request)writes.push(args.request);
+   try{
+     const data=(await db.query('select '+name+'($1) p',[args.request||args.spec])).rows[0].p;
+     if(args.request&&writes.length===1)return {error:{message:'Simulated lost receipt'}};
+     return {data};
+   }catch(e){if(e.code!=='P4090')console.error(e.message,e.where);return {error:{message:e.message,code:e.code}};}
+ });
  await page.exposeFunction('readReport',async spec=>{
    const result=(await db.query('select safwat_report_page($1) p',[spec])).rows[0].p;
    calls.push([spec.section,result.rows.length]);
@@ -55,6 +69,59 @@ exports.test=async(page,errors)=>{
  assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
  assert.ok(calls.every(([,n])=>n<=50));assert.deepEqual(errors,[]);
  await open('visa');await ready();
+ const edit=async(field,value)=>{
+   await page.locator('.sr-table tbody tr').first().getByText('Edit',{exact:true}).click();
+   await page.locator('.sr-editor [name='+field+']').fill(value);
+   await page.locator('.sr-editor').getByText('Save changes',{exact:true}).click();
+ };
+ const confirmed=n=>page.waitForFunction(n=>document.getElementById('changeStatus').textContent==='Saved · '+n,n);
+ await edit('notes','Local edit');
+ await open('pipeline');await ready();
+ await confirmed(43);
+ assert.equal(writes.length,2);assert.deepEqual(writes[0],writes[1]);
+ assert.deepEqual(writes[0].changes[0].patch,{notes:'Local edit'});
+ await page.context().setOffline(true);
+ await edit('position','New job');
+ await page.waitForTimeout(1150);
+ assert.equal(writes.length,2);
+ await page.context().setOffline(false);
+ await confirmed(44);
+ assert.deepEqual(writes[2].changes[0].patch,{position:'NEW JOB'});
+ await page.waitForTimeout(550);await ready();
+ await page.locator('.sr-table thead input').check();
+ await page.getByText('Edit selected (50)',{exact:true}).click();
+ await page.locator('.sr-form label').filter({hasText:'Agency'}).locator('[type=checkbox]').check();
+ await page.locator('.sr-form [name=agency]').fill('Demo Agency');
+ await page.getByText('Save selected',{exact:true}).click();
+ await confirmed(45);assert.equal(writes[3].changes.length,50);
+ await open('client-status');await ready();
+ await page.locator('.sr-projects button').filter({hasText:'DEMO CLIENT'}).click();await ready();
+ await edit('notes','Tracker edit');await confirmed(46);
+ await page.waitForTimeout(800);await ready();
+ await page.locator('.sr-filters input[type=search]').fill('CASE2203');
+ await page.waitForTimeout(900);await ready();
+ await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
+ const pending=page.waitForEvent('download');
+ await page.locator('.sr-tools').getByText('Export CSV').click();
+ const download=await pending;
+ const csv=require('node:fs').readFileSync(await download.path(),'utf8');
+ assert.match(csv,/CASE2203/);assert.equal(csv.trim().split('\n').length,2);
+ assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
+ assert.deepEqual(errors,[]);
+ assert.equal(await page.locator('#entDbDiagBanner.ent-visible,#entDbLoadBanner.ent-visible').count(),0);
+ await open('visa');await ready();
+ await edit('notes','Conflicting value');
+ await page.waitForFunction(()=>document.querySelector('#changeStatus').textContent.includes('review'));
+ await page.locator('#changeStatus').click();
+ await page.getByText('Compare latest values',{exact:true}).click();
+ await page.locator('.sr-queue label').filter({hasText:'Remote value'}).waitFor();
+ await page.getByText('Apply reviewed choices',{exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.SafwatChanges.pending()),false);
+ await page.waitForTimeout(650);await ready();
+ await edit('notes','Retained after reload');
+ await reload();await confirmed(47);await ready();
+ assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
+ assert.equal(writes.at(-1).changes[0].patch.notes,'Retained after reload');
  await page.locator('.sr-tools').getByText('Full workspace',{exact:true}).click();
  await page.waitForFunction(()=>window.DB?.recruitmentCases?.length===8);
  assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);

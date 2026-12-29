@@ -84,7 +84,12 @@ const vendor=[
    };
    if(server){
      window.SafwatSupabase.reportPage=spec=>window.readReport(spec);
-     window.SafwatSupabase.workspaceRevision=async()=>42;
+     window.SafwatSupabase.workspaceRevision=()=>window.readVersion();
+     const original=window.SafwatSupabase.client;
+     window.SafwatSupabase.client=async()=>({...await original(),rpc(name,args){
+       if(name!=='safwat_save_changes')return window.recordRpc(name,args);
+       return {abortSignal:()=>window.recordRpc(name,args)};
+     }});
    }
  },{large,server});
  if(server)await require('./paging/browser.cjs').install(page);

@@ -106,6 +106,7 @@
   /* =========================================================
      FIX 2 — Verbose DB load diagnostic
      ========================================================= */
+  if (window.SafwatServer?.active) return; // The report RPC supplies its own load/error state.
   const CLOUD_PATH = 'safwat/databases/main';
 
   function showDiagBanner(errorMsg) {
