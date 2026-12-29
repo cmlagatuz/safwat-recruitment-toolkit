@@ -63,6 +63,8 @@
     if(ix.remaining<0) return;
     /* sum remaining across body */
     let sum=0; t.querySelectorAll('tbody tr').forEach(tr=>{ const cells=[...tr.children]; const c=cells[ix.remaining]; if(c) sum+=numOf(c.textContent); });
+    const all=t.closest('#vupbBody')?.dataset.remaining;
+    if(all!==undefined) sum=Number(all);
     /* footer cells: the first <td colspan="8"> then numeric tds for used,unused,allocated,expired,cancelled,total.
        We need to insert/refresh a Remaining total cell positioned before TOTAL. Rebuild by matching header order. */
     const footCells=[...foot.children];

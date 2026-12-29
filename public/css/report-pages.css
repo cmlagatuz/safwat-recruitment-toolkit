@@ -1,0 +1,24 @@
+.sf-pager[hidden]{display:none!important}
+.sf-pager{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:6px 14px;margin:10px 0;color:var(--text-soft);font:550 13px/1.4 var(--ws-font);font-variant-numeric:tabular-nums}
+.sf-pager>div{max-width:100%}
+.sf-pager .v-pagination__list{display:flex;align-items:center;flex-wrap:wrap;list-style:none;gap:4px;padding:0;margin:0}
+.sf-pager .v-pagination__list li{margin:0;padding:0;list-style:none}
+body[data-appearance] .app main .sf-pager button,body[data-appearance] .sf-pager button{
+ margin:0!important;padding:4px 8px!important;font:600 14px var(--ws-font)!important;
+ background:var(--tile)!important;color:var(--text)!important;min-width:34px;min-height:34px;
+ border:1px solid var(--rule)!important;border-radius:11px!important;box-shadow:none!important
+}
+body[data-appearance] .app main .sf-pager .v-pagination__item--is-active button,body[data-appearance] .sf-pager .v-pagination__item--is-active button{
+ background:var(--ws-primary-fill)!important;color:var(--ws-primary-text)!important
+}
+.sf-pager button:disabled{opacity:.52}
+.sf-pager button:focus-visible,.sf-pager button:not(:disabled):hover{outline:2px solid var(--focus);outline-offset:1px}
+#panel-pipeline:has(#wsBoard:not([hidden])) .sf-pager[data-pages="pipeline"]{display:none}
+@media(max-width:600px){.sf-pager .v-pagination__list{gap:2px}.sf-pager .v-pagination__list li:not(.v-pagination__item--is-active):has(button:disabled){display:none}}
+@media print{.sf-pager{display:none!important}}
+
+/* Legacy grouped expiry replaces the old hidden detail table. */
+.sf-pager[data-pages="visaExpiry"]:has(+ .rowlist[style*="display: none"]){display:none!important}
+/* The legacy row matcher sees only visible text. The paged search already
+   matched each of these records against the complete set of report fields. */
+#visaMainTable.sf-paged tbody tr.avr-hidden-by-search{display:table-row!important}

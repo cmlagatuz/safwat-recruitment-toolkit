@@ -251,10 +251,12 @@ const {chromium}=require('playwright');
   assert.equal(await page.locator('#p3SignIn').isVisible(),false,'Approved staff only see session controls');
   for(const tab of await page.locator('[data-p3-tab]').evaluateAll(nodes=>nodes.map(n=>n.dataset.p3Tab))){
    await page.locator('[data-p3-tab="'+tab+'"]').click();
+   await page.locator("#p3Search").fill("test-"+tab);
    await page.reload();
    assert.equal(await page.locator('#p3Workspace').isVisible(),false);
    await page.evaluate(()=>window.__p3Ready());
    await page.waitForSelector('#p3Workspace');
+   await page.waitForFunction(tab=>document.getElementById('p3Search').value==='test-'+tab,tab);
    assert.equal(await page.locator('[data-p3-tab][aria-pressed="true"]').getAttribute('data-p3-tab'),tab);
   }
   await page.locator('#p3SignOut').click();

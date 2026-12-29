@@ -51,12 +51,14 @@
     const rows = selectedClients();
     const total = key => rows.reduce((sum, r) => sum + r[key], 0);
     $('opsMetrics').innerHTML = [['Active candidates', total('active')], ['Deployed', total('deployed')], ['Closed candidates', total('closed')], ['Follow-ups due', total('stale')], ['Visa expiry alerts', total('expiryAlerts')]].map(([label, value]) => `<div class="ops-metric"><strong>${value.toLocaleString()}</strong><span>${label}</span></div>`).join('');
-    $('opsClients').innerHTML = rows.map(r => `<tr><th scope="row">${h(r.client)}</th>${[r.total, r.active, r.deployed, r.closed, r.total ? (r.deployed / r.total * 100).toFixed(1) + '%' : '—', r.stale, r.visas, r.expiryAlerts].map(v => `<td>${h(v)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="9">No client records.</td></tr>';
+    const shown = window.SafwatPages?.slice('summary', rows, $('opsClients').closest('.ops-scroll'), renderSummary, $('opsClient').value) || rows;
+    $('opsClients').innerHTML = shown.map(r => `<tr><th scope="row">${h(r.client)}</th>${[r.total, r.active, r.deployed, r.closed, r.total ? (r.deployed / r.total * 100).toFixed(1) + '%' : '—', r.stale, r.visas, r.expiryAlerts].map(v => `<td>${h(v)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="9">No client records.</td></tr>';
   }
   function renderQueue() {
     if (!available() || !model) return clear();
     filtered = C.filterQueue(model.queue, { search: $('opsSearch').value, type: $('opsType').value, client: $('opsClient').value });
     page = Math.min(page, Math.max(0, Math.ceil(filtered.length / pageSize) - 1));
+    window.SafwatPages?.range('actions', filtered.length, $('opsQueue').closest('.ops-scroll'), next=>{page=next;renderQueue();}, '',pageSize,page);
     const start = page * pageSize;
     $('opsCount').textContent = `${filtered.length} actions · ${new Set(filtered.map(r => r.kind + ':' + r.id)).size} records. One visa can have two expiry alerts.`;
     $('opsQueue').innerHTML = filtered.slice(start, start + pageSize).map((r, i) => `<tr><td><span class="ops-priority p${r.priority}">${['', 'Urgent', 'Follow up', 'Review'][r.priority]}</span></td><td><strong>${h(r.name)}</strong><small>${h(r.id)} · ${h(r.kind)}</small></td><td>${h(r.client)}<small>${h(r.agency)}</small></td><td>${h(r.status)}</td><td>${h(r.reason)}</td><td>${h(r.date || '—')}</td><td><button type="button" data-ops-row="${start + i}" aria-label="View ${h(r.id)}">View</button></td></tr>`).join('') || '<tr><td colspan="7">No actions match these filters.</td></tr>';

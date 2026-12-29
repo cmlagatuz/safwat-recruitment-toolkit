@@ -1878,6 +1878,8 @@ function renderPipelineClientTable(rows) {
   rows.forEach(r => { (byClient[r.client] = byClient[r.client] || []).push(r); });
   let data = Object.entries(byClient).map(([client, cases]) => ({ client, ...computeClientMilestones(cases) }));
   data = sortRows(data, pipelineClientSort);
+  data = window.SafwatPages?.slice('pipelineClient',data,document.getElementById('pipelineClientTable').closest('.rowlist'),
+    ()=>renderPipelineClientTable(getPipelineFiltered()),JSON.stringify(pipelineClientSort)) || data;
   document.querySelector('#pipelineClientTable tbody').innerHTML = data.map(g => `
     <tr><td>${esc(g.client)}</td>
     <td>${fmtNum(g.medicalBooked)}</td><td>${fmtNum(g.medicalCompleted)}</td>
@@ -2106,6 +2108,8 @@ function renderVisaCrTable(rows) {
     return { ...g, total, util: activePool > 0 ? Math.round((g.used / activePool) * 100) : null };
   });
   data = sortRows(data, visaCrSort);
+  data = window.SafwatPages?.slice('visaCr',data,document.getElementById('visaCrTable').closest('.rowlist'),
+    ()=>renderVisaCrTable(getVisaFiltered()),JSON.stringify(visaCrSort)) || data;
   document.querySelector('#visaCrTable tbody').innerHTML = data.map(g => `
     <tr><td class="mono">${esc(g.cr)}</td><td class="mono">${esc(g.sponsor)}</td><td>${fmtNum(g.used)}</td>
     <td>${fmtNum(g.unused)}</td><td>${fmtNum(g.allocated)}</td><td>${fmtNum(g.expired)}</td>
@@ -2119,6 +2123,8 @@ function renderVisaExpiryTable(rows) {
     .map(r => ({ visaDocumentNumber: r.visaDocumentNumber || '\u2014', sponsorId: r.sponsorId || '\u2014', category: r.visaCategory, nationality: r.nationality, client: r.client, expiry: r.expirationDate, days: daysBetween(today, new Date(r.expirationDate)) }))
     .filter(r => r.days <= windowDays);
   data = sortRows(data, visaExpSort);
+  data = window.SafwatPages?.slice('visaExpiry',data,document.getElementById('visaExpiryTable').closest('.rowlist'),
+    ()=>renderVisaExpiryTable(getVisaFiltered()),JSON.stringify(visaExpSort)) || data;
   document.querySelector('#visaExpiryTable tbody').innerHTML = data.map(r => {
     const cls = r.days < 0 || r.days <= 30 ? 'u-crit' : (r.days <= 90 ? 'u-warn' : 'u-ok');
     const label = r.days < 0 ? 'OVERDUE' : r.days + 'd';

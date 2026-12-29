@@ -46,7 +46,7 @@
       "kind": "js",
       "path": "public/js/legacy/005-shared-helpers-for-report-dashboards-r-01-r-02.js",
       "sourceLine": 2090,
-      "sha256": "3e8d92b451baab0a92f040279fde47c7ca94006f6e6d4bc4d26cd7b6cb37f2ae",
+      "sha256": "1d0740cbb5f5fab924e0caecadc3bcd3befa2c57b3a205ad10c951d9f06dc7fc",
       "title": "shared-helpers-for-report-dashboards-r-01-r-02",
       "revisionNote": "2026-12-23: R-02 edit actions carry exact original case ordinal, and R-05 adds safe selected-client TSV/Excel batch preview with one acknowledged CAS save; historical extraction SHA retained."
     },
@@ -728,8 +728,8 @@
       "kind": "js",
       "path": "public/js/legacy/059-vupbv2950.js",
       "sourceLine": 17467,
-      "sha256": "313235ed714dccf00f6cb40fa0cc7562a2527376224bf70aa2ca7806a8baadba",
-      "lines": 117,
+      "sha256": "a4fbc0e228b7bea5eb419889831f2375872c0b8a5eec96c63bc7a7f20e230f9b",
+      "lines": 120,
       "title": "vupbv2950"
     },
     {
@@ -744,8 +744,8 @@
       "kind": "js",
       "path": "public/js/legacy/060-addremainingv2955.js",
       "sourceLine": 17605,
-      "sha256": "8bf2e6b8b1107c074fdc77464a7c36dd081097180ba44964de89a54384eb9766",
-      "lines": 96,
+      "sha256": "1bfe9c1b2c2cdf254e256a0ddfb5f3ccbf0134897e8caf8eacada122d28e74c1",
+      "lines": 98,
       "title": "addremainingv2955"
     },
     {
@@ -953,8 +953,8 @@
       "kind": "js",
       "path": "public/js/legacy/073-ceodashboardv360.js",
       "sourceLine": 20098,
-      "sha256": "60cd3dd487b275b9634ee9a35c80d49d75b76e01a17325e0495fce5f23a7d54f",
-      "lines": 347,
+      "sha256": "35764799231417ea03e7087a1159cdf08c80cf21058af8f6b3e0443eefb81efd",
+      "lines": 367,
       "title": "ceodashboardv360"
     },
     {
@@ -985,8 +985,8 @@
       "kind": "js",
       "path": "public/js/legacy/075-ceoexecutivelayerv371.js",
       "sourceLine": 20743,
-      "sha256": "2eefb8bc4bd30de550db988b31e0e3c718def74243fdec13d6d6ddfae58b7dd2",
-      "lines": 328,
+      "sha256": "5a0a59eecb4e11a2204934d8951085a0e4ac4129ba7fceedca7e0f79e260f135",
+      "lines": 348,
       "title": "ceoexecutivelayerv371",
       "revisionNote": "Reviewed PROJECT D correctness and interaction update; see docs/PROJECT_D_REVIEW.md. Original extraction hash superseded."
     },
@@ -1090,7 +1090,7 @@
       "kind": "js",
       "path": "public/js/legacy/082-r02filtersearchv424.js",
       "sourceLine": 22683,
-      "sha256": "72ba553bb84c6ea7eb063c61b810535e29f9fefc46d13d8a21d04d13818f1428",
+      "sha256": "388b421293c51d07b4421b6dc7ca2f7ab049a88938d00646429dfd3a5d0aaf7d",
       "lines": 214,
       "title": "r02filtersearchv424"
     },
@@ -1138,8 +1138,8 @@
       "kind": "js",
       "path": "public/js/legacy/085-r00controlcenterv431.js",
       "sourceLine": 23326,
-      "sha256": "12abd590f63320b69524b1ce2696dd22f8ec689259da72f96a63ffdcb652c007",
-      "lines": 249,
+      "sha256": "4de37d8248f8835b1190a25793bd3692e23e583825803c9a93f88084e1e57049",
+      "lines": 250,
       "title": "r00controlcenterv431"
     },
     {
@@ -1162,8 +1162,8 @@
       "kind": "js",
       "path": "public/js/legacy/087-safwatv440.js",
       "sourceLine": 23708,
-      "sha256": "5be35898d13cd5e8c3f81c20a6692d26394282193066685ac15237a913a5a907",
-      "lines": 172,
+      "sha256": "f9629b74817a9f1e27c29d496f2599bb62a1b4f4e15662767fe6fc5729e76cca",
+      "lines": 173,
       "title": "safwatv440"
     },
     {

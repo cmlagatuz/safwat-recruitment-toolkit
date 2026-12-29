@@ -15,9 +15,10 @@ const vendor=[
  const browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1366,height:900}});
  page.setDefaultTimeout(18000);
+ const large=process.env.SAFWAT_LARGE_REPORTS==='1';
  const pageErrors=[],forbidden=[];
  page.on('pageerror',e=>pageErrors.push(e.message));
- await page.addInitScript(()=>{
+ await page.addInitScript(large=>{
    const uuid='11111111-1111-4111-8111-111111111111',mail='admin@example.invalid';
    const user={id:uuid,email:mail,email_confirmed_at:'2026-12-17T00:00:00Z',user_metadata:{full_name:'Synthetic Admin'}};
    const profile={user_id:uuid,email:mail,display_name:'Synthetic Admin',role:'super_admin',approval_status:'approved',
@@ -38,6 +39,14 @@ const vendor=[
    cases[0].linkedVisaId='VR-000001';
    cases[1].linkedVisaId='VR-000002';
    visas.push({id:'VR-000002',client:'OTHER CLIENT',visaCategory:'QUARANTINE TEST',visaDocumentNumber:'DOC-SHARED-001',passport:'SYNTHETIC-1',linkedRecruitmentCaseId:'RC-000002',statusVisa:'UNUSED',createdAt:'2026-12-17T00:00:00Z'});
+   if(large){
+     for(let i=9;i<=2203;i++){
+       cases.push({...cases[2],id:'RC-'+String(i).padStart(6,'0'),passport:'CASE'+i,client:i%2?'DEMO CLIENT':'OTHER CLIENT',name:'SYNTHETIC '+i,candidateProfileId:'22222222-2222-4222-8222-'+String(i).padStart(12,'0')});
+     }
+     for(let i=3;i<=2671;i++){
+       visas.push({...visas[1],linkedRecruitmentCaseId:null,id:'VR-'+String(i).padStart(6,'0'),fullName:'TEST VISA '+i,passport:'TEST'+i,nationality:'FILIPINO',gender:'MALE',visaDocumentNumber:'BLOCK-'+Math.floor(i/12),client:i%2?'DEMO CLIENT':'OTHER CLIENT'});
+     }
+   }
    const restoring=sessionStorage.getItem('synthetic-restore')==='1';
    let initialRead;
    if(restoring){
@@ -50,7 +59,7 @@ const vendor=[
        if(!document.body?.classList.contains('ent-authenticated'))requestAnimationFrame(sample);
      };
      requestAnimationFrame(sample);
-     for(let i=3;i<=45;i++)visas.push({id:'VR-'+String(i).padStart(6,'0'),client:'DEMO CLIENT',statusVisa:'UNUSED',visaCategory:'ENGINEER',createdAt:'2026-12-17T00:00:00Z'});
+     if(!large)for(let i=3;i<=45;i++)visas.push({id:'VR-'+String(i).padStart(6,'0'),client:'DEMO CLIENT',statusVisa:'UNUSED',visaCategory:'ENGINEER',createdAt:'2026-12-17T00:00:00Z'});
    }
    let signedIn=restoring,revision=1,failWorkspace=false,fullLoads=0,revisionChecks=0;
    let db={recruitmentCases:cases,visaRecords:visas,campaigns:[],ceoCases:[],customStages:[],meta:{version:1,schemaVersion:4,audit:[],createdAt:'2026-12-17T00:00:00Z'}};
@@ -72,7 +81,7 @@ const vendor=[
        db=JSON.parse(JSON.stringify(data));revision++;window.__supabaseTest.saved.push(db);return{version:revision};},
      pendingStaff:async()=>[],updateStaff:async()=>({}),candidateHistory:async()=>({processes:[]})
    };
- });
+ },large);
  await page.route('**/*',route=>{
    const url=new URL(route.request().url());
    if(url.origin==='https://safwat.test'){
@@ -100,7 +109,7 @@ const vendor=[
    await page.locator('#entAuthPassword').fill('synthetic-password');
    await page.locator('#entAuthPrimary').click();
    await page.waitForFunction(()=>document.body.classList.contains('ent-authenticated'));
-   await page.waitForFunction(()=>window.DB?.recruitmentCases?.length===8);
+   await page.waitForFunction(n=>window.DB?.recruitmentCases?.length===n,large?2203:8);
    assert.equal(await page.evaluate(()=>window.EntRbac?.myRecord?.role),'admin');
    await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Super Administrator'));
    assert.equal(await page.locator('#entRoleSelect').isVisible(),false,'Legacy self-role editor must be hidden');
@@ -110,6 +119,89 @@ const vendor=[
    await page.waitForFunction(()=>document.getElementById('entSyncText')?.textContent==='Supabase connected');
    assert.equal(await page.locator('#entRolePill').evaluate(el=>el.firstChild.textContent),'Role: Super Administrator');
    assert.equal(await page.locator('#entRolePill .ent-super-badge').count(),1);
+   if(large){
+     const pause=ms=>page.waitForTimeout(ms);
+     const active=key=>page.locator('#wsSidebar [data-tab="'+key+'"]').click();
+     for(const key of ['visa','pipeline','client-status']){
+       await active(key);
+       const tracker=key==='client-status', pager=tracker?'tracker':key;
+       const filter=tracker?'ctFilter':key+'FilterClient', search=tracker?'ctSearch':key+'Search';
+       if(tracker){
+         await page.locator('.cs-project').filter({hasText:'DEMO CLIENT'}).first().click();
+         await page.locator('#ctCriteria .tracker-field').selectOption('nationality');
+         await page.locator('#ctCriteria .tracker-value').selectOption('FILIPINO');
+       }
+       await page.locator('#'+filter).selectOption(tracker?'PENDING OFFER LETTER':'DEMO CLIENT');
+       await page.locator('#'+search).fill(key==='visa'?'TEST':'SYNTHETIC');
+       await pause(1100);
+       const bar=page.locator('[data-pages="'+pager+'"]');
+       if(key==='visa'){
+         await page.locator('#vupbStatus').selectOption('UNUSED');
+         await page.locator('#vupbSearch').fill('BLOCK');
+         await pause(400);
+         const count=await page.locator('#vupbBody tbody tr').count();
+         assert.ok(count>0&&count<=50);
+       }
+       await bar.locator('.v-pagination__next button').click();
+       await pause(550);
+       const box=tracker?'.ct-table-scroll':'#panel-'+key+' .rowlist:has(#'+key+'MainTable)';
+       await page.locator(box).evaluate(el=>{
+         el.scrollIntoView({block:'center',behavior:'instant'});
+         el.scrollTo({top:310,left:180,behavior:'instant'});
+       });
+       await pause(400);
+       const state=()=>page.evaluate(({box,filter,search,pager})=>{
+         const el=document.querySelector(box);
+         return {x:el?.scrollLeft,y:el?.scrollTop,doc:scrollY,filter:document.getElementById(filter)?.value,
+          search:document.getElementById(search)?.value,range:document.querySelector('[data-pages="'+pager+'"]>span')?.textContent,
+          first:el?.querySelector('tbody tr')?.innerText.slice(0,68),rows:el?.querySelectorAll('tbody tr').length,
+          criterion:document.querySelector('.tracker-value')?.value};
+       },{box,filter,search,pager});
+       const before=await state();
+       assert.ok(before.y>0&&before.x>0&&before.doc>0);
+       assert.equal(before.rows,tracker?25:50);
+       assert.match(before.range,tracker?/^26–50/:/^51–100/);
+       await reloadSession();
+       await pause(3900);
+       const after=await state();
+       if(key==='visa'){
+         assert.equal(await page.locator('#vupbStatus').inputValue(),'UNUSED');
+         assert.equal(await page.locator('#vupbSearch').inputValue(),'BLOCK');
+       }
+       assert.equal(await page.evaluate(()=>sessionStorage.getItem('safwat.reload:'+location.pathname)),null);
+       assert.ok(Math.abs(before.doc-after.doc)<8);
+       assert.deepEqual({...after,doc:0},{...before,doc:0});
+       assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
+     }
+     await page.locator('.tracker-passports').fill('CASE45');
+     await reloadSession();
+     await page.waitForFunction(()=>document.querySelector('.tracker-passports')?.value==='CASE45');
+     assert.equal(await page.locator('#ctRows tr').count(),1);
+     await active('operations');
+     await page.locator('#opsClient').selectOption('DEMO CLIENT');
+     await page.locator('#opsSearch').fill('SYNTHETIC');
+     await reloadSession();
+     await page.waitForFunction(()=>document.getElementById('opsSearch').value==='SYNTHETIC');
+     assert.equal(await page.locator('#opsClient').inputValue(),'DEMO CLIENT');
+     // R-00 is intentionally absent from navigation for some profiles.
+     if(await page.locator('#wsSidebar [data-tab="database"]').isVisible()){
+       await active('database');
+       await page.locator('#entHealthPanel [data-tab=control]').click();
+       await page.locator('#hpSearch').fill('TEST');
+       await reloadSession();
+       await page.waitForFunction(()=>document.getElementById('hpSearch')?.value==='TEST');
+       await pause(2500);
+       assert.equal(await page.locator('#hpSearch').inputValue(),'TEST');
+     }
+     assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
+     await page.evaluate(()=>window.firebase.auth().signOut());
+     await page.waitForSelector('#entAuthGate.open');
+     assert.equal(await page.evaluate(()=>sessionStorage.getItem('safwat.reload:'+location.pathname)),null);
+     assert.deepEqual(pageErrors,[]);
+     console.log('Large report refresh PASS: 2,671 visas, 2,203 candidates, filters, scrolling, pages and sign-out');
+     return;
+   }
+
    // Observe mutations across the legacy 3s timer and the bridge's 15s
    // server-profile refresh. A snapshot at a single instant cannot detect flicker.
    await page.evaluate(()=>{
@@ -458,7 +550,7 @@ const vendor=[
      assert.equal(await page.locator('.app').isVisible(),false);
      assert.equal(await page.evaluate(()=>document.body.classList.contains('ent-authenticated')),false);
      await page.evaluate(()=>window.__finishSessionRead());
-     await page.waitForFunction(()=>window.DB?.visaRecords?.length===45);
+     await page.waitForFunction(n=>window.DB?.visaRecords?.length===n,large?2671:45);
      assert.equal(await page.evaluate(()=>window.__loginFrames),0,'No login frame on an authenticated reload');
    }
    await reloadSession('#r05/project/DEMO%20CLIENT/applicant/0');
@@ -467,11 +559,11 @@ const vendor=[
    await page.locator('#wsMenu').click();
    await page.locator('#wsSidebar [data-tab="guide"]').click();
    assert.equal(new URL(page.url()).hash,'','Leaving an applicant clears the old deep link');
-   await page.locator('#guideSearch').fill('private query');
+   await page.locator('#guideSearch').fill('visa');
    assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(history.state.safwatView))),{page:'guide',board:false});
    await reloadSession();
-   await page.waitForSelector('#panel-guide.active #guideTools button');
-   assert.equal(await page.locator('#guideSearch').inputValue(),'');
+   await page.waitForSelector('#panel-guide.active #guideTools button:visible');
+   await page.waitForFunction(()=>document.getElementById('guideSearch').value==='visa');
    await reloadSession('');
    await page.waitForSelector('#panel-home.active');
    await page.waitForFunction(()=>document.querySelector('#sfRatio')?.textContent.includes('45 slots'));

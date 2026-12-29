@@ -364,6 +364,24 @@
     clearButton.addEventListener('click',()=>{clear();onChange(true);});
     clear();
     return {
+      capture(){
+        return {passports:passportInput.value,criteria:criteria.map(c=>[c.field.value,c.value.value])};
+      },
+      restore(saved){
+        if(!Array.isArray(saved?.criteria))return;
+        clear();
+        passportInput.value=typeof saved.passports==='string'?saved.passports:'';
+        updatePassports();
+        for(const pair of saved.criteria){
+          if(!Array.isArray(pair)||!fields.some(([key])=>key===pair[0]))continue;
+          if(criteria.at(-1).field.value)addCriterion();
+          const c=criteria.at(-1);
+          c.field.value=pair[0];
+          if(typeof pair[1]==='string'&&pair[1])c.value.add(option(pair[1],pair[1]));
+          c.value.value=pair[1]||'';
+          updateValues(c,true);
+        }
+      },
       setRows(next,reset){
         rows=next;
         if(reset)clear();

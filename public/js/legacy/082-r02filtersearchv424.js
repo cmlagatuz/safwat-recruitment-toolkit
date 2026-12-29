@@ -161,7 +161,7 @@
 
   /* ---------- All Candidates search: row hiding only ---------- */
   let searchT=null;
-  function applySearch(){
+  function applySearch(){ if(window.SafwatPages)return; // Search the complete report before paging.
     const inp=$('entPipeSearch'); if(!inp) return;
     const q=String(inp.value||'').trim().toLowerCase();
     const m=searchMap();

@@ -41,7 +41,8 @@
     const phrase = $('csSearch').value.trim().toLowerCase();
     const matches = state.groups.filter(group => group.client.toLowerCase().includes(phrase));
     const container = document.createDocumentFragment();
-    for (const group of matches) {
+    const shown = window.SafwatPages?.slice('projects',matches,$('csProjects'),renderProjects,phrase) || matches;
+    for (const group of shown) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'cs-project' + (group.client === state.selected ? ' cs-current' : '');
@@ -83,7 +84,8 @@
     const matched = rows.filter(row =>
       [row.reference, row.name, row.position, row.nationality, row.stage, row.visaStatus]
         .some(value => value.toLowerCase().includes(query)));
-    const display = all ? matched : matched.slice(0, 100);
+    const display = all ? matched : window.SafwatPages?.slice('applicants',matched,$('csRows').closest('.cs-scroll'),
+      ()=>renderRows(),JSON.stringify([state.selected,query])) || matched.slice(0, 100);
     const body = document.createDocumentFragment();
     for (const row of display) {
       const tr = document.createElement('tr');
@@ -198,7 +200,7 @@
     $('csRowSearch').value = '';
     renderSelected(); renderProjects();
   });
-  $('csRowSearch').addEventListener('input', renderRows);
+  $('csRowSearch').addEventListener('input', () => renderRows());
   $('csCopy').addEventListener('click', async () => {
     if (!available() || !state.report) return clear();
     try {

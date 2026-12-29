@@ -37,7 +37,7 @@
     const term = window.SafwatHrmsClientReview.keyOf(query.value);
     const found = summary.groups.filter(g =>
       !term || g.normalizedKey.includes(term) || g.observedLabels.some(s => window.SafwatHrmsClientReview.keyOf(s).includes(term)));
-    for (const group of found) {
+    for (const group of window.SafwatPages?.slice('quality',found,rows.closest('.ws-table-scroll'),presentRows,query.value)||found) {
       const tr = document.createElement('tr');
       const label = cell('th', group.observedLabels.join(' / ')); label.dir = 'auto';
       tr.append(label, cell('td',fmt(group.sourceCounts.case)),

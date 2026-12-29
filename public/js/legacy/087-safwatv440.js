@@ -79,6 +79,7 @@
     if(!force && (sig===SIG || BUSY)) return;
     SIG=sig;
     const g=data.groups;
+    const shown=window.SafwatPages?.slice('expiry',g,h,()=>render(true),WINDOW)||g;
     h.innerHTML=
       '<h3 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px">Upcoming Expirations '+
         '<span style="font-family:\'IBM Plex Mono\',monospace;font-size:11px;color:#2E6FA3;font-weight:400">('+data.inWindow+' in window)</span>'+
@@ -90,7 +91,7 @@
         ? '<div style="max-height:380px;overflow:auto;border:1px solid #EDE7D6;border-radius:8px"><table><thead><tr>'+
           ['Visa Doc #','Sponsor ID','Category','Nationality','City (Stamping)','Gender','Client'].map(x=>'<th>'+x+'</th>').join('')+
           '<th class="r">Quantity</th><th class="r">Days Left</th></tr></thead><tbody>'+
-          g.map(x=>'<tr><td class="mono">'+esc(x.doc)+'</td><td class="mono">'+esc(x.sid)+'</td><td class="cat">'+esc(x.cat)+'</td>'+
+          shown.map(x=>'<tr><td class="mono">'+esc(x.doc)+'</td><td class="mono">'+esc(x.sid)+'</td><td class="cat">'+esc(x.cat)+'</td>'+
             '<td>'+esc(x.nat)+'</td><td>'+esc(x.city)+'</td><td>'+esc(x.gender)+'</td><td>'+esc(x.client)+'</td>'+
             '<td class="r"><span class="chip qty">'+x.qty+'</span></td>'+
             '<td class="r"><span class="chip days'+(x.days<=30?' soon':'')+'">'+x.days+'d</span></td></tr>').join('')+

@@ -167,6 +167,7 @@
   /* ===================== HOME ===================== */
   let vupbStatus='ALL', vupbSearch='';
   function renderHome(){
+    lists.clear();
     const body=$('ceoDashBody');
     const perProj=PROJECTS.map(p=>{ const list=projListFor(p.key); const exec=computeExec(list); const del=delayedFor(p.key).length; return {p,exec,del,light:statusLight(exec,del)}; });
     const worst=perProj.reduce((a,x)=>{ const rank={g:0,y:1,r:2}; return rank[x.light.cls]>rank[a.cls]?x.light:a; },{cls:'g',label:'Stable'});
@@ -191,6 +192,7 @@
     let blocks=visaBlocks(vupbStatus);
     if(vupbSearch){ const q=upc(vupbSearch); blocks=blocks.filter(b=>upc([b.doc,b.sid,b.nat,b.city,b.gender,b.project,b.cat,b.agency].join(' ')).includes(q)); }
     const vTot=blocks.reduce((t,b)=>{['used','unused','allocated','expired','cancelled','total'].forEach(k=>t[k]+=b[k]);return t;},{used:0,unused:0,allocated:0,expired:0,cancelled:0,total:0});
+    const blockPage=window.SafwatPages?.slice('executive',blocks,body,renderHome,JSON.stringify([vupbSearch,vupbStatus]))||blocks.slice(0,500);
     const vupbHtml='<div class="ceo-sec"><h3>Visa Usage per Block'+
       '<span class="sub">Every visa block with its current standing</span><span class="sp"></span>'+
       '<button class="ceo-xbtn" id="ceoExpVUPB">Export Excel</button></h3>'+
@@ -200,10 +202,10 @@
         '<span class="ceo-count">'+blocks.length+' block(s) · '+vTot.total+' visas</span>'+
       '</div>'+
       (blocks.length?('<div class="ceo-scrollbox"><table class="ceo-t"><thead><tr><th>Doc #</th><th>Sponsor ID</th><th>Nationality</th><th>Stamping City</th><th>Gender</th><th>Project</th><th>Visa Category</th><th>Agency</th><th class="r">Used</th><th class="r">Unused</th><th class="r">Allocated</th><th class="r">Expired</th><th class="r">Cancelled</th><th class="r">Total</th></tr></thead><tbody>'+
-        blocks.slice(0,500).map(b=>'<tr><td style="font-family:monospace">'+esc(b.doc)+'</td><td style="font-family:monospace">'+esc(b.sid)+'</td><td>'+esc(b.nat)+'</td><td>'+esc(b.city)+'</td><td>'+esc(b.gender)+'</td><td>'+esc(b.project)+'</td><td>'+esc(b.cat)+'</td><td>'+esc(b.agency)+'</td>'+
+        blockPage.map(b=>'<tr><td style="font-family:monospace">'+esc(b.doc)+'</td><td style="font-family:monospace">'+esc(b.sid)+'</td><td>'+esc(b.nat)+'</td><td>'+esc(b.city)+'</td><td>'+esc(b.gender)+'</td><td>'+esc(b.project)+'</td><td>'+esc(b.cat)+'</td><td>'+esc(b.agency)+'</td>'+
         '<td class="r"><span class="chip used">'+b.used+'</span></td><td class="r"><span class="chip unused">'+b.unused+'</span></td><td class="r"><span class="chip alloc">'+b.allocated+'</span></td><td class="r"><span class="chip exp">'+b.expired+'</span></td><td class="r"><span class="chip canc">'+b.cancelled+'</span></td><td class="r"><span class="chip total">'+b.total+'</span></td></tr>').join('')+
         '</tbody><tfoot><tr><td colspan="8" style="text-align:right">TOTAL</td><td class="r">'+vTot.used+'</td><td class="r">'+vTot.unused+'</td><td class="r">'+vTot.allocated+'</td><td class="r">'+vTot.expired+'</td><td class="r">'+vTot.cancelled+'</td><td class="r">'+vTot.total+'</td></tr></tfoot></table></div>'+
-        (blocks.length>500?'<div class="ceo-empty">Showing first 500 of '+blocks.length+' — refine the search or export for the full list.</div>':''))
+        (!window.SafwatPages&&blocks.length>500?'<div class="ceo-empty">Showing first 500 of '+blocks.length+' — refine the search or export for the full list.</div>':''))
         :'<div class="ceo-empty">No blocks match the current filter.</div>')+'</div>';
 
     /* ---- tiles ---- */
@@ -244,6 +246,8 @@
       crHtml + vupbHtml + tiles + perf + lbHtml + chartsHtml;
 
     /* wire */
+    const pager=document.querySelector('[data-pages="executive"]');
+    if(pager) $('ceoVupbSearch')?.parentElement.after(pager);
     body.querySelectorAll('.ceo-tile').forEach(t=>t.addEventListener('click',()=>renderProject(t.dataset.proj)));
     const eCR=$('ceoExpCR'); if(eCR) eCR.addEventListener('click',()=>{ const r=crStatus(); exportSheet(['CR #','Sponsor ID','Used','Unused','Allocated','Expired','Cancelled','Total','Utilization %'], r.map(x=>[x.cr,x.sid,x.used,x.unused,x.allocated,x.expired,x.cancelled,x.total,x.util]), 'CR Status','STATUS PER CR.xlsx'); });
     const eV=$('ceoExpVUPB'); if(eV) eV.addEventListener('click',()=>{ let b=visaBlocks(vupbStatus); if(vupbSearch){ const q=upc(vupbSearch); b=b.filter(x=>upc([x.doc,x.sid,x.nat,x.city,x.gender,x.project,x.cat,x.agency].join(' ')).includes(q)); } exportSheet(['Visa Doc #','Sponsor ID','Nationality','Stamping City','Gender','Project','Visa Category','Agency','Used','Unused','Allocated','Expired','Cancelled','Total'], b.map(x=>[x.doc,x.sid,x.nat,x.city,x.gender,x.project,x.cat,x.agency,x.used,x.unused,x.allocated,x.expired,x.cancelled,x.total]), 'Visa Usage','VISA USAGE PER BLOCK.xlsx'); });
@@ -257,22 +261,37 @@
   function candView(c){ return { name:c.name||'',passport:c.passport||'',nationality:c.nationality||'',agency:c.agency||'',position:c.position||'',client:c.client||'',deploymentDate:deployDate(c),ksaArrival:c.dateArrivalKsa||'',accArrival:c.dateArrivedAccommodation||'',joining:c.dateWorkStarted||'',stage:c.stage||'' }; }
   const DIM_LABELS={agency:'Agency',nationality:'Nationality',position:'Position',client:'Project / Client'};
   let _flSeq=0;
+  const lists=new Map();
+  new MutationObserver(()=>{
+    if(!document.body.classList.contains('ent-authenticated'))lists.clear();
+  }).observe(document.body,{attributes:true,attributeFilter:['class']});
   function filterableList(views, cols, emptyMsg, dims){
     if(!views.length) return '<div class="ceo-empty">'+esc(emptyMsg||'No records.')+'</div>';
     const uid='fl'+(++_flSeq);
     const opts=(dim)=>[...new Set(views.map(v=>String(v[dim]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
     const bar='<div class="ceo-tools" data-fl="'+uid+'">'+dims.map(f=>'<select data-dim="'+f+'"><option value="">'+esc(DIM_LABELS[f]||f)+': All</option>'+opts(f).map(o=>'<option>'+esc(o)+'</option>').join('')+'</select>').join('')+'<span class="ceo-count">'+views.length+' shown</span></div>';
     let t='<div class="ceo-scrollbox"><table class="ceo-t" data-fltable="'+uid+'"><thead><tr>'+cols.map(c=>'<th>'+esc(c[1])+'</th>').join('')+'</tr></thead><tbody>';
-    views.forEach(v=>{ const at=dims.map(f=>'data-'+f+'="'+esc(upc(v[f]||''))+'"').join(' '); t+='<tr '+at+'>'+cols.map(c=>'<td>'+esc(v[c[0]]==null?'':v[c[0]])+'</td>').join('')+'</tr>'; });
+    if(window.SafwatPages) lists.set(uid,{views,cols});
+    else views.forEach(v=>{ const at=dims.map(f=>'data-'+f+'="'+esc(upc(v[f]||''))+'"').join(' '); t+='<tr '+at+'>'+cols.map(c=>'<td>'+esc(v[c[0]]==null?'':v[c[0]])+'</td>').join('')+'</tr>'; });
     return bar+t+'</tbody></table></div>';
   }
-  function applyListFilter(bar){ const uid=bar.dataset.fl; const table=$('ceoDashBody').querySelector('table[data-fltable="'+uid+'"]'); if(!table) return; const conds={}; bar.querySelectorAll('select').forEach(s=>{ if(s.value) conds[s.dataset.dim]=upc(s.value); }); let shown=0; table.querySelectorAll('tbody tr').forEach(tr=>{ let ok=true; Object.keys(conds).forEach(f=>{ if((tr.getAttribute('data-'+f)||'')!==conds[f]) ok=false; }); tr.style.display=ok?'':'none'; if(ok)shown++; }); const c=bar.querySelector('.ceo-count'); if(c) c.textContent=shown+' shown'; }
+  function applyListFilter(bar){ const uid=bar.dataset.fl; const table=$('ceoDashBody').querySelector('table[data-fltable="'+uid+'"]'); if(!table) return; const conds={}; bar.querySelectorAll('select').forEach(s=>{ if(s.value) conds[s.dataset.dim]=upc(s.value); });
+    const source=lists.get(uid);
+    if(source){
+      const matched=source.views.filter(v=>Object.keys(conds).every(f=>upc(v[f]||'')===conds[f]));
+      const shown=window.SafwatPages.slice(uid,matched,table.parentElement,()=>applyListFilter(bar),JSON.stringify(conds));
+      table.tBodies[0].innerHTML=shown.map(v=>'<tr>'+source.cols.map(c=>'<td>'+esc(v[c[0]]??'')+'</td>').join('')+'</tr>').join('');
+      bar.querySelector('.ceo-count').textContent=matched.length+' matching';
+      return;
+    }
+    let shown=0; table.querySelectorAll('tbody tr').forEach(tr=>{ let ok=true; Object.keys(conds).forEach(f=>{ if((tr.getAttribute('data-'+f)||'')!==conds[f]) ok=false; }); tr.style.display=ok?'':'none'; if(ok)shown++; }); const c=bar.querySelector('.ceo-count'); if(c) c.textContent=shown+' shown'; }
   document.addEventListener('change',(e)=>{ const sel=e.target.closest&&e.target.closest('#ceoDashBody .ceo-tools[data-fl] select'); if(sel) applyListFilter(sel.closest('.ceo-tools')); }, true);
   function plainList(rows, cols, emptyMsg){ if(!rows||!rows.length) return '<div class="ceo-empty">'+esc(emptyMsg||'No records.')+'</div>'; let h='<div class="ceo-scrollbox"><table class="ceo-t"><thead><tr>'+cols.map(c=>'<th>'+esc(c[1])+'</th>').join('')+'</tr></thead><tbody>'; rows.slice(0,300).forEach(r=>{ h+='<tr>'+cols.map(c=>'<td>'+esc(r[c[0]]==null?'':r[c[0]])+'</td>').join('')+'</tr>'; }); return h+'</tbody></table></div>'; }
   const kpiRow=(l,v)=>'<div class="row"><span>'+esc(l)+'</span><b>'+esc(v)+'</b></div>';
   function otherClientsBreakdown(){ const list=cases().filter(c=>projectOf(c.client)==='OTHER'); const g={}; list.forEach(c=>{ const name=c.client||'(Unspecified)'; if(!g[name]) g[name]={client:name,total:0,inProcess:0,selected:0,started:0,delayed:0}; const G=g[name]; G.total++; const u=upc(c.stage),idx=stageIdx(u); if(isInProcess(c))G.inProcess++; if(!ATTRITION.has(u)&&idx>=2)G.selected++; if(u==='DEPLOYED'||has(c.dateWorkStarted))G.started++; if(HOLD.has(u))G.delayed++; }); return Object.values(g).filter(x=>x.inProcess>0).sort((a,b)=>b.inProcess-a.inProcess); }
 
   function renderProject(key){
+    lists.clear(); _flSeq=0;
     const proj=PROJECTS.find(p=>p.key===key); const list=projListFor(key); const exec=computeExec(list); const del=delayedFor(key); const light=statusLight(exec,del.length);
     const dims=(key==='OTHER')?['agency','nationality','position','client']:['agency','nationality','position'];
     let html='<button class="ceo-back" id="ceoBack">Back to overview</button><div style="margin:10px 0 4px;"><span class="ceo-light" style="font-size:18px;">'+esc(proj.label)+'</span></div>';
@@ -288,6 +307,7 @@
     html+='<div class="ceo-sec"><h3>Upcoming Overseas Recruitment Campaigns</h3>'+plainList(campaignsFor(key),[['country','Country'],['positions','Positions'],['requiredQty','Required Qty'],['campaignStatus','Campaign Status'],['visaStatus','Visa Status'],['numVisas','#Visas'],['campaignDate','Campaign Date'],['remarks','Remarks']],'No campaigns recorded in R-04 for this project.')+'</div>';
     $('ceoDashTitle').textContent='PROJECT D — '+proj.label;
     $('ceoDashBody').innerHTML=html;
+    if(window.SafwatPages)$('ceoDashBody').querySelectorAll('.ceo-tools[data-fl]').forEach(applyListFilter);
     $('ceoBack').addEventListener('click', renderHome);
   }
 

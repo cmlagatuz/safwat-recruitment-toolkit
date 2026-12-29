@@ -194,6 +194,18 @@
     state.page=0;renderRows();
   });
 
+  window.SafwatResume?.register('client-status',{
+    capture:()=>state.client ? {client:state.client,page:state.page,overview:$('ctOverview').open,filters:criteriaFilters.capture()} : null,
+    ready:saved=>!saved || !!state.model && saved.client===state.client,
+    restore(saved){
+      if(!saved || !state.model || saved.client!==state.client)return;
+      $('ctOverview').open=saved.overview===true;
+      criteriaFilters.restore(saved.filters);
+      state.page=Number.isSafeInteger(saved.page)&&saved.page>0?saved.page:0;
+      renderRows();
+    }
+  });
+
   const headers=displayColumns.concat([['visaPdf','View Visa'],['action','Actions']]);
   for(const [key,label] of headers){
     const th=node('th',label);th.scope='col';
@@ -669,6 +681,9 @@
     const pages=Math.max(1,Math.ceil(filtered.length/PER_PAGE));
     state.page=Math.max(0,Math.min(state.page,pages-1));
     const frag=document.createDocumentFragment();
+    window.SafwatPages?.range('tracker',filtered.length,$('ctRows').closest('.ct-table-scroll'),next=>{
+      state.page=next;renderRows();$('ctRows').closest('.ct-table-scroll').scrollTop=0;
+    },'',PER_PAGE,state.page);
     for(const row of filtered.slice(state.page*PER_PAGE,(state.page+1)*PER_PAGE)){
       const tr=document.createElement('tr');
       for(const [key] of displayColumns)tr.append(tableCell(row,key));

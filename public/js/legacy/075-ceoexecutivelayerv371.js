@@ -153,10 +153,13 @@
   function openDrill(title,heads,rows,fname){
     DRILL={heads,rows,name:fname||'export'};
     $('xdDrillTitle').textContent=title+' — '+rows.length+' record(s)';
+    const shown=window.SafwatPages?.slice('drill',rows,$('xdDrillBody'),()=>{
+      openDrill(title,heads,rows,fname);$('xdDrillBody').scrollTop=0;
+    },title)||rows.slice(0,400);
     $('xdDrillBody').innerHTML = rows.length
       ? '<table><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+
-        rows.slice(0,400).map(r=>'<tr>'+r.map(v=>'<td>'+esc(v==null?'':v)+'</td>').join('')+'</tr>').join('')+
-        '</tbody></table>'+(rows.length>400?'<div style="padding:10px;text-align:center;color:#A89B82;font-family:monospace;font-size:12px">Showing first 400 — export for the full list.</div>':'')
+        shown.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v==null?'':v)+'</td>').join('')+'</tr>').join('')+
+        '</tbody></table>'+(!window.SafwatPages&&rows.length>400?'<div style="padding:10px;text-align:center;color:#A89B82;font-family:monospace;font-size:12px">Showing first 400 — export for the full list.</div>':'')
       : '<div style="padding:26px;text-align:center;color:#A89B82;font-family:monospace">Nothing to show.</div>';
     $('xdDrill').classList.add('open');
   }
@@ -308,6 +311,23 @@
   else { setInterval(()=>inject(false), 700); }
   setTimeout(()=>inject(true), 400);
 
+  window.SafwatResume?.register('executive',{
+    capture:()=>({range:RANGE,date:REF.getTime(),expanded:FILTERS_OPEN,
+      lists:[...document.querySelectorAll('#ceoDashBody select[data-dim]')].map(el=>el.value)}),
+    restore(saved){
+      if($('ceoBack')){
+        document.querySelectorAll('#ceoDashBody select[data-dim]').forEach((el,i)=>{
+          const value=saved.lists?.[i];
+          if(value && [...el.options].some(o=>o.value===value)){
+            el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));
+          }
+        });
+      }else if(['ALL','Y','Q','M','W','D'].includes(saved.range)&&Number.isFinite(new Date(saved.date).getTime())){
+        RANGE=saved.range; REF=new Date(saved.date); FILTERS_OPEN=saved.expanded===true;
+        CACHE.key=''; inject(true);
+      }
+    }
+  });
   window._entCEOExecRefresh=()=>{ CACHE.key=''; inject(true); };
   // Read-only presentation bridge: preserve this layer's exact cohort boundaries.
   // No records or write methods are exposed to the workspace visualizations.

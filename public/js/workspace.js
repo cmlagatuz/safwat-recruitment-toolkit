@@ -202,7 +202,7 @@
     }
     const slots = new Map();
     for (const row of available) slots.set(clientName(row), (slots.get(clientName(row)) || 0) + 1);
-    for (const client of model.clients) {
+    for (const client of window.SafwatPages?.slice('overview',model.clients,$('wsClients').closest('table').parentElement,refreshOverview)||model.clients) {
       const row = element('tr'), name = element('th'); name.scope = 'row'; name.dir = 'auto';
       name.append(button(client.client, () => openOperations('', client.client), 'ws-record-link')); row.append(name);
       for (const n of [client.active, client.deployed, slots.get(client.client) || 0, client.stale]) row.append(element('td', fmt(n)));
@@ -239,7 +239,9 @@
       $('wsHandoverMetrics').append(card);
     }
     const rows = core.selectRows(model, { query: $('wsHandoverSearch').value, sort: $('wsHandoverSort').value, missingOnly: $('wsHandoverMissing').checked });
-    for (const row of rows) {
+    const shown = window.SafwatPages?.slice('handover', rows, $('wsHandoverRows').closest('.ws-table-scroll'), refreshHandover,
+      JSON.stringify([$('wsHandoverSearch').value,$('wsHandoverSort').value,$('wsHandoverMissing').checked])) || rows;
+    for (const row of shown) {
       const tr = element('tr'), name = element('th', row.client); name.scope = 'row'; name.dir = 'auto'; tr.append(name);
       for (const n of [row.cases, row.arrivalRecorded, row.workStartRecorded]) tr.append(element('td', fmt(n)));
       const action = element('td');
@@ -741,7 +743,7 @@
     control.onclick = () => { if (signedIn() && typeof window.CLAIRE?.open === 'function') window.CLAIRE.open('status'); };
   }
   // Only reopen navigation destinations. Never replay an editor, action,
-  // confirmation, search, file selection or record from browser storage.
+  // confirmation, file selection or record from navigation history.
   const views = window.SafwatView;
   const recordsReady = () => Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
   let awaitingRecords = null;
@@ -811,6 +813,20 @@
       ready.observe(document.body, {attributes:true, attributeFilter:['class']});
     });
   }
+  for (const key of ['visa','pipeline']) window.SafwatResume?.register(key,{
+    capture:()=>scopes[key],
+    restore(scope) {
+      if (scope && ['stage','state','status','client','deployed-client','id'].includes(scope.type)
+          && typeof scope.value === 'string' && typeof scope.label === 'string') scopes[key]=scope;
+      refreshNative(key);
+    }
+  });
+  function currentReport() {
+    const profile = window.EntRbac?.myRecord;
+    const page = nav.querySelector('.tab.active[data-tab]')?.dataset.tab;
+    if (!signedIn() || !profile?.uid || !page || !permitted(page)) return null;
+    return {page,uid:profile.uid,role:profile.verifiedRole || profile.role,clients:profile.clientScopes};
+  }
   async function land() {
     if (opened || !signedIn() || document.documentElement.classList.contains('ceo-route')) return;
     opened = true;
@@ -821,16 +837,18 @@
       if (profile?.verifiedRole === 'super_admin') await waitForDatabase();
       if (!signedIn() || profile?.uid !== window.EntRbac?.myRecord?.uid) return;
     }
-    if (!page || !open(page)) { open('home'); return; }
-    if (page !== saved?.page) return;
-    if (page === 'pipeline' && saved.board === true) toggleBoard(true);
-    restoreDrawer(saved);
+    if (!page || !open(page)) open('home');
+    else if (page === saved?.page) {
+      if (page === 'pipeline' && saved.board === true) toggleBoard(true);
+      restoreDrawer(saved);
+    }
+    window.SafwatResume?.resume(currentReport,()=>!awaitingRecords && recordsReady());
   }
   function session() {
     const auth = signedIn();
     if (!auth) {
       if (previousAuth === false) return;
-      if (previousAuth === true) views?.save(null, true);
+      if (previousAuth === true) { views?.save(null, true); window.SafwatResume?.clear(); window.SafwatPages?.reset(); }
       awaitingRecords = project = null;
       clearOverview(); clearHandover(true); recordDialog.close(); $('wsRecordBody').replaceChildren(); closeInline('pipeline'); closeInline('visa'); toggleBoard(false);
       recent = []; opened = false; lastDb = null; saveOutcome = '';

@@ -85,6 +85,7 @@ async function catalog(restore=false){
     throw Error('No approved Phase 3 scoped staff role.');
   clients=mine.clients;
   if(!clients.length)throw Error('No approved client assignment is available to this account.');
+  if(restore)selected=root.SafwatResume?.client(user.id,mine.role);
   if(!clients.some(c=>c.id===selected))selected=clients[0].id;
   data=errorOf(await db.rpc('hrms_phase3_scoped_catalog',{p_client_id:selected}),
     'Read approved client records');
@@ -103,6 +104,7 @@ async function catalog(restore=false){
  $('p3Workspace').hidden=false;$('p3SignOut').hidden=false;
  status('p3Session','Approved '+environment+' session • '+user.email+' • '+(mode==='admin'?'administrator':role+' / reviewed client only'));
  render();
+ root.SafwatResume?.resume(()=>({page:'hrms',uid:state.userId,role:state.role,tab:state.tab,client:state.selectedClient}),allowed);
  return data;
 }
 async function switchClient(clientId){
@@ -126,7 +128,7 @@ async function switchClient(clientId){
  finally{lock(false)}
 }
 function privateReset(message){
- if(state.userId)root.SafwatView?.save(null);
+ if(state.userId){root.SafwatView?.save(null);root.SafwatResume?.clear();root.SafwatPages?.reset();}
  state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];state.needsVerifiedRefresh=false;state.needsAccessRefresh=false;
  $('p3Workspace').hidden=true;
  $('p3SignOut').hidden=true;
@@ -206,7 +208,8 @@ function render(rebuildForm=true){
  const filter=$('p3Search').value.toLocaleLowerCase('en');
  const visible=rows(state.tab).filter(item=>!filter||cols.some(([,key])=>String(item[key]??'').toLocaleLowerCase('en').includes(filter)));
  const body=$('p3TableBody');body.replaceChildren();
- for(const item of visible.slice(0,250)){
+ const shown=root.SafwatPages?.slice('clients',visible,body.closest('.scroll'),()=>render(false),JSON.stringify([state.tab,state.selectedClient,filter]))||visible.slice(0,250);
+ for(const item of shown){
   const line=el('tr');
   for(const [,key] of cols){
    let value=item[key];
@@ -217,7 +220,7 @@ function render(rebuildForm=true){
   }
   body.append(line);
  }
- $('p3RecordInfo').textContent=visible.length+' of '+rows(state.tab).length+' verified '+state.tab+' records'+(visible.length>250?' (first 250 shown)':'');
+ $('p3RecordInfo').textContent=visible.length+' of '+rows(state.tab).length+' verified '+state.tab+' records'+(!root.SafwatPages&&visible.length>250?' (first 250 shown)':'');
  if(rebuildForm)buildFields();
 }
 function requestTargets(req){
@@ -486,14 +489,14 @@ $('p3CommandForm').addEventListener('submit',async e=>{
 root.addEventListener('pageshow',()=>{
  if(!state.userId){privateReset('Verified staff sign-in required. No client records shown.')}
 });
-root.addEventListener('beforeunload',()=>{state.catalog=null;state.userId=null});
+root.addEventListener('pagehide',()=>{state.catalog=null;state.userId=null});
 privateReset('Verified staff sign-in required. No client records shown.');
 // Existing sessions are restored ONLY after a fresh GoTrue identity check and
 // the signed-in server-side role/catalog authorization. No cached row is shown.
 supa().then(()=>verifiedUser()).then(async user=>{
  if(!state.userId&&user?.id)await catalog(true);
 }).catch(()=>{
- if(!state.userId){root.SafwatView?.take();root.SafwatView?.save(null)}
+ if(!state.userId){root.SafwatResume?.clear();root.SafwatView?.take();root.SafwatView?.save(null)}
 }).finally(()=>{ if(PRODUCTION)document.documentElement.removeAttribute('data-sf-start'); });
 root.SafwatHrmsPhase3Staging=Object.freeze({
  getStatus:()=>Object.freeze({authenticated:allowed(),mode:state.mode,role:state.role,clientId:state.selectedClient,tab:state.tab,records:rows(state.tab).length}),

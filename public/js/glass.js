@@ -192,6 +192,7 @@
     const decision = document.querySelector('#entAccessErrorGate.open,#entWaitingGate.open,#entRejectedGate.open,#entVerifyGate.open,#entDisabledGate.open');
     if (hasIdentity ? !approved && !decision : !document.querySelector('#entAuthGate.open')) return;
     if (!approved) {
+      window.SafwatResume?.clear();
       window.SafwatView?.take();
       window.SafwatView?.save(null);
     }

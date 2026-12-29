@@ -197,7 +197,7 @@
     if(collapsed) panel.classList.add('collapsed'); else panel.classList.remove('collapsed');
 
     $('hpHead').addEventListener('click', ()=>{ collapsed=!collapsed; panel.classList.toggle('collapsed', collapsed); const chev=panel.querySelector('.hp-chev'); if(chev) chev.textContent=collapsed?'▸':'▾'; });
-    panel.querySelectorAll('.hp-tabs button').forEach(b=>b.addEventListener('click',(e)=>{ e.stopPropagation(); activeTab=b.dataset.tab; _sig=''; render(); }));
+    panel.querySelectorAll('.hp-tabs button').forEach(b=>b.addEventListener('click',(e)=>{ e.stopPropagation(); activeTab=b.dataset.tab; _sig=sig(); render(); }));
     panel.querySelectorAll('[data-issue]').forEach(el=>el.addEventListener('click',(e)=>{ if(e.target.closest('.fix')) return; showIssue(el.dataset.issue); }));
     panel.querySelectorAll('[data-fixkind]').forEach(b=>b.addEventListener('click',(e)=>{ e.stopPropagation(); repair(b.dataset.fixkind); }));
     panel.querySelectorAll('[data-bulk]').forEach(b=>b.addEventListener('click',()=>{ const k=b.dataset.bulk; if(k==='trim') trimWhitespace(); else if(k==='casing') normalizeCasing(); else if(k==='clients') standardizeClients(); else if(k==='links'){ repair('orphan case links'); repair('orphan visa links'); repair('back-links'); } }));
@@ -213,8 +213,9 @@
   function renderResults(q){
     const tbody=$('hpResults')?$('hpResults').querySelector('tbody'):null; if(!tbody) return;
     const Q=compact(q); let rows=allRecords(); if(Q) rows=rows.filter(r=>r.blob.includes(Q));
-    tbody.innerHTML=rows.slice(0,200).map(r=>'<tr class="clk" data-kind="'+r.kind+'" data-id="'+esc(r.id)+'"><td><span class="hp-kind '+r.kind+'">'+r.kind.toUpperCase()+'</span></td><td style="font-family:monospace">'+esc(r.id)+'</td><td>'+esc(r.name||'—')+'</td><td style="font-family:monospace">'+esc(r.passport||'—')+'</td><td>'+esc(r.nat||'—')+'</td><td>'+esc(r.client||'—')+'</td><td>'+esc(r.status||'—')+'</td></tr>').join('');
-    const c=$('hpResultsCount'); if(c) c.textContent=rows.length+' record(s)'+(rows.length>200?' — first 200':'');
+    const shown=window.SafwatPages?.slice('database',rows,$('hpResults').closest('.hp-results'),()=>renderResults($('hpSearch').value),Q)||rows.slice(0,200);
+    tbody.innerHTML=shown.map(r=>'<tr class="clk" data-kind="'+r.kind+'" data-id="'+esc(r.id)+'"><td><span class="hp-kind '+r.kind+'">'+r.kind.toUpperCase()+'</span></td><td style="font-family:monospace">'+esc(r.id)+'</td><td>'+esc(r.name||'—')+'</td><td style="font-family:monospace">'+esc(r.passport||'—')+'</td><td>'+esc(r.nat||'—')+'</td><td>'+esc(r.client||'—')+'</td><td>'+esc(r.status||'—')+'</td></tr>').join('');
+    const c=$('hpResultsCount'); if(c) c.textContent=rows.length+' record(s)'+(!window.SafwatPages&&rows.length>200?' — first 200':'');
     tbody.querySelectorAll('tr').forEach(tr=>tr.addEventListener('click',()=>openRecord(tr.dataset.kind,tr.dataset.id)));
   }
 

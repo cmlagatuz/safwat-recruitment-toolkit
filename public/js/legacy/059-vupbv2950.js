@@ -38,12 +38,14 @@
     if(_search){ view=view.filter(b=>upc([b.doc,b.sid,b.nat,b.city,b.gender,b.project,b.cat,b.agency].join(' ')).includes(_search)); }
     view.sort((a,b)=>{ const av=a[_sortKey],bv=b[_sortKey]; if(typeof av==='number'&&typeof bv==='number') return (av-bv)*_sortDir; return String(av).localeCompare(String(bv))*_sortDir; });
     const tot=view.reduce((t,b)=>{['used','unused','allocated','expired','cancelled','total'].forEach(k=>t[k]+=b[k]);return t;},{used:0,unused:0,allocated:0,expired:0,cancelled:0,total:0});
-    const sig=_sortKey+'|'+_sortDir+'|'+_search+'|'+_blockStatus+'|'+view.length+'|'+view.reduce((s,b)=>s+b.doc+b.sid+b.used+b.unused+b.allocated+b.expired+b.cancelled,'').length+'|'+(tot.used+tot.unused+tot.allocated+tot.expired+tot.cancelled+tot.total);
+    const shown=window.SafwatPages?.slice('blocks',view,host,()=>{_lastSig='';render();host.scrollTop=0;},JSON.stringify([_sortKey,_sortDir,_search,_blockStatus,$('visaSearch')?.value]))||view;
+    const sig=_sortKey+'|'+_sortDir+'|'+_search+'|'+_blockStatus+'|'+view.length+'|'+JSON.stringify(shown)+'|'+(tot.used+tot.unused+tot.allocated+tot.expired+tot.cancelled+tot.total);
     if(sig===_lastSig && host.querySelector('table.vupb') && getComputedStyle(host.querySelector('table.vupb')).display!=='none') return; _lastSig=sig;
     if(!view.length){ host.innerHTML='<div class="vupb-empty">No visa blocks match the current filters.</div>'; const c=$('vupbCount'); if(c)c.textContent='0 blocks'; return; }
     const c=$('vupbCount'); if(c)c.textContent=view.length+' block(s) · '+tot.total+' visas';
     const th=COLS.map(col=>{ const arrow=(_sortKey===col.k)?('<span class="arrow">'+(_sortDir>0?'▲':'▼')+'</span>'):''; return '<th class="'+(col.num?'right':'')+'" data-k="'+col.k+'">'+esc(col.label)+arrow+'</th>'; }).join('');
-    const body=view.map(b=>'<tr>'+COLS.map(col=>{ const v=b[col.k]; if(col.chip){ return '<td style="text-align:right"><span class="chip '+col.chip+'">'+v+'</span></td>'; } return '<td class="'+(col.cls||'')+'">'+esc(v)+'</td>'; }).join('')+'</tr>').join('');
+    host.dataset.remaining=String(tot.unused+tot.allocated);
+    const body=shown.map(b=>'<tr>'+COLS.map(col=>{ const v=b[col.k]; if(col.chip){ return '<td style="text-align:right"><span class="chip '+col.chip+'">'+v+'</span></td>'; } return '<td class="'+(col.cls||'')+'">'+esc(v)+'</td>'; }).join('')+'</tr>').join('');
     const foot='<tr><td colspan="8" style="text-align:right;">TOTAL</td>'+['used','unused','allocated','expired','cancelled','total'].map(k=>'<td class="num">'+tot[k]+'</td>').join('')+'</tr>';
     host.innerHTML='<table class="vupb"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+foot+'</tfoot></table>';
     host.querySelectorAll('thead th[data-k]').forEach(el=>el.addEventListener('click',()=>{ const k=el.dataset.k; if(_sortKey===k) _sortDir*=-1; else { _sortKey=k; _sortDir=1; } _lastSig=''; render(); }));
@@ -75,13 +77,14 @@
   const ECOLS=[{k:'doc',label:'Visa Doc #',cls:'mono'},{k:'sid',label:'Sponsor ID',cls:'mono'},{k:'cat',label:'Category'},{k:'nat',label:'Nationality'},{k:'city',label:'City (Stamping)'},{k:'gender',label:'Gender'},{k:'client',label:'Client'},{k:'qty',label:'Quantity',num:true},{k:'minDays',label:'Days Left',num:true}];
   function renderExp(){
     const host=$('vexpBody'); if(!host) return;
+    if(window.SafwatPages && $('v44Exp'))return; // The active grouped report owns this display.
     const {groups,total,win}=buildExpGroups();
     const sig=win+'|'+groups.length+'|'+total+'|'+groups.reduce((s,g)=>s+g.doc+g.sid+g.qty+g.minDays,'').length;
     if(sig===_expSig) return; _expSig=sig;
     const c=$('vexpCount'); if(c)c.textContent=groups.length+' group(s) · '+total+' visas · next '+win+' days';
     if(!groups.length){ host.innerHTML='<div class="vexp-empty">No visas expiring in the selected window.</div>'; return; }
     const th=ECOLS.map(col=>'<th class="'+(col.num?'right':'')+'">'+esc(col.label)+'</th>').join('');
-    const body=groups.map(g=>'<tr>'+ECOLS.map(col=>{ const v=g[col.k]; if(col.k==='qty') return '<td style="text-align:right"><span class="chip qty">'+v+'</span></td>'; if(col.k==='minDays'){ const soon=v<=30?' soon':''; const txt=v===0?'TODAY':(v<0?'OVERDUE':v+'d'); return '<td style="text-align:right"><span class="chip days'+soon+'">'+txt+'</span></td>'; } return '<td class="'+(col.cls||'')+'">'+esc(v)+'</td>'; }).join('')+'</tr>').join('');
+    const body=(window.SafwatPages?.slice('expiryLegacy',groups,host,()=>{_expSig='';renderExp();},win)||groups).map(g=>'<tr>'+ECOLS.map(col=>{ const v=g[col.k]; if(col.k==='qty') return '<td style="text-align:right"><span class="chip qty">'+v+'</span></td>'; if(col.k==='minDays'){ const soon=v<=30?' soon':''; const txt=v===0?'TODAY':(v<0?'OVERDUE':v+'d'); return '<td style="text-align:right"><span class="chip days'+soon+'">'+txt+'</span></td>'; } return '<td class="'+(col.cls||'')+'">'+esc(v)+'</td>'; }).join('')+'</tr>').join('');
     host.innerHTML='<table class="vexp"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody></table>';
   }
   /* hide the base expirations table (its long per-visa list) once, keep our grouped one */
