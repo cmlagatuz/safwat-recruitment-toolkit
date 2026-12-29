@@ -5,6 +5,8 @@
   const log = (...a) => console.log('%c[v2.8.32]', 'color:#3F6C4D;font-weight:bold', ...a);
 
   function isSuperAdmin() {
+    // Paged staff navigation follows the verified profile, including after an account switch.
+    if (window.SafwatServer?.active) return window.EntRbac?.myRecord?.verifiedRole === 'super_admin';
     /* Trust the localStorage flag if it's set (v2.8.31 persistence),
        otherwise fall back to a direct check. */
     try {
