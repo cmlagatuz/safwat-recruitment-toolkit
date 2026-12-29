@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
  const report=spec=>call('safwat_report_page',spec);
  const hr=spec=>call('safwat_hr_catalog_page',spec);
  await db.exec(`
-  create function hrms_phase3_catalog() returns jsonb language sql as $$
+  create or replace function hrms_phase3_catalog() returns jsonb language sql as $$
     select jsonb_build_object('clients',jsonb_agg(jsonb_build_object('id',i,'legal_name','client '||i,'status','active','private','hidden') order by i))
     from generate_series(1,120)i $$;
   create function hrms_phase3_scoped_catalog(uuid) returns jsonb language sql as $$

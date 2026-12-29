@@ -66,6 +66,9 @@
       }
     ],
     "redirects": [
+      { "source": "/supabase-reconcile.html", "destination": "/workspace", "type": 302 },
+      { "source": "/index.html", "destination": "/workspace", "type": 302 },
+      { "source": "/supabase-workspace.html", "destination": "/workspace", "type": 302 },
       {
         "source": "/",
         "destination": "/workspace",

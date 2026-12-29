@@ -38,7 +38,7 @@
     for(const k of Object.keys(patch))before[k]=r[k]??null;
     return {kind,rowNo,id:r.id,client:r.client,createdAt:r.createdAt,candidateProfileId:r.candidateProfileId,before,patch};
   }
-  window.SafwatRecordEditor=({el,button,modal,profile,canEdit,options,sync,full})=>{
+  window.SafwatRecordEditor=({el,button,modal,profile,canEdit,options,sync,show})=>{
     function open(items,onDone){
       if(!canEdit()||!items.length)return;
       const item=items[0],kind=item.kind,visa=kind==='visa',r=item.record||{},create=!item.record,bulk=items.length>1;
@@ -49,6 +49,7 @@
       d.append(form);form.append(grid);
       const admin=profile().role==='admin',superAdmin=profile().verifiedRole==='super_admin';
       const defaults=visa?{statusVisa:'UNUSED'}:{stage:'PENDING OFFER LETTER',recruitmentType:'OVERSEAS_SOURCED'};
+      if(create&&item.preset)defaults.client=item.preset;
       for(const [key,label] of Object.entries(fields[kind])){
         if(bulk&&!mass.has(key))continue;
         const raw=bulk?'':String((create?defaults[key]:r[key])??'');
@@ -68,6 +69,7 @@
         }
         f.value=isDate(key)&&/^\d{4}-\d\d-\d\d/.test(raw)?raw.slice(0,10):raw;
         if(create&&(key==='client'||(visa?['statusVisa','visaDocumentNumber']:['name','stage']).includes(key)))f.required=true;
+        if(key==='client'&&create&&item.preset)f.readOnly=true;
         if(key==='client'&&!create&&!admin&&(!visa||bulk||item.linked))f.disabled=true;
         let tick;
         if(bulk){
@@ -95,7 +97,9 @@
       const error=el('p',null,'sr-error');error.setAttribute('role','alert');
       const tools=el('div',null,'sr-tools'),save=el('button',bulk?'Save selected':'Save changes','primary');save.type='submit';
       tools.append(save,button('Cancel',()=>d.close()));
-      if(!bulk&&!create)tools.append(button('Advanced tools',()=>full(item)));
+      if(!bulk&&!create)tools.append(button('Record tools',()=>{
+        if([...controls.values()].every(({f,original})=>f.value===original)||confirm('Discard unsaved edits to open record tools?'))show(item);
+      }));
       form.append(error,tools);
       form.onsubmit=e=>{
         e.preventDefault();
@@ -131,10 +135,11 @@
         }catch(err){error.textContent=err.message;}
       };
     }
-    function addMany(kind){
+    function addMany(kind,preset){
       const visa=kind==='visa',d=modal(),text=el('textarea'),error=el('p');
       const keys=visa?['client','visaDocumentNumber','visaCategory','nationality','statusVisa','fullName','passport']:
         ['client','name','passport','nationality','position','stage','agency'];
+      if(preset)keys.shift();
       text.rows=8;text.style.width='100%';text.placeholder=keys.map(k=>fields[kind][k]).join('\t');
       d.append(el('h2',visa?'Add visas':'Add candidates'),el('p','Paste up to 100 rows from a spreadsheet without headings, in this order.'),el('strong',keys.map(k=>fields[kind][k]).join(' · ')),text,error);
       const submit=button('Review rows',()=>{
@@ -145,6 +150,7 @@
             const cells=row.split('\t').map(s=>s.trim());
             if(cells.length>keys.length||!cells[0]||!cells[1])throw Error('Check the columns in row '+(i+1));
             const patch=Object.fromEntries(keys.map((k,j)=>[k,cells[j]||'']));
+            if(preset)patch.client=preset;
             if(visa){
               patch.statusVisa=patch.statusVisa.toUpperCase()||'UNUSED';
               if(!choices.statusVisa.includes(patch.statusVisa)||patch.statusVisa==='USED'&&(!patch.fullName||!patch.passport))throw Error('Verify status, passport and name in row '+(i+1));
@@ -157,6 +163,7 @@
       });
       d.append(submit);
     }
-    return {open,partner,addMany};
+    const quickFields=Object.entries(fields.case).filter(([k])=>mass.has(k)&&k!=='client');
+    return {open,partner,addMany,quickFields,change,isDate};
   };
 })();

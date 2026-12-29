@@ -20,6 +20,18 @@ await db.exec(`create schema auth;
  `);
 await db.exec(fs.readFileSync('supabase/migrations/20261224060000_atomic_client_reallocation.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/20261229084500_staff_record_changes.sql','utf8'));
+await db.exec(`
+ create function public.hrms_phase3_catalog() returns jsonb language sql as $$select '{"clients":[],"staff":[],"memberships":[]}'::jsonb$$;
+ create schema storage;
+ create table storage.objects(bucket_id text,name text,owner_id text,metadata jsonb);
+ create table candidate_profiles(id uuid);
+ create table campaigns(row_no int,data jsonb);
+ create table ceo_cases(row_no int,data jsonb);
+ alter table workspace_state add column meta jsonb default '{}',add column custom_stages jsonb default '[]';
+`);
+const load=fs.readFileSync('supabase/migrations/20261217030000_workspace_rpc_cas.sql','utf8');
+await db.exec(load.slice(load.indexOf('create or replace function public.safwat_workspace_load'),load.indexOf('create or replace function safwat_private.commit_full_workspace')));
+await db.exec(fs.readFileSync('supabase/migrations/20261229120000_workspace_tools.sql','utf8'));
 return db;
 };
 module.exports=setup;

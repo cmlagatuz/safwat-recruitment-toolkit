@@ -5,7 +5,7 @@ exports.install=async page=>{
  const db=await require('./setup.cjs')();
  await page.exposeFunction('readVersion',async()=>(await db.query('select revision::int v from workspace_state')).rows[0].v);
  await page.exposeFunction('recordRpc',async(name,args)=>{
-   assert.ok(['safwat_save_changes','safwat_export_page','safwat_change_review'].includes(name));
+   assert.ok(['safwat_analysis_page','safwat_staff_tool','safwat_save_changes','safwat_export_page','safwat_change_review'].includes(name));
    if(name==='safwat_save_changes'&&args.request.changes[0].patch.notes==='Conflicting value'){
      const id=args.request.changes[0].rowNo;
      await db.query("update visa_records set data=data||jsonb_build_object('notes','Remote value') where row_no=$1",[id]);
@@ -35,6 +35,8 @@ exports.test=async(page,errors)=>{
    await page.waitForFunction(()=>document.body.classList.contains('ent-authenticated'));
  };
  await page.waitForTimeout(2500);
+ await page.locator('#sfTheme').click();
+ await page.waitForTimeout(500);
  await page.waitForFunction(()=>document.querySelector('#sfRatio').textContent.includes('2,671'));
  for(const key of ['visa','pipeline','client-status']){
    await open(key);await ready();
@@ -44,6 +46,13 @@ exports.test=async(page,errors)=>{
    }
    const n=key==='client-status'?25:50;
    await page.waitForFunction(n=>document.querySelectorAll('.sr-table tbody tr').length===n,n);
+   if(key==='client-status'){
+     await page.locator('.sr-rule select').first().selectOption('nationality');
+     await page.locator('.sr-rule select').last().selectOption('FILIPINO');
+     await page.waitForTimeout(500);await ready();
+     await page.locator('.sr-table').evaluate(t=>t.parentElement.scrollIntoView({block:'start'}));
+     assert.ok(await page.locator('.sr-table tr th:last-child').evaluate(th=>getComputedStyle(th).position==='sticky'));
+   }
    const search=page.locator('.sr-filters input[type=search]');
    await search.fill('missing');
    await search.fill(key==='visa'?'TEST':'SYNTHETIC');
@@ -65,6 +74,8 @@ exports.test=async(page,errors)=>{
  }
  await page.locator('#wsExecutive').click();
  await page.waitForSelector('.sr-dialog .sr-projects button');
+ await page.locator('.sr-dialog').getByText('Client leaderboard',{exact:true}).click();
+ await page.locator('.sr-dialog table').getByText('DEMO CLIENT',{exact:true}).waitFor();
  await page.locator('.sr-dialog').getByText('Close',{exact:true}).click();
  assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
  assert.ok(calls.every(([,n])=>n<=50));assert.deepEqual(errors,[]);
@@ -96,8 +107,12 @@ exports.test=async(page,errors)=>{
  await confirmed(45);assert.equal(writes[3].changes.length,50);
  await open('client-status');await ready();
  await page.locator('.sr-projects button').filter({hasText:'DEMO CLIENT'}).click();await ready();
- await edit('notes','Tracker edit');await confirmed(46);
+ await page.locator('.sr-table tbody tr').first().getByText('View',{exact:true}).click();
+ await page.locator('.sr-scroll .sr-tools').getByText('Edit',{exact:true}).click();
+ await page.locator('.sr-editor [name=notes]').fill('Tracker edit');
+ await page.locator('.sr-editor').getByText('Save changes',{exact:true}).click();await confirmed(46);
  await page.waitForTimeout(800);await ready();
+ await page.getByText('Back to applicants',{exact:true}).click();await ready();
  await page.locator('.sr-filters input[type=search]').fill('CASE2203');
  await page.waitForTimeout(900);await ready();
  await page.evaluate(()=>{window.showSaveFilePicker=undefined;});
@@ -122,11 +137,28 @@ exports.test=async(page,errors)=>{
  await reload();await confirmed(47);await ready();
  assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
  assert.equal(writes.at(-1).changes[0].patch.notes,'Retained after reload');
- await page.locator('.sr-tools').getByText('Full workspace',{exact:true}).click();
- await page.waitForFunction(()=>window.DB?.recruitmentCases?.length===8);
+ assert.equal(await page.getByText('Full workspace',{exact:true}).count(),0);
+ await page.locator('#wsBackups').click();
+ await page.locator('.sr-dialog').getByText('Create snapshot now').click();
+ await page.locator('.sr-dialog').getByText('Complete ZIP').waitFor();
+ // Use an in-memory test response to check the real browser disk writer.
+ await page.evaluate(()=>{
+   window.SafwatSupabase.config={url:'https://safwat.test'};
+   window.showSaveFilePicker=undefined;
+ });
+ await page.route('**/functions/v1/staff-files',route=>{
+   assert.equal(route.request().headers().authorization,'Bearer synthetic');
+   assert.equal(route.request().postDataJSON().format,'json');
+   return route.fulfill({contentType:'application/octet-stream',body:'{"sample":true}SAFWAT-FILE-DONE-v1'});
+ });
+ const transfer=page.waitForEvent('download');
+ await page.locator('.sr-dialog').getByText('Records JSON').click();
+ assert.equal(require('node:fs').readFileSync(await (await transfer).path(),'utf8'),'{"sample":true}');
+ await page.locator('.sr-dialog').getByText('Close',{exact:true}).click();
+ assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
  assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
  await page.evaluate(()=>window.firebase.auth().signOut());
  await page.waitForSelector('#entAuthGate.open');
  assert.equal(await page.locator('.sr-host').count(),0);
- console.log('Paged staff route passed',calls.length,'bounded responses, no workspace snapshot until explicit entry');
+ console.log('Paged staff route passed',calls.length,'bounded responses, no workspace snapshot');
 };

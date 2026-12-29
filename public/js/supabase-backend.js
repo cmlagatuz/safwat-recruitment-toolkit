@@ -138,6 +138,7 @@
     return page;
   }
   async function loadWorkspace(){
+    if(root.SafwatServer?.active)throw Error('Use a paginated workspace report.');
     await requireStaff('read');
     const db=await instance();
     const result=unwrap(await db.rpc('safwat_workspace_load'),'Database load failed');

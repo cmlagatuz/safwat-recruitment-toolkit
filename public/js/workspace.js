@@ -743,8 +743,8 @@
       control.hidden=false;
       const revision=window.SafwatSupabaseBridge?.currentVersion();
       control.textContent=revision?'Cloud revision '+revision:'Paged reports';
-      control.title='Open full workspace for editing and advanced tools';
-      control.onclick=()=>window.SafwatServer.full();
+      control.title='Save activity';
+      control.onclick=()=>window.SafwatChanges.review();
       return;
     }
     control.title='';

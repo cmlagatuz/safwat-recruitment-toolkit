@@ -161,7 +161,7 @@ function snapshot(value,key){return Object.freeze({key:key||null,val:()=>clone(v
 function deny(message){const e=new Error(message);e.code='PERMISSION_DENIED';return e;}
 function authorized(){return !!signedIn&&root.document?.body?.classList.contains('ent-authenticated');}
 function guardSave(){
- if(root.SafwatServer?.active)throw deny('Open the complete workspace before saving.');
+ if(root.SafwatServer?.active)throw deny('Use the record editor to save changes.');
  if(!authorized())throw deny('Sign in with an approved Supabase account before saving.');}
 async function sdk(){if(!api())throw Error('Supabase backend not initialized');return api();}
 function normalizeProfile(p){
@@ -223,8 +223,8 @@ async function pendingRecords(){
  }
  return result;
 }
-async function readMain(force,explicit=false){
- if(!explicit&&root.SafwatServer?.active)throw deny('Paged reports have no editable workspace snapshot.');
+async function readMain(force){
+ if(root.SafwatServer?.active)throw deny('Paged reports have no editable workspace snapshot.');
  if(!signedIn)throw deny('Supabase session required.');
  if(!force&&mainEnvelope&&Date.now()-mainReadAt<3000&&!workspaceReadFailed)return mainEnvelope;
  if(mainPending)return mainPending;
@@ -233,7 +233,7 @@ async function readMain(force,explicit=false){
  // Start in a microtask so the pending reference exists even on a synchronous failure.
  const task=Promise.resolve().then(async()=>{
    const backend=await sdk(),x=await backend.loadWorkspace();
-   if(!current()||(typeof explicit==='function'&&!explicit()))throw deny('Session changed during database load.');
+   if(!current())throw deny('Session changed during database load.');
    if(!x?.data||!Number.isSafeInteger(Number(x.version)))throw Error('Invalid Supabase workspace response');
    const env={version:Number(x.version),savedAt:x.savedAt||now(),updatedBy:'supabase-rpc',updatedByName:'Supabase',data:x.data};
    const view=setEnvelope(env,x.data);
@@ -424,7 +424,6 @@ const app={name:'supabase-bridge'};
 const firebase={apps:[app],app:()=>app,initializeApp:()=>app,auth:authFactory,database,SDK_VERSION:'supabase-compat'};
 root.firebase=firebase;
 root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',
- async openFull(valid){if(!authorized())throw deny('Sign in first.');return clone(await readMain(true,valid));},
  reportRead(version){
    if(signedIn&&root.SafwatServer?.active&&Number.isSafeInteger(version)){
      revision=version;lastWorkspaceSuccess=Date.now();workspaceReadFailed=false;
