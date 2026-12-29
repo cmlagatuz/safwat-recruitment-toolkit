@@ -350,6 +350,10 @@
   nav.addEventListener('click', e => {
     const tab = e.target.closest('.tab[data-tab]'); if (!tab || !signedIn() || !navVisible(tab)) return;
     const key = tab.dataset.tab;
+    // These reports build their models on tab activation, which can happen
+    // before the first authorized workspace snapshot arrives on a refresh.
+    awaitingRecords = !recordsReady() && ['operations','client-status'].includes(key) ? key : null;
+    rememberView();
     if (key !== 'home') recent = [key, ...recent.filter(k => k !== key)].slice(0, 4);
     $('wsLocation').textContent = labels[key] || tab.textContent.trim();
     nav.querySelectorAll('.tab[data-tab]').forEach(t => t.setAttribute('aria-current', t === tab ? 'page' : 'false'));
@@ -557,6 +561,7 @@
     const table = $('pipelineMainTable'); if (table) table.closest('.rowlist').hidden = show;
     $('wsBoardToggle').setAttribute('aria-pressed', String(show)); $('wsBoardToggle').textContent = show ? 'Return to table' : 'Stage board';
     updateBoard();
+    rememberView();
   }
   $('wsBoardToggle').onclick = () => toggleBoard($('wsBoard').hidden);
 
@@ -735,10 +740,98 @@
     control.dataset.state = status.saveBlocked ? 'error' : status.saving ? 'saving' : /^Save (?:failed|conflict)/.test(text) ? 'error' : status.unsavedChanges || status.queued || status.baselineVerified === false ? 'pending' : 'idle';
     control.onclick = () => { if (signedIn() && typeof window.CLAIRE?.open === 'function') window.CLAIRE.open('status'); };
   }
+  // Only reopen navigation destinations. Never replay an editor, action,
+  // confirmation, search, file selection or record from browser storage.
+  const views = window.SafwatView;
+  const recordsReady = () => Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
+  let awaitingRecords = null;
+  let project = null;
+  const drawers = new Map([
+    ['wsExecutive','ceoDashOv'], ['wsClaire','clairePanel'], ['wsAccounts','entApprovalsPanel'],
+    ['wsHealth','entSecurityPanel'], ['wsBackups','entBackupPanel'], ['wsHelp','entHelpPanel']
+  ]);
+  const clientRoute = () => /^#r05(?:\/|$)/.test(location.hash);
+  function rememberView() {
+    if (!views || !signedIn() || !opened) return;
+    const page = nav.querySelector('.tab.active[data-tab]')?.dataset.tab;
+    if (!page || !permitted(page)) return;
+    const drawer = [...drawers].find(([, id]) => $(id)?.classList.contains('open'))?.[0];
+    const view = {page, board:page === 'pipeline' && !$('wsBoard').hidden, drawer};
+    if (drawer === 'wsExecutive' && $('ceoBack')) view.project = project;
+    if (drawer === 'wsClaire') view.section = $('clairePanel')?.querySelector('.tabs .on')?.dataset.t;
+    views.save(view, page !== 'client-status');
+  }
+  if (views) {
+    $('ceoDashBody')?.addEventListener('click', event => {
+      const tile = event.target.closest('.ceo-tile[data-proj]');
+      if (!tile && !event.target.closest('#ceoBack')) return;
+      project = tile?.dataset.proj;
+      rememberView();
+    });
+    $('clairePanel')?.querySelector('.tabs')?.addEventListener('click', rememberView);
+    const drawerChanges = new MutationObserver(rememberView);
+    for (const id of drawers.values()) {
+      if ($(id)) drawerChanges.observe($(id), {attributes:true, attributeFilter:['class']});
+    }
+  }
+  function restoreDrawer(saved) {
+    if (!drawers.has(saved.drawer) || !navVisible($(saved.drawer))) return;
+    $(saved.drawer).click();
+    if (saved.drawer === 'wsClaire' && saved.section) {
+      const sections = $('clairePanel')?.querySelectorAll('.tabs button[data-t]') || [];
+      [...sections].find(btn => btn.dataset.t === saved.section)?.click();
+    }
+    if (saved.drawer === 'wsExecutive' && saved.project && $('ceoDashOv')?.classList.contains('open')) {
+      // PROJECT D loads its project tiles asynchronously. Match only a tile
+      // rendered by the current dashboard, never an arbitrary stored selector.
+      const dashboard = $('ceoDashBody');
+      const check = () => {
+        const tiles = dashboard.querySelectorAll('.ceo-tile[data-proj]');
+        const active = signedIn() && $('ceoDashOv').classList.contains('open');
+        if (active && !tiles.length) return;
+        pending.disconnect();
+        if (active) [...tiles].find(tile => tile.dataset.proj === saved.project)?.click();
+      };
+      const pending = new MutationObserver(check);
+      pending.observe(dashboard, {childList:true});
+      pending.observe($('ceoDashOv'), {attributes:true, attributeFilter:['class']});
+      check();
+    }
+  }
+  function waitForDatabase() {
+    // The legacy database control is hidden during startup. Its own role
+    // listener must make it available before we can use it.
+    return new Promise(resolve => {
+      const ready = new MutationObserver(() => {
+        if (!signedIn() || permitted('database')) finish();
+      });
+      const timer = setTimeout(finish, 2000);
+      function finish() { clearTimeout(timer); ready.disconnect(); resolve(); }
+      ready.observe(nav, {subtree:true, attributes:true, attributeFilter:['style','hidden','disabled','aria-disabled']});
+      ready.observe(document.body, {attributes:true, attributeFilter:['class']});
+    });
+  }
+  async function land() {
+    if (opened || !signedIn() || document.documentElement.classList.contains('ceo-route')) return;
+    opened = true;
+    const saved = views?.take();
+    const page = clientRoute() ? 'client-status' : saved?.page;
+    if (page === 'database' && !permitted(page)) {
+      const profile = window.EntRbac?.myRecord;
+      if (profile?.verifiedRole === 'super_admin') await waitForDatabase();
+      if (!signedIn() || profile?.uid !== window.EntRbac?.myRecord?.uid) return;
+    }
+    if (!page || !open(page)) { open('home'); return; }
+    if (page !== saved?.page) return;
+    if (page === 'pipeline' && saved.board === true) toggleBoard(true);
+    restoreDrawer(saved);
+  }
   function session() {
     const auth = signedIn();
     if (!auth) {
       if (previousAuth === false) return;
+      if (previousAuth === true) views?.save(null, true);
+      awaitingRecords = project = null;
       clearOverview(); clearHandover(true); recordDialog.close(); $('wsRecordBody').replaceChildren(); closeInline('pipeline'); closeInline('visa'); toggleBoard(false);
       recent = []; opened = false; lastDb = null; saveOutcome = '';
       $('wsRecent').replaceChildren(); $('wsResults').replaceChildren(); input.value = ''; dialog.close(); menu(false);
@@ -750,7 +843,9 @@
     }
     if (previousAuth === true) { refreshExtras(); return; }
     previousAuth = true; render(); refreshExtras();
-    if (!opened && !document.documentElement.classList.contains('ceo-route')) { opened = true; open('home'); }
+    // The HR-02 permission listener runs after this body observer.
+    if (views) views.ready = Promise.resolve().then(land);
+    else land();
   }
   new MutationObserver(session).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(() => {
@@ -766,6 +861,14 @@
   setInterval(() => {
     installScopes(); refreshExtras();
     if (!signedIn()) { lastDb = null; return; }
+    if (awaitingRecords && recordsReady()) {
+      const key = awaitingRecords;
+      awaitingRecords = null;
+      if ($('panel-' + key).classList.contains('active') && permitted(key)) {
+        if (key === 'operations') $('opsRefresh').click();
+        else nav.querySelector('[data-tab="client-status"]').click();
+      }
+    }
     if (window.DB !== lastDb) {
       lastDb = window.DB;
       if ($('panel-home').classList.contains('active')) refreshOverview();

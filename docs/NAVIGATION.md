@@ -32,7 +32,11 @@ The legacy layers also create auxiliary screens (account management, health, CEO
 
 ## Home and tool search
 
-Overview is the session landing workspace. Its metrics, stages and clients route through existing sidebar controls and session-only record scopes. The top-bar search lists enabled, visible tools and permitted record results, excluding passport matching. Search results, derived scopes and recent tools clear at sign-out. Mobile navigation uses a focus-contained, dismissible sidebar.
+A fresh sign-in opens Overview. Refresh reopens the active page after staff approval and navigation permission checks. Each tab keeps its own page identifier in its current history entry. This includes the Pipeline board, sidebar tools, PROJECT D and CLAIRE sections, and the authorized Recruitment & Clients tab. A missing or unavailable destination falls back to Overview (Clients for HR-03). Leaving R-05 clears its old project or applicant hash so it cannot override a later page. While in R-05 the existing staff deep link takes priority.
+
+Sign-out clears the current navigation entry. The refresh feature saves no record data, credentials, searches, drafts or file handles. Editing and confirmation dialogs stay closed.
+
+Overview metrics, stages and clients route through existing sidebar controls and session-only record scopes. The top-bar search lists enabled, visible tools and permitted record results, excluding passport matching. Search results, derived scopes and recent tools clear at sign-out. Mobile navigation uses a focus-contained, dismissible sidebar.
 
 PROJECT D (`wsExecutive`) and CLAIRE (`wsClaire`) invoke their existing dynamic views. Account, health and backup links invoke the existing administrative controls and follow their current role visibility. These proxy buttons do not grant access. See [REDESIGN.md](REDESIGN.md) for workflow and scope definitions.
 

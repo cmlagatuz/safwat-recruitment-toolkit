@@ -446,10 +446,10 @@ const vendor=[
    await page.emulateMedia({reducedMotion:'reduce'});
    await page.setViewportSize({width:390,height:844});
    async function reloadSession(hash){
-     // The previous R-05 edit leaves an applicant deep link in the URL.
-     // Test it explicitly, then exercise a plain workspace reload separately.
+     // An explicit URL simulates a fresh entry. Otherwise keep the real
+     // browser history state so this is a true refresh of the current page.
      await page.evaluate(hash=>{
-       history.replaceState(null,'',location.pathname+hash);
+       if (hash !== undefined) history.replaceState(null,'',location.pathname+hash);
        sessionStorage.setItem('synthetic-restore','1');
      },hash);
      await page.reload({waitUntil:'load'});
@@ -464,6 +464,14 @@ const vendor=[
    await reloadSession('#r05/project/DEMO%20CLIENT/applicant/0');
    await page.waitForSelector('#panel-client-status.active #ctProfile');
    assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
+   await page.locator('#wsMenu').click();
+   await page.locator('#wsSidebar [data-tab="guide"]').click();
+   assert.equal(new URL(page.url()).hash,'','Leaving an applicant clears the old deep link');
+   await page.locator('#guideSearch').fill('private query');
+   assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(history.state.safwatView))),{page:'guide',board:false});
+   await reloadSession();
+   await page.waitForSelector('#panel-guide.active #guideTools button');
+   assert.equal(await page.locator('#guideSearch').inputValue(),'');
    await reloadSession('');
    await page.waitForSelector('#panel-home.active');
    await page.waitForFunction(()=>document.querySelector('#sfRatio')?.textContent.includes('45 slots'));
@@ -473,7 +481,8 @@ const vendor=[
    await page.setViewportSize({width:1366,height:900});
    await page.emulateMedia({reducedMotion:'no-preference'});
    await page.locator('#wsSidebar [data-tab="visa"]').click();
-   await page.waitForSelector('#visaMainTable tbody tr:nth-child(10)');
+   await reloadSession();
+   await page.waitForSelector('#panel-visa.active #visaMainTable tbody tr:nth-child(10)');
    await page.waitForSelector("#vupbSection");
    for (const collapsed of [false,true]){
      if(collapsed) await page.locator('#wsCollapse').click();
@@ -498,11 +507,31 @@ const vendor=[
        return bar?.height>0 && Math.abs(bar.left-panel.left)<2 && Math.abs(bar.width-panel.width)<2 &&
           cell.top>=bar.bottom && cell.top<bar.bottom+15 && cell.left>panel.left && cell.left<panel.left+130;
      });
-     assert.match(await page.locator('#entStickyKpiRow .ent-sk-num').first().evaluate(el=>getComputedStyle(el).fontFamily),/Urbanist/);
+     // Refresh can rebuild the KPI row between a locator lookup and evaluation.
+     await page.waitForFunction(()=>{
+       const number=document.querySelector('#entStickyKpiRow .ent-sk-num');
+       return number && getComputedStyle(number).fontFamily.includes('Urbanist');
+     });
    }
+   assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
+   await page.locator('#wsSidebar [data-tab="pipeline"]').click();
+   await page.locator('#wsBoardToggle').click();
+   await reloadSession();
+   await page.waitForSelector('#panel-pipeline.active #wsBoard:not([hidden])');
+   await page.locator('#wsDataQualityNav').click();
+   await reloadSession();
+   await page.waitForSelector('#panel-data-quality.active');
+   await page.locator('#wsSidebar [data-tab="pdf-resize"]').click();
+   await reloadSession();
+   await page.waitForSelector('#panel-pdf-resize.active');
+   // A history entry is not authority to click an arbitrary control.
+   await page.evaluate(()=>history.replaceState({safwatView:{page:'wsSignOut',drawer:'wsSignOut'}},''));
+   await reloadSession();
+   await page.waitForSelector('#panel-home.active');
    assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
    await page.evaluate(()=>window.firebase.auth().signOut());
    await page.waitForSelector('#entAuthGate.open');
+   assert.equal(await page.evaluate(()=>history.state?.safwatView),undefined);
    assert.equal(await page.locator('#entStickyVisaBar').isVisible(),false);
    assert.deepEqual(pageErrors,[]);
    console.log('Supabase full legacy UI synthetic PASS: no Firebase SDK, approved sign-in, R-00–R-05 navigation, server profile and signout.');

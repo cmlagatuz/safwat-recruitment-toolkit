@@ -249,8 +249,17 @@ const {chromium}=require('playwright');
   await page.evaluate(()=>window.__p3Ready());
   await page.waitForSelector('#p3Workspace');
   assert.equal(await page.locator('#p3SignIn').isVisible(),false,'Approved staff only see session controls');
+  for(const tab of await page.locator('[data-p3-tab]').evaluateAll(nodes=>nodes.map(n=>n.dataset.p3Tab))){
+   await page.locator('[data-p3-tab="'+tab+'"]').click();
+   await page.reload();
+   assert.equal(await page.locator('#p3Workspace').isVisible(),false);
+   await page.evaluate(()=>window.__p3Ready());
+   await page.waitForSelector('#p3Workspace');
+   assert.equal(await page.locator('[data-p3-tab][aria-pressed="true"]').getAttribute('data-p3-tab'),tab);
+  }
   await page.locator('#p3SignOut').click();
   await page.waitForSelector('#p3SignIn');
+  assert.equal(await page.evaluate(()=>history.state?.safwatView),undefined);
   assert.deepEqual(errors,[], 'No uncaught UI JavaScript errors');
   console.log('Phase 3 PRODUCTION ROUTE Chromium PASS: 12 server-backed actions, 10 tabs, search/draft retention, Riyadh interview, admin grant/revoke and sign-out privacy.');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

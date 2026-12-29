@@ -66,7 +66,7 @@ async function verifiedUser(){
  if(!user?.id||!user.email_confirmed_at)throw Error('Sign in with a verified approved staging staff account.');
  return user;
 }
-async function catalog(){
+async function catalog(restore=false){
  const user=await verifiedUser();
  const db=await supa();
  if(state.userId&&state.userId!==user.id)throw Error('Account changed during catalog load. Sign in again.');
@@ -92,9 +92,14 @@ async function catalog(){
  }
  if(!data||!Array.isArray(data.clients)||!Array.isArray(data.requests))
    throw Error('Server did not confirm a valid authorized Phase 3 catalog.');
+ if(restore){
+  const tab=root.SafwatView?.take()?.tab;
+  if(typeof tab==='string'&&Object.hasOwn(kind,tab))state.tab=tab;
+ }
  state.userId=user.id;state.mode=mode;state.role=role;state.selectedClient=selected;
  state.allowedClients=clients;state.catalog=data;state.needsVerifiedRefresh=false;state.needsAccessRefresh=false;
  if(mode==='scoped'&&state.tab==='aliases')state.tab='clients';
+ root.SafwatView?.save({tab:state.tab});
  $('p3Workspace').hidden=false;$('p3SignOut').hidden=false;
  status('p3Session','Approved '+environment+' session • '+user.email+' • '+(mode==='admin'?'administrator':role+' / reviewed client only'));
  render();
@@ -113,6 +118,7 @@ async function switchClient(clientId){
     'Load selected client');
   if(!next||!Array.isArray(next.clients))throw Error('No verified client catalog');
   state.selectedClient=clientId;state.catalog=next;state.tab='clients';state.needsVerifiedRefresh=false;
+  root.SafwatView?.save({tab:state.tab});
   $('p3Workspace').hidden=false;
   status('p3SaveStatus','Switched to a different authorized client. Draft fields were reset.');
   render();
@@ -120,6 +126,7 @@ async function switchClient(clientId){
  finally{lock(false)}
 }
 function privateReset(message){
+ if(state.userId)root.SafwatView?.save(null);
  state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];state.needsVerifiedRefresh=false;state.needsAccessRefresh=false;
  $('p3Workspace').hidden=true;
  $('p3SignOut').hidden=true;
@@ -411,7 +418,8 @@ $('p3Refresh').addEventListener('click',async()=>{
  try{await catalog()}catch(err){privateReset('Could not verify staging access: '+err.message)}finally{lock(false)}
 });
 $('p3Tabs').addEventListener('click',e=>{
- const tab=e.target?.dataset?.p3Tab;if(!tab||!kind[tab])return;
+ const tab=e.target?.dataset?.p3Tab;if(!allowed()||!tab||!Object.hasOwn(kind,tab)||e.target.hidden)return;
+ root.SafwatView?.save({tab});
  state.tab=tab; $('p3Search').value='';render(false);
 });
 $('p3Search').addEventListener('input',()=>{if(allowed())render(false)});
@@ -483,8 +491,10 @@ privateReset('Verified staff sign-in required. No client records shown.');
 // Existing sessions are restored ONLY after a fresh GoTrue identity check and
 // the signed-in server-side role/catalog authorization. No cached row is shown.
 supa().then(()=>verifiedUser()).then(async user=>{
- if(!state.userId&&user?.id)await catalog();
-}).catch(()=>{}).finally(()=>{ if(PRODUCTION)document.documentElement.removeAttribute('data-sf-start'); });
+ if(!state.userId&&user?.id)await catalog(true);
+}).catch(()=>{
+ if(!state.userId){root.SafwatView?.take();root.SafwatView?.save(null)}
+}).finally(()=>{ if(PRODUCTION)document.documentElement.removeAttribute('data-sf-start'); });
 root.SafwatHrmsPhase3Staging=Object.freeze({
  getStatus:()=>Object.freeze({authenticated:allowed(),mode:state.mode,role:state.role,clientId:state.selectedClient,tab:state.tab,records:rows(state.tab).length}),
  refresh:()=>catalog()

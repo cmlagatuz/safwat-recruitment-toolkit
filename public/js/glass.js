@@ -191,9 +191,16 @@
     const approved = document.body.classList.contains('ent-authenticated');
     const decision = document.querySelector('#entAccessErrorGate.open,#entWaitingGate.open,#entRejectedGate.open,#entVerifyGate.open,#entDisabledGate.open');
     if (hasIdentity ? !approved && !decision : !document.querySelector('#entAuthGate.open')) return;
+    if (!approved) {
+      window.SafwatView?.take();
+      window.SafwatView?.save(null);
+    }
     observer.disconnect();
     stop();
-    html.removeAttribute('data-sf-start');
+    // Keep the existing splash up while permission-dependent navigation settles.
+    const revealPage = () => html.removeAttribute('data-sf-start');
+    if (approved) Promise.resolve().then(() => window.SafwatView?.ready).then(revealPage, revealPage);
+    else revealPage();
   }
   observer.observe(document.body, {attributes:true,attributeFilter:['class']});
   document.querySelectorAll('[id^="ent"][id$="Gate"]').forEach(el =>
