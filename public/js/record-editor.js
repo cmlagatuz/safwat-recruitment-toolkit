@@ -164,6 +164,6 @@
       d.append(submit);
     }
     const quickFields=Object.entries(fields.case).filter(([k])=>mass.has(k)&&k!=='client');
-    return {open,partner,addMany,quickFields,change,isDate};
+    return {open,partner,addMany,quickFields,change,isDate,fields,choices,salary};
   };
 })();

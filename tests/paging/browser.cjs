@@ -5,7 +5,7 @@ exports.install=async page=>{
  const db=await require('./setup.cjs')();
  await page.exposeFunction('readVersion',async()=>(await db.query('select revision::int v from workspace_state')).rows[0].v);
  await page.exposeFunction('recordRpc',async(name,args)=>{
-   assert.ok(['safwat_analysis_page','safwat_staff_tool','safwat_save_changes','safwat_export_page','safwat_change_review'].includes(name));
+   assert.ok(['safwat_project_d','safwat_save_operations','safwat_analysis_page','safwat_staff_tool','safwat_save_changes','safwat_export_page','safwat_change_review'].includes(name));
    if(name==='safwat_save_changes'&&args.request.changes[0].patch.notes==='Conflicting value'){
      const id=args.request.changes[0].rowNo;
      await db.query("update visa_records set data=data||jsonb_build_object('notes','Remote value') where row_no=$1",[id]);
@@ -44,6 +44,25 @@ exports.test=async(page,errors)=>{
      await page.locator('.sr-projects button').filter({hasText:'DEMO CLIENT'}).click();
      await ready();
    }
+   if(key!=='client-status'){
+     assert.equal(await page.locator('.rc-stat').count(),key==='visa'?6:7);
+     assert.ok(await page.locator('.sr-metrics').evaluate(el=>el.scrollWidth<=el.clientWidth));
+     const report=page.locator('.rc-report');
+     await report.getByText('Copy view',{exact:true}).click();
+     await page.waitForSelector('.rc-content .sr-details');
+     await report.getByText('Full table',{exact:true}).click();
+     await report.getByText('View Data',{exact:true}).click();
+     assert.equal(await page.locator('.rc-sheet tbody tr').count(),50);
+     await page.locator('.rc-sheet').getByText('Close',{exact:true}).click();
+     if(key==='pipeline'){
+       await report.getByText('Stage board',{exact:true}).click();
+       await page.waitForSelector('.rc-board button');
+       await page.keyboard.press('Escape');
+       await report.getByText('Manage Cases (R-03)',{exact:true}).click();
+       await page.locator('.pd-body').getByText('0 records',{exact:true}).waitFor();
+       await page.keyboard.press('Escape');
+     }
+   }
    const n=key==='client-status'?25:50;
    await page.waitForFunction(n=>document.querySelectorAll('.sr-table tbody tr').length===n,n);
    if(key==='client-status'){
@@ -73,10 +92,24 @@ exports.test=async(page,errors)=>{
    await open(key);await ready();assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
  }
  await page.locator('#wsExecutive').click();
- await page.waitForSelector('.sr-dialog .sr-projects button');
- await page.locator('.sr-dialog').getByText('Client leaderboard',{exact:true}).click();
- await page.locator('.sr-dialog table').getByText('DEMO CLIENT',{exact:true}).waitFor();
- await page.locator('.sr-dialog').getByText('Close',{exact:true}).click();
+ await page.waitForSelector('.pd-kpi');
+ assert.equal(await page.locator('.pd-kpi').count(),10);
+ assert.equal(await page.locator('.sr-dialog .sr-projects').count(),0);
+ await page.locator('.pd-period [data-range=year]').click();
+ await page.waitForSelector('.pd-kpi');
+ await reload();await ready();
+ await page.waitForSelector('.pd-period [data-range=year][aria-pressed=true]');
+ await page.locator('.pd-period [data-range=all]').click();
+ await page.waitForSelector('.pd-kpi');
+ await page.locator('.pd-kpi').first().click();
+ await page.waitForSelector('.pd-details tbody tr');
+ assert.equal(await page.locator('.pd-details tbody tr').count(),25);
+ await page.locator('.pd-details button').first().click();
+ await page.locator('.pd-report [aria-label=Breakdown]').selectOption('nationality');
+ await page.waitForSelector('.pd-bar');
+ await page.locator('.sr-dialog[open]').getByText('Client leaderboard',{exact:true}).click();
+ await page.locator('.sr-dialog[open] table').getByText('DEMO CLIENT',{exact:true}).waitFor();
+ await page.locator('.sr-dialog[open]').getByText('Close',{exact:true}).click();
  assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
  assert.ok(calls.every(([,n])=>n<=50));assert.deepEqual(errors,[]);
  await open('visa');await ready();
@@ -100,7 +133,7 @@ exports.test=async(page,errors)=>{
  assert.deepEqual(writes[2].changes[0].patch,{position:'NEW JOB'});
  await page.waitForTimeout(550);await ready();
  await page.locator('.sr-table thead input').check();
- await page.getByText('Edit selected (50)',{exact:true}).click();
+ await page.getByText('Bulk Edit (50)',{exact:true}).click();
  await page.locator('.sr-form label').filter({hasText:'Agency'}).locator('[type=checkbox]').check();
  await page.locator('.sr-form [name=agency]').fill('Demo Agency');
  await page.getByText('Save selected',{exact:true}).click();
@@ -139,8 +172,8 @@ exports.test=async(page,errors)=>{
  assert.equal(writes.at(-1).changes[0].patch.notes,'Retained after reload');
  assert.equal(await page.getByText('Full workspace',{exact:true}).count(),0);
  await page.locator('#wsBackups').click();
- await page.locator('.sr-dialog').getByText('Create snapshot now').click();
- await page.locator('.sr-dialog').getByText('Complete ZIP').waitFor();
+ await page.locator('.sr-dialog[open]').getByText('Create snapshot now').click();
+ await page.locator('.sr-dialog[open]').getByText('Complete ZIP').waitFor();
  // Use an in-memory test response to check the real browser disk writer.
  await page.evaluate(()=>{
    window.SafwatSupabase.config={url:'https://safwat.test'};
@@ -152,9 +185,9 @@ exports.test=async(page,errors)=>{
    return route.fulfill({contentType:'application/octet-stream',body:'{"sample":true}SAFWAT-FILE-DONE-v1'});
  });
  const transfer=page.waitForEvent('download');
- await page.locator('.sr-dialog').getByText('Records JSON').click();
+ await page.locator('.sr-dialog[open]').getByText('Records JSON').click();
  assert.equal(require('node:fs').readFileSync(await (await transfer).path(),'utf8'),'{"sample":true}');
- await page.locator('.sr-dialog').getByText('Close',{exact:true}).click();
+ await page.locator('.sr-dialog[open]').getByText('Close',{exact:true}).click();
  assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
  assert.equal(await page.evaluate(()=>window.__supabaseTest.writes),0);
  await open('client-status');await ready();
@@ -165,22 +198,30 @@ exports.test=async(page,errors)=>{
  await page.locator('dialog.sr-editor').getByText('Cancel',{exact:true}).click();
  await r05.getByText('Bulk Edit by Passport',{exact:true}).click();
  await page.locator('.sr-dialog textarea').fill('CASE1 CASE3');
- await page.locator('.sr-dialog').getByText('Review matches',{exact:true}).click();
+ await page.locator('.sr-dialog[open]').getByText('Review matches',{exact:true}).click();
  await page.locator('.sr-editor').getByText('Edit 2 records',{exact:true}).waitFor();
  await page.locator('.sr-editor').getByText('Cancel',{exact:true}).click();
  await r05.getByText('Quick Edit / Excel Update',{exact:true}).click();
  await page.locator('.sr-dialog select').selectOption('agency');
  await page.locator('.sr-dialog textarea').fill('CASE1\tAgency X\nCASE3\tAgency Y');
- await page.locator('.sr-dialog').getByText('Review matches',{exact:true}).click();
- await page.locator('.sr-dialog').getByText('Save changes',{exact:true}).click();
+ await page.locator('.sr-dialog[open]').getByText('Review matches',{exact:true}).click();
+ await page.locator('.sr-dialog[open]').getByText('Save changes',{exact:true}).click();
  await confirmed(48);
  assert.equal(writes.at(-1).changes.length,2);
  assert.deepEqual(writes.at(-1).changes.map(c=>c.patch),[{agency:'Agency X'},{agency:'Agency Y'}]);
+ await open('pipeline');await ready();
+ const pipeline=page.locator('.rc-report');
+ await pipeline.getByText('View Data',{exact:true}).click();
+ await page.locator('.rc-sheet tbody [name=agency]').first().fill('Sheet edit');
+ await page.locator('.rc-sheet').getByText('Save',{exact:true}).click();
+ await confirmed(49);
+ assert.equal(writes.at(-1).changes.length,1);
+ assert.deepEqual(writes.at(-1).changes[0].patch,{agency:'Sheet edit'});
  await open('database');await ready();
  await page.locator('.sr-host .sr-tools').getByText('Audit log',{exact:true}).click();
- await page.locator('.sr-dialog').getByText(/events/).waitFor();
+ await page.locator('.sr-dialog[open]').getByText(/events/).waitFor();
  assert.equal(await page.evaluate(()=>window.__supabaseTest.fullLoads),0);
- await page.locator('.sr-dialog').getByText('Close',{exact:true}).click();
+ await page.locator('.sr-dialog[open]').getByText('Close',{exact:true}).click();
  await page.evaluate(()=>window.firebase.auth().signOut());
  await page.waitForSelector('#entAuthGate.open');
  assert.equal(await page.locator('.sr-host').count(),0);

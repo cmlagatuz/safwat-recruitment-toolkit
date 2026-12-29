@@ -32,6 +32,7 @@ await db.exec(`
 const load=fs.readFileSync('supabase/migrations/20261217030000_workspace_rpc_cas.sql','utf8');
 await db.exec(load.slice(load.indexOf('create or replace function public.safwat_workspace_load'),load.indexOf('create or replace function safwat_private.commit_full_workspace')));
 await db.exec(fs.readFileSync('supabase/migrations/20261229120000_workspace_tools.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/20261229134500_project_d_reports.sql','utf8'));
 return db;
 };
 module.exports=setup;

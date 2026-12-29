@@ -118,11 +118,12 @@
         }));
       }
     }
-    function analysis(section){
+    function analysis(section,back){
       const labels={cr:'Visa status per CR',agencies:'Agencies',stages:'Recruitment stages',deployments:'Deployment month',leaderboard:'Client leaderboard'};
       const cols=section==='cr'?{cr:'CR number',sponsor:'Sponsor ID',used:'Used',unused:'Unused',allocated:'Allocated',expired:'Expired',cancelled:'Cancelled',total:'Total'}:
         {label:labels[section],total:'Applicants',deployed:'Deployed',arrived:'Arrival recorded',started:'Work started'};
       const d=modal(),current=valid(d),list=el('div',null,'sr-scroll'),query=el('input'),msg=el('p'),tools=el('div',null,'sr-tools');
+      if(back)d.append(button('← Dashboard',back));
       query.placeholder='Search '+labels[section].toLowerCase();query.type='search';
       d.append(el('h2',labels[section]),query,tools,msg,list);
       let seq=0,timer;
