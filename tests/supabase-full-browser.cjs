@@ -15,10 +15,11 @@ const vendor=[
  const browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1366,height:900}});
  page.setDefaultTimeout(18000);
+ const server=process.env.SAFWAT_SERVER_REPORTS==='1';
  const large=process.env.SAFWAT_LARGE_REPORTS==='1';
  const pageErrors=[],forbidden=[];
  page.on('pageerror',e=>pageErrors.push(e.message));
- await page.addInitScript(large=>{
+ await page.addInitScript(({large,server})=>{
    const uuid='11111111-1111-4111-8111-111111111111',mail='admin@example.invalid';
    const user={id:uuid,email:mail,email_confirmed_at:'2026-12-17T00:00:00Z',user_metadata:{full_name:'Synthetic Admin'}};
    const profile={user_id:uuid,email:mail,display_name:'Synthetic Admin',role:'super_admin',approval_status:'approved',
@@ -81,7 +82,12 @@ const vendor=[
        db=JSON.parse(JSON.stringify(data));revision++;window.__supabaseTest.saved.push(db);return{version:revision};},
      pendingStaff:async()=>[],updateStaff:async()=>({}),candidateHistory:async()=>({processes:[]})
    };
- },large);
+   if(server){
+     window.SafwatSupabase.reportPage=spec=>window.readReport(spec);
+     window.SafwatSupabase.workspaceRevision=async()=>42;
+   }
+ },{large,server});
+ if(server)await require('./paging/browser.cjs').install(page);
  await page.route('**/*',route=>{
    const url=new URL(route.request().url());
    if(url.origin==='https://safwat.test'){
@@ -109,6 +115,7 @@ const vendor=[
    await page.locator('#entAuthPassword').fill('synthetic-password');
    await page.locator('#entAuthPrimary').click();
    await page.waitForFunction(()=>document.body.classList.contains('ent-authenticated'));
+   if(server)return await require('./paging/browser.cjs').test(page,pageErrors);
    await page.waitForFunction(n=>window.DB?.recruitmentCases?.length===n,large?2203:8);
    assert.equal(await page.evaluate(()=>window.EntRbac?.myRecord?.role),'admin');
    await page.waitForFunction(()=>document.getElementById('entVerifiedRoleStatus')?.textContent.includes('Super Administrator'));

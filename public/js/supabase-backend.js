@@ -129,6 +129,14 @@
       error('Workspace revision unavailable. Sign in again or retry.');
     return version;
   }
+  async function reportPage(spec,signal){
+    const db=await instance();
+    const request=db.rpc('safwat_report_page',{spec});
+    const page=unwrap(await (signal?request.abortSignal(signal):request),'Report unavailable');
+    if(!Number.isSafeInteger(page?.version)||!Array.isArray(page.rows)||page.rows.length>50)
+      error('Invalid report page.');
+    return page;
+  }
   async function loadWorkspace(){
     await requireStaff('read');
     const db=await instance();
@@ -345,7 +353,7 @@
   root.SafwatSupabase=Object.freeze({
     config:Object.freeze({url:URL,bucket:PDF_BUCKET,maxPdfBytes:MAX_PDF_BYTES}),
     client:instance,currentUser,profile,signIn,signUp,signOut,resetPassword,
-    workspaceRevision,loadWorkspace,saveWorkspace,candidateHistory,relinkCandidateProcess,
+    reportPage,workspaceRevision,loadWorkspace,saveWorkspace,candidateHistory,relinkCandidateProcess,
     validatePdf,uploadVisaPdf,viewVisaPdf,uploadAndLinkVisa,pendingStaff,updateStaff
   });
 })(typeof window!=='undefined'?window:globalThis);

@@ -44,7 +44,12 @@ const {chromium}=require('playwright');
    const result=(id,entity)=>({data:{id,entity,confirmed:true},error:null});
    const rpc=async(name,args)=>{
     if(!current)return {error:{code:'42501',message:'Sign-in required'}};
-    if(name==='hrms_phase3_catalog'){audit.push({type:'read'});return{data:copy(data),error:null};}
+    if(name==='safwat_hr_catalog_page'){
+     const {tab,search,offset}=args.spec;
+     if(!tab){audit.push({type:'read'});return{data:copy(data),error:null};}
+     const matches=data[tab].filter(row=>JSON.stringify(row).toLowerCase().includes(search.toLowerCase()));
+     return{data:{rows:copy(matches.slice(offset,offset+50)),count:data[tab].length,total:matches.length},error:null};
+    }
     if(name==='hrms_phase3_manage_access'){
      audit.push({type:'access',args:copy(args)});
      const {p_user_id,p_client_id,p_level,p_evidence_ref}=args;

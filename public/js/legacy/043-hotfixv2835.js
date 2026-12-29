@@ -22,7 +22,7 @@
   }
 
   function hasValidData() {
-    return !!(window.DB &&
+    return window.SafwatServer?.active || !!(window.DB &&
               window.DB.recruitmentCases &&
               window.DB.recruitmentCases.length > 0);
   }

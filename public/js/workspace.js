@@ -112,6 +112,7 @@
   }
   function setScope(key, scope) {
     if (!permitted(key)) return;
+    if (window.SafwatServer?.active) { window.SafwatServer.scope(key,scope); open(key); return; }
     scopes[key] = scope;
     resetNativeFilters(key);
     installScopes();
@@ -132,6 +133,9 @@
     target.append(head, status);
   }
   function openOperations(type, client, search) {
+    if (window.SafwatServer?.active) {
+      window.SafwatServer.operations(type,client,search); open('operations'); return;
+    }
     if (!open('operations')) return;
     // Existing read-only Operations handlers compute every result and export.
     for (const [id, value, event] of [['opsClient', client || '', 'change'], ['opsType', type || '', 'change'], ['opsSearch', search || '', 'input']]) {
@@ -147,18 +151,20 @@
     $('wsOverviewRefresh').disabled = !signedIn();
   }
   function refreshOverview() {
+    const summary=window.SafwatServer?.summary;
+    if(window.SafwatServer?.active&&!summary){clearOverview();return;}
     clearOverview();
     if (!signedIn()) return;
     const db = window.DB, core = window.SafwatCore;
-    if (!core || !Array.isArray(db?.recruitmentCases) || !Array.isArray(db?.visaRecords)) return;
+    if (!summary && (!core || !Array.isArray(db?.recruitmentCases) || !Array.isArray(db?.visaRecords))) return;
     const accessible = { recruitmentCases: permitted('pipeline') ? records('pipeline') : [], visaRecords: permitted('visa') ? records('visa') : [] };
-    const model = core.analyze(accessible, { staleDays: 14, horizon: 30 });
+    const model = summary || core.analyze(accessible, { staleDays: 14, horizon: 30 });
     const sum = key => model.clients.reduce((n, r) => n + r[key], 0);
     const available = accessible.visaRecords.filter(r => normalize(r.statusVisa) === 'UNUSED');
     const fmt = n => n.toLocaleString('en');
     const metrics = [
       ['Active candidates', sum('active'), 'pipeline', () => setScope('pipeline', { type: 'state', value: 'active', label: 'Active candidates' })],
-      ['Available visa slots', available.length, 'visa', () => setScope('visa', { type: 'status', value: 'UNUSED', label: 'Available visa slots' })],
+      ['Available visa slots', summary?.statuses?.UNUSED || available.length, 'visa', () => setScope('visa', { type: 'status', value: 'UNUSED', label: 'Available visa slots' })],
       ['Deployed candidates', sum('deployed'), 'pipeline', () => setScope('pipeline', { type: 'state', value: 'deployed', label: 'Deployed candidates' })],
       ['Follow-ups due', sum('stale'), 'operations', () => openOperations('follow-up')]
     ];
@@ -169,7 +175,7 @@
       b.append(element('span', label), element('strong', fmt(count)), element('small', 'View matching records'));
       $('wsOverviewMetrics').append(b);
     }
-    const stages = new Map();
+    const stages = new Map(Object.entries(summary?.stages || {}));
     for (const row of accessible.recruitmentCases) {
       const stage = String(row.stage || '').trim() || '(Unspecified)';
       stages.set(stage, (stages.get(stage) || 0) + 1);
@@ -189,18 +195,18 @@
       ['Data review', r => r.type === 'data-quality', 'data-quality']
     ];
     for (const [label, match, type] of groups) {
-      const count = model.queue.filter(match).length;
+      const count = summary ? (summary.actions?.[type] || 0) : model.queue.filter(match).length;
       const b = button(undefined, () => openOperations(type), 'ws-priority'); b.disabled = !permitted('operations');
       b.append(element('span', label), element('strong', fmt(count))); $('wsPriorities').append(b);
     }
     // The first few actual exceptions explain the action; identifiers and passports
     // stay out of the overview. All details are re-resolved on authorized click.
     for (const item of model.queue.slice(0, 4)) {
-      const detail = button(undefined, () => inspect(item.kind, item.id), 'ws-priority-detail');
+      const detail = button(undefined, () => summary ? window.SafwatServer.lookup(item.kind,item.id) : inspect(item.kind, item.id), 'ws-priority-detail');
       detail.disabled = !permitted(item.kind === 'visa' ? 'visa' : 'pipeline');
       detail.append(element('strong', item.client), element('span', item.reason)); $('wsPriorities').append(detail);
     }
-    const slots = new Map();
+    const slots = new Map(summary?.clients.map(c=>[c.client,c.available]));
     for (const row of available) slots.set(clientName(row), (slots.get(clientName(row)) || 0) + 1);
     for (const client of window.SafwatPages?.slice('overview',model.clients,$('wsClients').closest('table').parentElement,refreshOverview)||model.clients) {
       const row = element('tr'), name = element('th'); name.scope = 'row'; name.dir = 'auto';
@@ -224,10 +230,10 @@
     if (reset) { $('wsHandoverSearch').value = ''; $('wsHandoverSort').value = 'cases'; $('wsHandoverMissing').checked = false; }
   }
   function refreshHandover() {
-    if (!permitted('handover') || !window.SafwatCore || !window.SafwatHandoverCore || !Array.isArray(window.DB?.recruitmentCases)) { clearHandover(); return; }
+    if (!permitted('handover') || !window.SafwatCore || !window.SafwatHandoverCore || (!window.SafwatServer?.summary && !Array.isArray(window.DB?.recruitmentCases))) { clearHandover(); return; }
     $('wsHandoverMetrics').replaceChildren(); $('wsHandoverRows').replaceChildren();
     const core = window.SafwatHandoverCore;
-    const model = core.summarize(records('pipeline'), window.SafwatCore);
+    const model = window.SafwatServer?.summary?.handover || core.summarize(records('pipeline'), window.SafwatCore);
     const fmt = n => n.toLocaleString('en');
     const metrics = [
       ['Deployment-stage cases', model.totals.cases], ['Assigned clients', model.totals.clients],
@@ -284,6 +290,9 @@
       const control = $(id); if (!controlAvailable(control)) continue;
       if (!terms.every(q => normalize(title).includes(q))) continue;
       resultRow(title, 'Open the existing workspace', () => { dialog.close(); if (controlAvailable(control) && signedIn()) control.click(); }, 'tool'); toolCount++;
+    }
+    if (query.length >= 2 && window.SafwatServer?.active) {
+      window.SafwatServer.find(query, resultRow, dialog, permitted);
     }
     if (query.length >= 2) {
       for (const key of ['pipeline', 'visa']) {
@@ -354,8 +363,9 @@
     const key = tab.dataset.tab;
     // These reports build their models on tab activation, which can happen
     // before the first authorized workspace snapshot arrives on a refresh.
-    awaitingRecords = !recordsReady() && ['operations','client-status'].includes(key) ? key : null;
+    awaitingRecords = !window.SafwatServer?.active && !recordsReady() && ['operations','client-status'].includes(key) ? key : null;
     rememberView();
+    if (window.SafwatServer?.active && permitted(key)) window.SafwatServer.visit(key);
     if (key !== 'home') recent = [key, ...recent.filter(k => k !== key)].slice(0, 4);
     $('wsLocation').textContent = labels[key] || tab.textContent.trim();
     nav.querySelectorAll('.tab[data-tab]').forEach(t => t.setAttribute('aria-current', t === tab ? 'page' : 'false'));
@@ -707,7 +717,7 @@
       control.onclick = () => { if (signedIn() && (!adminExtras.has(id) || role() === 'admin') && controlAvailable($(target))) { menu(false); $(target).click(); } };
     }
     const add = $('entAddCandidateBtn') || $('pipelineAddBtn');
-    $('wsAddCandidate').hidden = !permitted('pipeline') || !window.DB || !controlAvailable(add) || !canEdit();
+    $('wsAddCandidate').hidden = !permitted('pipeline') || (!window.DB && !window.SafwatServer?.active) || !controlAvailable(add) || !canEdit();
     for (const [key, panel] of inlinePanels) {
       if (!panel.selected) continue;
       if (!permitted(key) || !records(key).some(row => String(row.id) === panel.selected)) closeInline(key);
@@ -729,6 +739,15 @@
   function refreshSync() {
     const control = $('wsSync'); if (!control) return;
     if (!signedIn() || typeof window.CLAIRE?.status !== 'function') { control.hidden = true; return; }
+    if (window.SafwatServer?.active) {
+      control.hidden=false;
+      const revision=window.SafwatSupabaseBridge?.currentVersion();
+      control.textContent=revision?'Cloud revision '+revision:'Paged reports';
+      control.title='Open full workspace for editing and advanced tools';
+      control.onclick=()=>window.SafwatServer.full();
+      return;
+    }
+    control.title='';
     if (window.CLAIRE !== subscribedClaire && typeof window.CLAIRE.on === 'function') {
       subscribedClaire = window.CLAIRE;
       window.CLAIRE.on('saved', event => { saveOutcome = String(event?.outcome || ''); refreshSync(); });
@@ -745,7 +764,11 @@
   // Only reopen navigation destinations. Never replay an editor, action,
   // confirmation, file selection or record from navigation history.
   const views = window.SafwatView;
-  const recordsReady = () => Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
+  const recordsReady = () => window.SafwatServer?.active ? window.SafwatServer.ready : Array.isArray(window.DB?.recruitmentCases) && Array.isArray(window.DB?.visaRecords);
+  window.addEventListener('safwat-summary',()=>{
+    if(!signedIn())return;
+    refreshOverview(); refreshHandover(); refreshExtras();
+  });
   let awaitingRecords = null;
   let project = null;
   const drawers = new Map([
@@ -847,6 +870,7 @@
   function session() {
     const auth = signedIn();
     if (!auth) {
+      if (previousAuth === true) window.SafwatServer?.reset();
       if (previousAuth === false) return;
       if (previousAuth === true) { views?.save(null, true); window.SafwatResume?.clear(); window.SafwatPages?.reset(); }
       awaitingRecords = project = null;

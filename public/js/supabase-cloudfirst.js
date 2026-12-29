@@ -295,6 +295,7 @@
       const authReady = typeof firebase !== 'undefined' && firebase.auth && firebase.auth().currentUser;
       const revealed = document.body.classList.contains('ent-authenticated');
       if (!authReady || !revealed) return;
+      if (window.SafwatServer?.active) { clearInterval(timer); return; }
       if (Cloud.autoOpenAttempted) { clearInterval(timer); return; }
       if (window.DB) { clearInterval(timer); return; }  // already loaded via other means
       Cloud.autoOpenAttempted = true;

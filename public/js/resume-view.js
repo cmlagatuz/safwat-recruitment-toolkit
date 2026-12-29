@@ -13,7 +13,7 @@
     'data-quality':'wsQualitySearch', guide:'guideSearch', database:'hpSearch',
     rename:'renameFilter', hrms:'p3Search'
   };
-  const scrollers = ['#wsSidebar nav','.rowlist','.ct-table-scroll','.cs-scroll','#csProjects','.ws-table-scroll','.ops-scroll',
+  const scrollers = ['#wsSidebar nav','.rowlist','.sr-scroll','.ct-table-scroll','.cs-scroll','#csProjects','.ws-table-scroll','.ops-scroll',
     '.scroll','.hp-results','#vupbBody','#v44Exp>div','.ceo-scrollbox','#ceoDashBody',
     '.ent-slideover.open .ent-slideover-body','#clairePanel.open .body','.ws-board'];
   const hooks = new Map();
@@ -58,7 +58,7 @@
     }
     scrollBoxes((el,k) => { if (el.scrollLeft || el.scrollTop) positions[k] = [el.scrollLeft,el.scrollTop]; });
     const state = {view, hash:location.hash, expires:Date.now()+300000, values, positions,
-      x:scrollX, y:scrollY, pages:window.SafwatPages?.capture(), extra:hooks.get(page)?.capture(),
+      x:scrollX, y:scrollY, pages:window.SafwatPages?.capture(), extra:hooks.get(page)?.capture(), paged:window.SafwatServer?.capture(),
       control:page === 'database' ? document.querySelector('.hp-tabs .active')?.dataset.tab : undefined,
       dashboard:$('ceoDashOv')?.classList.contains('open') ? hooks.get('executive')?.capture() : undefined,
       group:page === 'guide' ? document.querySelector('#guideGroups [aria-pressed=true]')?.textContent : undefined};
@@ -78,7 +78,10 @@
       if (el.type === 'checkbox') el.checked = value === true;
       else if (typeof value === 'string' && (el.tagName !== 'SELECT' || [...el.options].some(o=>o.value === value))) el.value = value;
     }
-    hooks.get(page)?.restore(extra);
+    if(saved.paged && window.SafwatServer?.active){
+      window.SafwatServer.restore(saved.paged);
+      return;
+    }else hooks.get(page)?.restore(extra);
     if (page === 'visa' || page === 'pipeline') {
       fire('ws-'+page+'-compact','change');
       for (const id of page === 'visa' ? ['entGenderFilter','vupbStatus','v44Win'] : ['entAgencyFilter']) {
@@ -121,7 +124,7 @@
     }
     function attempt() {
       if (!active() || Date.now() > until) return;
-      if (!ready() || hooks.get(saved.view.page)?.ready?.(saved.extra) === false) {
+      if (!ready() || (!window.SafwatServer?.active && hooks.get(saved.view.page)?.ready?.(saved.extra) === false)) {
         setTimeout(attempt,100); return;
       }
       // Allow the legacy dynamic filter lists to populate from the approved snapshot.

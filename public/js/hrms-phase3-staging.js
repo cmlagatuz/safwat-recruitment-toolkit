@@ -66,11 +66,15 @@ async function verifiedUser(){
  if(!user?.id||!user.email_confirmed_at)throw Error('Sign in with a verified approved staging staff account.');
  return user;
 }
+function catalogRequest(db,client){
+ if(PRODUCTION)return db.rpc('safwat_hr_catalog_page',{spec:{client:client||null}});
+ return client?db.rpc('hrms_phase3_scoped_catalog',{p_client_id:client}):db.rpc('hrms_phase3_catalog');
+}
 async function catalog(restore=false){
  const user=await verifiedUser();
  const db=await supa();
  if(state.userId&&state.userId!==user.id)throw Error('Account changed during catalog load. Sign in again.');
- const admin=await db.rpc('hrms_phase3_catalog');
+ const admin=await catalogRequest(db);
  let data,mode,role,selected=state.selectedClient,clients=[];
  if(!admin.error){
   data=admin.data;mode='admin';role='admin';selected=null;
@@ -87,7 +91,7 @@ async function catalog(restore=false){
   if(!clients.length)throw Error('No approved client assignment is available to this account.');
   if(restore)selected=root.SafwatResume?.client(user.id,mine.role);
   if(!clients.some(c=>c.id===selected))selected=clients[0].id;
-  data=errorOf(await db.rpc('hrms_phase3_scoped_catalog',{p_client_id:selected}),
+  data=errorOf(await catalogRequest(db,selected),
     'Read approved client records');
   mode='scoped';role=mine.role;
  }
@@ -116,7 +120,7 @@ async function switchClient(clientId){
  try{
   const user=await verifiedUser();
   if(user.id!==state.userId)throw Error('Account changed while loading client scope');
-  const next=errorOf(await state.db.rpc('hrms_phase3_scoped_catalog',{p_client_id:clientId}),
+  const next=errorOf(await catalogRequest(state.db,clientId),
     'Load selected client');
   if(!next||!Array.isArray(next.clients))throw Error('No verified client catalog');
   state.selectedClient=clientId;state.catalog=next;state.tab='clients';state.needsVerifiedRefresh=false;
@@ -127,7 +131,9 @@ async function switchClient(clientId){
  }catch(e){privateReset('Client scope could not be verified: '+e.message)}
  finally{lock(false)}
 }
+let tableTicket=0,tableTimer;
 function privateReset(message){
+ ++tableTicket;clearTimeout(tableTimer);
  if(state.userId){root.SafwatView?.save(null);root.SafwatResume?.clear();root.SafwatPages?.reset();}
  state.userId=null;state.catalog=null;state.tab='clients';state.mode=null;state.role=null;state.selectedClient=null;state.allowedClients=[];state.needsVerifiedRefresh=false;state.needsAccessRefresh=false;
  $('p3Workspace').hidden=true;
@@ -206,9 +212,23 @@ function render(rebuildForm=true){
  for(const [name] of cols)tr.append(el('th',name));
  $('p3TableHead').replaceChildren(tr);
  const filter=$('p3Search').value.toLocaleLowerCase('en');
+ if(PRODUCTION){
+  if(rebuildForm)buildFields();
+  const ticket=++tableTicket;
+  clearTimeout(tableTimer);
+  $('p3TableBody').replaceChildren();
+  $('p3RecordInfo').textContent='Loading verified records…';
+  tableTimer=setTimeout(()=>readTable(ticket,0),filter?230:0);
+  return;
+ }
  const visible=rows(state.tab).filter(item=>!filter||cols.some(([,key])=>String(item[key]??'').toLocaleLowerCase('en').includes(filter)));
  const body=$('p3TableBody');body.replaceChildren();
  const shown=root.SafwatPages?.slice('clients',visible,body.closest('.scroll'),()=>render(false),JSON.stringify([state.tab,state.selectedClient,filter]))||visible.slice(0,250);
+ presentTable(shown,cols,body);
+ $('p3RecordInfo').textContent=visible.length+' of '+rows(state.tab).length+' verified '+state.tab+' records'+(!root.SafwatPages&&visible.length>250?' (first 250 shown)':'');
+ if(rebuildForm)buildFields();
+}
+function presentTable(shown,cols,body){
  for(const item of shown){
   const line=el('tr');
   for(const [,key] of cols){
@@ -220,8 +240,30 @@ function render(rebuildForm=true){
   }
   body.append(line);
  }
- $('p3RecordInfo').textContent=visible.length+' of '+rows(state.tab).length+' verified '+state.tab+' records'+(!root.SafwatPages&&visible.length>250?' (first 250 shown)':'');
- if(rebuildForm)buildFields();
+}
+async function readTable(ticket,page){
+ const {userId,tab,selectedClient:client,catalog}=state;
+ const search=$('p3Search').value;
+ const live=()=>ticket===tableTicket&&allowed()&&userId===state.userId&&catalog===state.catalog&&
+   state.tab===tab&&state.selectedClient===client&&$('p3Search').value===search;
+ if(!live())return;
+ const body=$('p3TableBody'),box=body.closest('.scroll');
+ try{
+  const result=errorOf(await state.db.rpc('safwat_hr_catalog_page',{spec:{tab,client,search,offset:page*50}}),'Read register');
+  if(!live())return;
+  if(!Array.isArray(result?.rows)||result.rows.length>50)throw Error('Invalid register page');
+  if(page&&page*50>=result.total)return readTable(ticket,Math.max(0,Math.ceil(result.total/50)-1));
+  body.replaceChildren();
+  presentTable(result.rows,kind[tab],body);
+  root.SafwatPages.range('clients',result.total,box,next=>{
+    box.scrollTop=0;readTable(++tableTicket,next);
+  },JSON.stringify([tab,client,search]),50,page);
+  $('p3RecordInfo').textContent=result.total+' of '+result.count+' verified '+tab+' records';
+ }catch(e){
+  if(!live())return;
+  body.replaceChildren();root.SafwatPages.release('clients');
+  $('p3RecordInfo').textContent='Register unavailable. Refresh verified records to try again.';
+ }
 }
 function requestTargets(req){
  if(!req)return [];
@@ -373,10 +415,8 @@ async function submit(command,data){
   confirmed=true;
   state.needsVerifiedRefresh=true;
   status('p3SaveStatus','Confirmed saved to '+environment+' • '+command+' • record '+saved.id+'. Refreshing verified records.');
-  const readOperation=state.mode==='admin'?'hrms_phase3_catalog':'hrms_phase3_scoped_catalog';
   try{
-   const next=errorOf(await timedRpc(state.db.rpc(readOperation,
-     state.mode==='admin'?undefined:{p_client_id:state.selectedClient}),15000,'Verified refresh'),
+   const next=errorOf(await timedRpc(catalogRequest(state.db,state.selectedClient),15000,'Verified refresh'),
      'Reload saved staging data');
    if(!next||!Array.isArray(next.clients))throw Error('Server did not return an authorized client catalog');
    state.catalog=next;
