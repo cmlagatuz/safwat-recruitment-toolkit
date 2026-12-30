@@ -17,6 +17,11 @@ const SafwatNexusTabRunner=(()=>{
     try{form=frame?.contentDocument;offer=form?.getElementById('new_number_i');field=form?.getElementById('new_englishname_i');}catch{}
     const reason=!frame?'Waiting for CRM record form':!form?'CRM record form unavailable':!offer||!String(offer.value||'').trim()?'Waiting for Offer No. field':norm(offer.value)!==norm(row.ref)?'Offer No. differs from CSV':!field||!String(field.value||'').trim()?'Waiting for candidate field':norm(field.value)!==norm(row.name)?'Candidate name differs from CSV':!a?'Waiting for Print Templates command':'';
     if(reason)return {reason};
+    // A newly loaded Dynamics form can expose both identity inputs and a
+    // ribbon anchor before the shell and form finish initialization. Do not
+    // infer that a rendered link is a ready native command.
+    if(document.readyState!=='complete'||form.readyState!=='complete')return {reason:'Waiting for CRM shell and form to complete loading'};
+    if(a.getAttribute('aria-disabled')==='true'||a.closest('[aria-disabled="true"],[disabled]'))return {reason:'Waiting for Print Templates to become enabled'};
     if(!invoke)return {ready:true};
     const links=new Set(),hooks=[],seen=new Set();let invalid=false,opens=0,clicks=0,threw=false;
     const onClick=e=>{if(e.target===a||a.contains?.(e.target))clicks++;};
@@ -45,7 +50,7 @@ const SafwatNexusTabRunner=(()=>{
       // verified ribbon anchor once, as an ordinary DOM click. The native
       // command remains responsible for generating Time/Sign.
       try{a.click();}catch{threw=true;}
-      const end=Date.now()+10000;
+      const end=Date.now()+20000;
       while(Date.now()<end&&!links.size&&!invalid)await new Promise(r=>setTimeout(r,100));
       if(links.size)await new Promise(r=>setTimeout(r,200));
       if(invalid||links.size>1)return {reason:'CRM attempted unexpected/ambiguous print navigation; no PDF requested'};
@@ -75,18 +80,31 @@ const SafwatNexusTabRunner=(()=>{
       const priorUrl=start.url;
       previous=row;expected=SafwatNexus.recordUrl(row);
       if(!isRecord(start.url,row)){await chrome.tabs.update(target.id,{url:expected});navigated=true;}
-      const begin=Date.now();const end=begin+60000;let reason='Waiting for requested CRM record',ready=false,recovered=false;
+      const begin=Date.now();const end=begin+60000;let reason='Waiting for requested CRM record',ready=false,recovered=false,readySince=null,readyDocument=null;
       while(Date.now()<end){
         const t=await verify();
         if(t.url&&!isRecord(t.url,row)&&t.url!==priorUrl&&t.pendingUrl!==expected)throw Error('CRM navigated away or requires sign-in.');
-        if(isRecord(t.url,row)&&!t.pendingUrl){
-          try{const [r]=await chrome.scripting.executeScript({target:{tabId:target.id},func:inspectAndPrint,args:[row,false]});ready=r?.result?.ready===true;reason=r?.result?.reason||reason;}catch{}
-          if(ready)break;
+        if(isRecord(t.url,row)&&!t.pendingUrl&&t.status==='complete'){
+          let verified=false,documentId=null;
+          try {
+            const [r]=await chrome.scripting.executeScript({target:{tabId:target.id},func:inspectAndPrint,args:[row,false]});
+            verified=r?.result?.ready===true;
+            documentId=r?.documentId??null;
+            reason=r?.result?.reason||reason;
+          }catch{}
+          if(verified){
+            // Require consecutive probes of the same loaded document. A
+            // hidden CRM tab need not be activated, nor a PDF attempted early.
+            if(readySince===null||documentId!==readyDocument){readySince=Date.now();readyDocument=documentId;}
+            if(Date.now()-readySince>=4000){ready=true;break;}
+            reason='Waiting for CRM ribbon to settle';
+          }else{readySince=null;readyDocument=null;}
+
           // Dynamics' outer URL may retain the previous embedded record.
           // Reset the shell to the exact canonical, fragment-free record URL
           // once, then hard reload if the browser only changed the fragment.
           // Never invoke Print Templates until the actual inputs match.
-          if(!recovered&&Date.now()-begin>12000&&t.status==='complete'){
+          if(!verified&&!recovered&&Date.now()-begin>12000&&!/shell and form|become enabled|ribbon to settle/.test(reason)){
             recovered=true;await verify();
             if(t.url!==expected){await chrome.tabs.update(target.id,{url:expected});navigated=true;}
             const until=Date.now()+7000;
@@ -97,13 +115,12 @@ const SafwatNexusTabRunner=(()=>{
               if(!matched){await chrome.tabs.reload(target.id);navigated=true;}
             }
           }
-          if(ready)break;
-        }
+        }else{readySince=null;readyDocument=null;reason='Waiting for CRM tab to finish loading';}
         await delay(500);
       }
       if(!ready)throw Error('CRM record not verified: '+reason+'.');
       await verify();onVerified('CRM record verified; invoking native Print Templates in existing tab');
-      const [r]=await chrome.scripting.executeScript({target:{tabId:target.id},world:'MAIN',func:inspectAndPrint,args:[row,true]});
+      const [r]=await chrome.scripting.executeScript({target:readyDocument?{tabId:target.id,documentIds:[readyDocument]}:{tabId:target.id},world:'MAIN',func:inspectAndPrint,args:[row,true]});
       await verify();
       const url=SafwatNexus.popupUrl(r?.result?.url,row);
       if(!url)throw Error(r?.result?.reason||'CRM did not return a verified signed link.');

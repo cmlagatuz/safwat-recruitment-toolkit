@@ -77,17 +77,17 @@ test('native anchor click captures a signed link from another accessible same-or
  const current=new URL(core.recordUrl(row)),original=function(){throw Error('unexpected real popup');};
  const child={location:current,open:original,frames:[]},window={location:current,open:original,frames:[child]};
  const listeners=new Set();let anchors=0,spans=0;
- const anchor={contains:e=>e===anchor,querySelector:()=>({click(){spans++;}}),click(){anchors++;for(const cb of listeners)cb({target:anchor});child.open(url);}};
- const doc={hidden:true,addEventListener(type,fn){listeners.add(fn);},removeEventListener(type,fn){listeners.delete(fn);},getElementById(id){return id==='contentIFrame0'?{contentDocument:{getElementById:id=>({value:id==='new_number_i'?row.ref:row.name})}}:id.includes('printx.Form')?{querySelector:()=>anchor}:null;}};
+ const anchor={getAttribute(){return null;},closest(){return null;},contains:e=>e===anchor,querySelector:()=>({click(){spans++;}}),click(){anchors++;for(const cb of listeners)cb({target:anchor});child.open(url);}};
+ const doc={readyState:'complete',hidden:true,addEventListener(type,fn){listeners.add(fn);},removeEventListener(type,fn){listeners.delete(fn);},getElementById(id){return id==='contentIFrame0'?{contentDocument:{readyState:'complete',getElementById:id=>({value:id==='new_number_i'?row.ref:row.name})}}:id.includes('printx.Form')?{querySelector:()=>anchor}:null;}};
  const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{window,document:doc,location:current,Date,URL,setTimeout,SafwatNexus:core});
  const result=await runner.inspectAndPrint(row,true);assert.equal(result.url,url);assert.equal(anchors,1);assert.equal(spans,0);assert.equal(window.open,original);assert.equal(child.open,original);assert.equal(listeners.size,0);
 });
 test('one idle CRM tab processes two records, never activates or creates tabs, then restores original URL',async()=>{
  const events=()=>{const ls=new Set();return{ls,addListener(fn){ls.add(fn);},removeListener(fn){ls.delete(fn);}}};
- let current={id:99,windowId:7,active:false,status:'complete',url:core.recordUrl(row)},updates=[],prints=[];
+ let current={id:99,windowId:7,active:false,status:'complete',url:core.recordUrl(row)},updates=[],prints=[],clock=0;
  const chrome={tabs:{onCreated:events(),onActivated:events(),async get(){return {...current};},async update(id,change){assert.equal(id,99);assert.deepEqual(Object.keys(change),['url']);updates.push(change.url);current.url=change.url;},async reload(){throw Error('unexpected reload');}},
  scripting:{async executeScript({args,world}){const [r,invoke]=args;assert.equal(new URL(current.url).searchParams.get('id').replace(/[{}]/g,''),r.id);if(invoke){assert.equal(world,'MAIN');prints.push(r.id);return [{result:{url:url.replace(row.id,r.id)}}];}return [{result:{ready:true}}];}}};
- const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date,setTimeout,SafwatNexus:core});
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){clock+=ms;queueMicrotask(fn);},SafwatNexus:core});
  const job={target:{id:99,windowId:7,url:current.url}};const session=runner(job);
  assert.equal(await session.run(row,()=>{}),url);
  assert.equal(await session.run(r2,()=>{}),url.replace(row.id,r2.id));
@@ -103,4 +103,26 @@ test('stale same-ID outer shell is recovered once, then actual form identity is 
  const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){clock+=ms;queueMicrotask(fn);},SafwatNexus:core});
  const job={target:{id:99,windowId:7,url:current.url}};const session=runner(job);
  assert.equal(await session.run(row,()=>{}),url);assert.equal(prints,1);assert.equal(reloads,1);assert.deepEqual(updates,[core.recordUrl(row)]);
+});
+test('new record cannot print until tab load has finished and the same document has remained ready for four seconds',async()=>{
+ const events=()=>({addListener(){},removeListener(){}});
+ let clock=0,printedAt=-1,firstReady=-1,probeCount=0;
+ const current={id:99,windowId:7,active:false,url:core.recordUrl(row)};
+ const chrome={tabs:{onCreated:events(),onActivated:events(),async get(){return {...current,status:clock<2000?'loading':'complete'};},async update(){throw Error('no navigation expected');},async reload(){throw Error('no reload expected');}},
+ scripting:{async executeScript({args,target}){assert.ok(clock>=2000,'no scripts run before tab is loaded');if(args[1]){printedAt=clock;assert.equal(target.documentIds[0],'document-b');return [{result:{url}}];}probeCount++;if(clock<3000)return [{result:{reason:'Waiting for CRM shell and form to complete loading'}}];
+ if(clock<4500)return [{documentId:'document-a',result:{ready:true}}];
+ if(firstReady<0)firstReady=clock;return [{documentId:'document-b',result:{ready:true}}];}}};
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){clock+=ms;queueMicrotask(fn);},SafwatNexus:core});
+ const session=runner({target:{id:99,windowId:7,url:current.url}});
+ assert.equal(await session.run(row,()=>{}),url);assert.ok(probeCount>4);assert.ok(printedAt>=firstReady+4000);
+});
+test('matching record inputs alone do not authorize native print while its document or ribbon remains loading',async()=>{
+ const current=new URL(core.recordUrl(row));let disabled=false,clicks=0;
+ const anchor={getAttribute(){return disabled?'true':null;},closest(){return null;},click(){clicks++;}};
+ const form={readyState:'loading',getElementById:id=>({value:id==='new_number_i'?row.ref:row.name})};
+ const doc={readyState:'complete',getElementById:id=>id==='contentIFrame0'?{contentDocument:form}:{querySelector:()=>anchor}};
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{document:doc,location:current,URL});
+ assert.match((await runner.inspectAndPrint(row,true)).reason,/complete loading/);form.readyState='complete';disabled=true;
+ assert.match((await runner.inspectAndPrint(row,true)).reason,/become enabled/);assert.equal(clicks,0);
+ disabled=false;assert.equal((await runner.inspectAndPrint(row,false)).ready,true);
 });
