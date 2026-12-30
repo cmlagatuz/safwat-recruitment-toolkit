@@ -1,16 +1,34 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const JSZip=require('jszip');
 const core=require('../public/js/project-nexus-core');
 const createZip=require('../public/nexus/connector/zip');
 const rows=Array.from({length:110},(_,i)=>({id:(i+1).toString(16).padStart(8,'0')+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0'),name:i%2?'Synthetic ليلى '+i:'Synthetic Candidate '+i,status:'0'}));
 test('ZIP includes all 110 selected files including pilot, UTF-8 filenames and byte-identical contents',async()=>{
   const entries=rows.map(r=>({name:core.filename(r),blob:new Blob(['%PDF-1.4\nSynthetic '+r.ref+'\n%%EOF'])}));
   const archive=await createZip(entries);
-  const zip=await JSZip.loadAsync(await archive.arrayBuffer(),{checkCRC32:true});
-  assert.equal(Object.keys(zip.files).length,110);
-  for(const e of entries)assert.equal(await zip.file(e.name).async('text'),await e.blob.text());
+  // Independent ZIP32 reader: validate central directory, local entry,
+  // stored bytes and CRC bit-by-bit without external unit-test dependencies.
+  const bytes=Buffer.from(await archive.arrayBuffer()),end=bytes.length-22;
+  assert.equal(bytes.readUInt32LE(end),0x06054b50);
+  assert.equal(bytes.readUInt16LE(end+10),110);
+  let offset=bytes.readUInt32LE(end+16);
+  const entriesByName=new Map(entries.map(e=>[e.name,e]));
+  for(let i=0;i<110;i++){
+    assert.equal(bytes.readUInt32LE(offset),0x02014b50);
+    assert.equal(bytes.readUInt16LE(offset+10),0);
+    assert.equal(bytes.readUInt16LE(offset+8)&0x800,0x800);
+    const crc=bytes.readUInt32LE(offset+16),size=bytes.readUInt32LE(offset+24),length=bytes.readUInt16LE(offset+28),local=bytes.readUInt32LE(offset+42),name=bytes.subarray(offset+46,offset+46+length).toString('utf8');
+    assert.ok(entriesByName.has(name));assert.equal(bytes.readUInt32LE(local),0x04034b50);
+    assert.equal(bytes.readUInt32LE(local+14),crc);assert.equal(bytes.readUInt32LE(local+22),size);
+    assert.equal(bytes.subarray(local+30,local+30+length).toString('utf8'),name);
+    const body=bytes.subarray(local+30+length,local+30+length+size);
+    let calculated=0xffffffff;for(const byte of body){calculated^=byte;for(let j=0;j<8;j++)calculated=(calculated&1)?(calculated>>>1)^0xedb88320:calculated>>>1;}
+    assert.equal((calculated^0xffffffff)>>>0,crc);
+    assert.deepEqual(body,Buffer.from(await entriesByName.get(name).blob.arrayBuffer()));
+    entriesByName.delete(name);offset+=46+length;
+  }
+  assert.equal(entriesByName.size,0);assert.equal(offset,end);
   assert.equal(archive.type,'application/zip');
 });
 test('ZIP rejects unsafe/duplicate names, missing file, too many records and cancellation',async()=>{
