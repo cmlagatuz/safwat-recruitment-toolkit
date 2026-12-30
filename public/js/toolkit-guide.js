@@ -15,6 +15,7 @@
     },
     Documents: {
       offer: 'Create offer letters from a template and candidate details.',
+      nexus: 'PROJECT NEXUS — batch export official CRM PDF offer letters.',
       'offer-signing': 'Sign and stamp a batch of PDF offers.'
     },
     'File utilities': {

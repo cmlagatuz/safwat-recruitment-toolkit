@@ -9,6 +9,7 @@
     visa: ['M5 3h14v18H5zM8 7h8M8 11h5M8 16h8'],
     operations: ['M3 5h18M3 12h18M3 19h18M7 3v4M16 10v4M10 17v4'],
     offer: ['M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6'],
+    nexus: ['M4 4h16v16H4zM8 8h8M8 12h8M8 16h4M17 15v5M15 18l2 2 2-2'],
     'offer-signing': ['M4 19h16M5 15l9-9 4 4-9 9H5zM14 6l2-2 4 4-2 2'],
     extract: ['M3 7h7l2 2h9v12H3zM12 3v11M9 11l3 3 3-3'],
     sort: ['M4 5h16M4 12h10M4 19h5M18 11v10M15 18l3 3 3-3'],

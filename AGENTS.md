@@ -18,6 +18,13 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-30 — PROJECT NEXUS (F-14) official CRM PDF export
+- A narrow addition to the restored Workspace: Documents → PROJECT NEXUS directly beneath F-01; leave F-01/F-10 and all recruitment/report/database flows unchanged.
+- The external CRM grid CSV has a record GUID, offer reference, English candidate name and separate Contract Status column (0 pending, 1 rejected). Its embedded Job Offer Link is data, never executed. Do not invent signed document URLs: use the authenticated CRM record → Print Templates → fresh System Documents → Job Offer Template PDF path. The local, user-confirmed connector verifies record GUID, offer title, candidate name and signed-popup/download correlation; stops on ambiguity.
+- Strict $0 and local-only: no Supabase/Firebase applicant data writes, no CRM edits, credential storage, signed-link logging or third-party uploads. Only approved browser permissions; user must install the unpacked local connector if allowed by IT. See [PROJECT_NEXUS.md](docs/PROJECT_NEXUS.md).
+- Source/runner unit tests and synthetic workspace Chromium checks do not establish a live PDF download. Verify exact-main CI/Hosting release and first authenticated one-off PDF UAT before calling the external CRM batch automation production-accepted.
+
+
 ### 2026-12-20 — R-01 indefinite save follow-up, safe timeout and recheck
 - User screenshot showed R-01 visa editor with both top status and CLAIRE reporting Save in progress for >4 minutes. Production read-only Supabase at 13:28 UTC still showed revision 21 last updated at 12:23 UTC and no new `safwat_workspace_save` RPC calls. The reported save was **not confirmed**; no live applicant mutation was performed by this investigation.
 - Root cause class: frontend stalled before the server RPC or awaiting acknowledgement; per-save redundant GoTrue/profile checks and absence of CLAIRE timeout are suspected contributors, but an exact live browser request trace was unavailable. Source now delegates write permission to the **unchanged server-guarded CAS RPC** without redundant client network preflight, caps RPC at 35s and CLAIRE attempt at 45s, and holds uncertain work with an explicit server-revision check before deliberate retry (no automatic unsafe retry).

@@ -136,6 +136,10 @@ npm test
 
 The check recursively parses all application JavaScript files and checks local asset paths. Structural tests verify the extracted blocks against their original checksums and order, and ensure every static tool tab has a panel. GitHub Actions runs these checks in the Riyadh timezone. To run the optional browser test, install Playwright in your development environment and its Chromium browser, then run `node tests/browser-smoke.cjs`. `CHROMIUM_PATH` can point to an existing compatible Chromium executable.
 
+## PROJECT NEXUS (F-14)
+
+Documents → PROJECT NEXUS prepares and batch exports official CRM PDFs with a separately installed local Edge/Chrome connector. See [setup, security boundaries and acceptance](docs/PROJECT_NEXUS.md). No new paid service, cloud data storage or CRM credential is required.
+
 ## Data compatibility and deployment
 
 The shared JSON loader now rejects missing record arrays, missing/duplicate IDs and invalid metadata instead of silently treating corrupt input as an empty database. It preserves unknown top-level extension fields. Back up existing data before importing. Date helpers accept Date objects, ISO dates/timestamps and day-first numeric dates; unsupported date strings return null for review rather than locale guessing.

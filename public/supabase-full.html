@@ -110,6 +110,7 @@
       <button class="tab" id="wsHandoverNav" data-tab="handover" hidden><span class="idx">HR-01</span> Deployment Handover</button>
       <div class="navgroup-label">Documents</div>
       <button class="tab" data-tab="offer"><span class="idx">F-01</span> Offer Letter Creation</button>
+      <button class="tab" data-tab="nexus"><span class="idx">F-14</span> PROJECT NEXUS</button>
       <button class="tab" data-tab="offer-signing"><span class="idx">F-10</span> Offer Signing</button>
       <div class="navgroup-label">Administration</div>
       <button class="tab" id="wsDataQualityNav" data-tab="data-quality" hidden><span class="idx">HR-02</span> Data Quality Review</button>
@@ -544,6 +545,30 @@
           <button id="offerGenerateBtn" disabled>Generate offer letters (.zip)</button>
         </div>
         <div class="log" id="offerLog" style="margin-top:16px;">Waiting for a template and data file…</div>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-nexus" aria-label="PROJECT NEXUS">
+      <div class="panel-head"><div class="eyebrow">F-14 · Documents</div><h2>PROJECT NEXUS</h2><p class="desc">Batch export official PDF offer letters from the third-party Safwat CRM. No Word template or candidate record edits.</p></div>
+      <div class="nx-stats" aria-label="Offer counts">
+        <div class="nx-stat"><span>Imported</span><strong id="nexusTotal">0</strong></div><div class="nx-stat"><span>Pending</span><strong id="nexusPending">0</strong></div><div class="nx-stat"><span>Rejected</span><strong id="nexusRejected">0</strong></div><div class="nx-stat"><span>Selected</span><strong id="nexusSelected">0</strong></div>
+      </div>
+      <div class="card">
+        <h3>Connect to CRM</h3><p class="hint">Sign in to the CRM in the same desktop Edge or Chrome browser. The local connector uses that session to open each record and request its official PDF. It does not collect credentials.</p>
+        <div class="btnrow"><a class="nx-download" href="https://dev.excp.sa:5555/Safwat/main.aspx" target="_blank" rel="noopener noreferrer">Open CRM ↗</a><a class="nx-download" href="/nexus/project-nexus-connector.zip" download>Download connector (.zip)</a><button type="button" id="nexusConnect" class="secondary">Connect</button></div>
+        <details><summary>First-time connector setup (Edge or Chrome)</summary><ol><li>Download and extract the connector ZIP.</li><li>In your browser, open <code>edge://extensions</code> or <code>chrome://extensions</code>, enable Developer mode if permitted by your company's IT policy, then choose Load unpacked and select the extracted connector folder containing manifest.json.</li><li>Keep the CRM signed in and reload this Workspace. Click Connect. A separate connector tab will ask you to confirm your selected batch.</li></ol><p class="hint">If your company blocks unpacked extensions, ask IT to approve the connector. Do not bypass the restriction.</p></details>
+        <p id="nexusConnection" role="status">Connector not connected.</p>
+      </div>
+      <div class="card">
+        <h3>Import CRM offer list</h3><label for="nexusCsv">CRM Excel Grid — Export All (.csv)</label><input type="file" id="nexusCsv" accept=".csv,text/csv"><p id="nexusImportStatus" role="status" class="hint">No CSV selected.</p>
+        <p class="hint">Use the original CSV with ID, Job Offer Number, Candidate En Name, and Contract Status. Only pending offers are selected initially. The file stays in this browser.</p>
+        <div class="nx-toolbar"><label for="nexusSearch">Search offers<input type="search" id="nexusSearch" placeholder="Offer number or candidate name" autocomplete="off"></label><label for="nexusFilter">Contract status<select id="nexusFilter"><option value="all">All statuses</option><option>Pending</option><option>Rejected</option><option>Other / unknown</option></select></label><button type="button" id="nexusSelectPending" class="secondary">Select pending</button><button type="button" id="nexusSelectNone" class="secondary">Deselect all</button></div>
+        <div class="nx-table"><table><thead><tr><th>Pick</th><th>Offer number</th><th>Candidate</th><th>Contract status</th><th>Export result</th></tr></thead><tbody id="nexusRows"></tbody></table></div>
+      </div>
+      <div class="card">
+        <h3>Export selected PDFs</h3><p class="hint">One official PDF per selected offer, saved to the browser Downloads folder under PROJECT NEXUS, named <strong>JO-number - Candidate Name.pdf</strong>. Keep the Workspace and connector tab open. The batch stops when a record or download cannot be verified to avoid mislabeling files.</p>
+        <div class="btnrow"><button type="button" id="nexusRun" disabled>Send selected batch to connector</button><button type="button" id="nexusCancel" class="secondary" disabled>Cancel batch</button><button type="button" id="nexusClear" class="secondary">Clear</button></div>
+        <progress id="nexusProgress" max="1" value="0" aria-label="Confirmed PDF export progress"></progress><p id="nexusProgressText" role="status">No batch started.</p>
       </div>
     </section>
 
@@ -1676,7 +1701,7 @@
 <link rel="stylesheet" href="/css/client-quick.css">
 <script src="/js/client-quick-core.js"></script>
 <script src="/js/client-quick.js"></script>
-<script src="/js/toolkit-guide.js?v=20261229-2"></script>
+<script src="/js/toolkit-guide.js?v=20261230-nexus1"></script>
 <link rel="stylesheet" href="/css/workspace.css">
 <button id="wsDismiss" class="ws-dismiss" aria-label="Close navigation" hidden></button>
 <dialog id="wsSearchDialog" aria-labelledby="wsSearchTitle"><div class="ws-dialog-head"><h2 id="wsSearchTitle">Search workspaces and records</h2><button id="wsCloseSearch" aria-label="Close tool search">×</button></div><label for="wsSearch">Search workspaces and records</label><input id="wsSearch" type="search" placeholder="Search tools, candidate names, clients or IDs" autocomplete="off"><div id="wsResults"></div><p id="wsSearchStatus" role="status"></p></dialog>
@@ -1684,7 +1709,7 @@
 <script src="/js/appearance.js?v=20261218-hrms1"></script>
 <dialog id="wsRecordDialog" aria-labelledby="wsRecordTitle"><div class="ws-dialog-head"><h2 id="wsRecordTitle">Record details</h2><button type="button" id="wsRecordClose" aria-label="Close record details">Close</button></div><div id="wsRecordBody"></div><p id="wsRecordNote" class="ws-note">Read-only inspection. Use the existing record workspace for edits.</p><button type="button" id="wsRecordOpen" class="secondary">Open record workspace</button><button type="button" id="wsRecordEdit" hidden>Edit using existing form</button></dialog>
 <script src="/js/hrms-handover-core.js?v=20261218-hrms1"></script>
-<script src="/js/workspace.js?v=20261229-2"></script>
+<script src="/js/workspace.js?v=20261230-nexus1"></script>
 <script src="/js/hrms-client-review-core.js?v=20261219-phase2-draft1"></script>
 <script src="/js/hrms-data-quality.js?v=20261229-2"></script>
 <link rel="stylesheet" href="/css/offer-signing.css">
@@ -1692,6 +1717,9 @@
 <script src="/js/offer-signing-core.js"></script>
 <script src="/js/offer-signing.js"></script>
 <script src="/js/document-workspace.js"></script>
+<link rel="stylesheet" href="/css/project-nexus.css?v=1">
+<script src="/js/project-nexus-core.js?v=1"></script>
+<script src="/js/project-nexus.js?v=1"></script>
 <link rel="stylesheet" href="/css/pdf-utilities.css">
 <script src="/js/pdf-utilities-core.js"></script>
 <script src="/js/pdf-utilities.js"></script>
@@ -1702,7 +1730,7 @@
 <script src="/js/executive-workspace.js"></script>
 <link rel="stylesheet" href="/css/enterprise-finish.css">
 <link rel="stylesheet" href="/css/hrms-workspace.css?v=20261222-brand1">
-<script src="/js/interface-polish.js?v=20261218-hrms1"></script>
+<script src="/js/interface-polish.js?v=20261230-nexus1"></script>
 <script src="/js/verified-access-status.js?v=20261218-cutover1"></script>
 <script src="/js/supabase-visa-client-guard.js?v=20261221-row-edit1"></script>
 <script src="/js/client-reallocation-core.js?v=20261224-atomic1"></script>

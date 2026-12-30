@@ -1,0 +1,16 @@
+#panel-nexus .nx-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+#panel-nexus .nx-stat{border:1px solid var(--rule);background:var(--paper-raised,var(--paper));border-radius:12px;padding:15px;min-width:0}
+#panel-nexus .nx-stat span{display:block;color:var(--text-soft);font-size:.85rem}
+#panel-nexus .nx-stat strong{display:block;font-size:1.65rem;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums;line-height:1.4}
+#panel-nexus .nx-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:10px;margin:14px 0}
+#panel-nexus .nx-toolbar label{flex:1;min-width:140px;margin:0}
+#panel-nexus .nx-toolbar button{white-space:nowrap}
+#panel-nexus .nx-table{overflow:auto;max-height:440px;border:1px solid var(--rule);border-radius:9px}
+#panel-nexus .nx-table table{min-width:660px;width:100%;margin:0}
+#panel-nexus .nx-table th{position:sticky;top:0;z-index:1;background:var(--paper-raised,var(--paper))}
+#panel-nexus .nx-table td,#panel-nexus .nx-table th{padding:12px;white-space:normal}
+#panel-nexus .nx-table input[type=checkbox]{width:auto;min-width:initial}
+#panel-nexus progress{display:block;width:100%;height:12px;margin-top:16px;accent-color:#0e8178}
+#panel-nexus .nx-download{display:inline-flex;align-items:center;gap:6px;color:var(--text);padding:10px 12px;border:1px solid var(--rule);border-radius:8px;text-decoration:underline;text-underline-offset:3px}
+#panel-nexus a:focus-visible{outline:2px solid var(--focus,#0e8178);outline-offset:2px}
+@media(max-width:650px){#panel-nexus .nx-stats{grid-template-columns:repeat(2,minmax(0,1fr))}#panel-nexus .nx-toolbar label{flex:1 1 100%}}

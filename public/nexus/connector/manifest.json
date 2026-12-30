@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "PROJECT NEXUS \u2014 SAFWAHR",
+  "version": "1.0.0",
+  "description": "Export official PDF offer letters from the signed-in Safwat CRM into your local Downloads folder.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsou8C6WDmJn5E8a06QKMyyV4i0RA5sS9pFCDPtGfe2+CM4KElSVeuMFc2ymPt1+CJhIqVjhin3WZwwQ0CX+DblGxncd1tsBcX1hODKvBC4B4CuTZM+oN2UGXu6gaLPQr2QedgkkPmL6f7FD90CIRoRcXYnH8hpLCcR1Zv36mEuTZEAs3DFZz9gGY3r65CSbYfK3AISNVs+ugeYkw89gIR6HouklmU4Zf2aNkL48nNdQK14+f6ivq/lKH2Ve1njCOyt6FlzP5vqMwOb3trRMU9ru2Ahpx8TOxgLBnlOkbMFWegWc0eCZIDV7VTxv3F15Sdee7qSz+10IysQvBLGPgkQIDAQAB",
+  "permissions": [
+    "scripting",
+    "webNavigation",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://dev.excp.sa/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://safwahr-workspace.web.app/*",
+      "https://safwat-recruitment-toolkit.web.app/*"
+    ]
+  },
+  "background": {
+    "service_worker": "bridge.js"
+  },
+  "action": {
+    "default_title": "PROJECT NEXUS"
+  }
+}
