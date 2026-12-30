@@ -18,6 +18,11 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-30 — PROJECT NEXUS restored-session import and connection
+- Live authenticated Edge reported disabled CSV and Connect controls. The Nexus script rendered before account approval but its observer did not reconcile on approval. The corrected observer re-enables local import after the authenticated gate opens, also when restoring directly into Nexus, and clears state on revocation as before. Import works independently of the connector.
+- On entering Nexus, automatically detect the existing local connector and reuse its connection. Provide an explicit one-record pilot and export remaining selected PDFs, excluding already-confirmed records in this workspace session. A separate local connector confirmation and exact CRM/download verification remain mandatory. No extension permission or CRM runner change.
+- The user's original connector ZIP is compatible. Direct access to Edge's protected extension settings is not available to the browser automation; the user must perform the one-time approved unpacked installation. A real pilot and actual batch remain required before claiming live export success.
+
 ### 2026-12-30 — PROJECT NEXUS (F-14) official CRM PDF export
 - A narrow addition to the restored Workspace: Documents → PROJECT NEXUS directly beneath F-01; leave F-01/F-10 and all recruitment/report/database flows unchanged.
 - The external CRM grid CSV has a record GUID, offer reference, English candidate name and separate Contract Status column (0 pending, 1 rejected). Its embedded Job Offer Link is data, never executed. Do not invent signed document URLs: use the authenticated CRM record → Print Templates → fresh System Documents → Job Offer Template PDF path. The local, user-confirmed connector verifies record GUID, offer title, candidate name and signed-popup/download correlation; stops on ambiguity.

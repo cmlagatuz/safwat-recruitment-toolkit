@@ -6,9 +6,12 @@
   const connectorId='egligjmopdjfmnebpamlbfbnedacaekd';
   const auth=()=>document.body.classList.contains('ent-authenticated');
   const identity=()=>{try{return window.EntRbac?.myRecord?.uid||window.firebase?.auth?.()?.currentUser?.uid||null;}catch{return null;}};
-  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null;
+  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connecting=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null;
+  let lastAuth=auth(),lastIdentity=identity(),lastOpen=$('panel-nexus').classList.contains('active');
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
   function message(text){$('nexusConnection').textContent=text;}
+  const remaining=()=>rows.filter(r=>selected.has(r.id)&&results.get(r.id)!=='Completed');
+  const open=()=>$('panel-nexus').classList.contains('active');
   function render(){
     const counts=rows.reduce((a,r)=>(a[core.statusName(r.status)]++,a),{'Pending':0,'Rejected':0,'Other / unknown':0});
     for(const [id,v] of [['nexusTotal',rows.length],['nexusPending',counts.Pending],['nexusRejected',counts.Rejected],['nexusSelected',selected.size]])$(id).textContent=v;
@@ -20,15 +23,19 @@
       const tr=el('tr'),td=el('td'),cb=el('input');cb.type='checkbox';cb.checked=selected.has(row.id);cb.disabled=active||!auth();cb.setAttribute('aria-label','Select '+row.ref);
       cb.addEventListener('change',()=>{if(active||!auth())return;if(cb.checked)selected.add(row.id);else selected.delete(row.id);render();});td.append(cb);tr.append(td,el('td',row.ref),el('td',row.name),el('td',core.statusName(row.status)),el('td',results.get(row.id)||'Not started'));body.append(tr);
     }
-    $('nexusRun').disabled=!auth()||!connected||active||!selected.size;
+    const eligible=remaining().length,canExport=auth()&&connected&&!connectorBusy&&!active&&eligible>0;
+    $('nexusRun').disabled=!canExport;$('nexusPilot').disabled=!canExport;
+    $('nexusRun').textContent=eligible?'Export '+eligible+' remaining selected PDF'+(eligible===1?'':'s'):'Export remaining selected PDFs';
     $('nexusCancel').disabled=!active;
-    for(const id of ['nexusCsv','nexusSelectPending','nexusSelectNone','nexusClear','nexusConnect'])$(id).disabled=!auth()||active;
+    for(const id of ['nexusCsv','nexusSelectPending','nexusSelectNone','nexusClear'])$(id).disabled=!auth()||active;
+    $('nexusConnect').disabled=!auth()||active||connecting;
     $('nexusProgress').max=Math.max(1,sent.length);$('nexusProgress').value=sent.filter(id=>(results.get(id)||'')==='Completed').length;
-    $('nexusProgressText').textContent=sent.length ? $('nexusProgress').value+' / '+sent.length+' confirmed PDF downloads' : 'No batch started.';
+    const selectedDone=rows.filter(r=>selected.has(r.id)&&results.get(r.id)==='Completed').length;
+    $('nexusProgressText').textContent=sent.length ? $('nexusProgress').value+' / '+sent.length+' confirmed this batch; '+selectedDone+' / '+selected.size+' selected PDFs confirmed in this session.' : 'No batch started.';
   }
   function disconnect(){
-    clearInterval(heartbeat);heartbeat=null;
-    const p=port;port=null;connected=false;active=false;
+    clearInterval(heartbeat);heartbeat=null;clearTimeout(handshake);handshake=null;
+    const p=port;port=null;connected=false;connectorBusy=false;connecting=false;active=false;
     if(p){try{p.postMessage({type:'cancel'});p.disconnect();}catch{}}
   }
   function reset(){
@@ -55,41 +62,57 @@
   });
   $('nexusSelectPending').onclick=()=>{if(auth()&&!active){selected=new Set(rows.filter(r=>core.statusName(r.status)==='Pending').map(r=>r.id));render();}};
   $('nexusSelectNone').onclick=()=>{if(auth()&&!active){selected.clear();render();}};
-  $('nexusClear').onclick=()=>{if(auth()&&!active)reset();};
+  $('nexusClear').onclick=()=>{if(auth()&&!active){reset();if(open())connect();}};
   $('nexusFilter').onchange=render;$('nexusSearch').oninput=render;
-  $('nexusConnect').onclick=()=>{
-    if(!auth()||active)return;
+  function connect(){
+    if(!auth()||active||connecting||connected)return;
     disconnect();owner=identity();
-    if(!window.chrome?.runtime?.connect){message('Connector unavailable. Install the local Edge/Chrome connector, then reload the Workspace.');render();return;}
+    if(!window.chrome?.runtime?.connect){message('Connector not installed or not accessible. Download and install it once, then reload this Workspace. You can import your CSV now.');render();return;}
     try{
-      const p=window.chrome.runtime.connect(connectorId,{name:'safwat-nexus-v1'});port=p;
-      message('Checking connector…');
-      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;port=null;connected=false;active=false;clearInterval(heartbeat);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector unavailable. Install or reopen it and reconnect.');render();});
+      const p=window.chrome.runtime.connect(connectorId,{name:'safwat-nexus-v1'});port=p;connecting=true;
+      message('Automatically checking your local connector…');
+      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
       p.onMessage.addListener(msg=>{
         if(port!==p||!auth()||owner!==identity())return;
-        if(msg?.type==='ready'){connected=true;if(!active)message(msg.busy?'Connector has an open job. Cancel or close it first.':'Connector ready. Select offers and send the queue.');}
+        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,changed=!connected||connecting||busy!==connectorBusy;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorBusy=busy;if(!changed)return;if(!active)message(msg.busy?'Connector has an open job. Cancel or close it first.':'Connector connected automatically. Ready for PDF export.');}
         else if(msg?.type==='staged'){message('Queue sent. Confirm Start PDF export in the new connector tab.');}
-        else if(msg?.type==='progress'&&active&&Number.isInteger(msg.index)&&sent[msg.index]){const names={opening:'Opening CRM record',printing:'Opening print template',downloading:'Downloading PDF',completed:'Completed',failed:'Failed',cancelled:'Cancelled'};if(names[msg.state])results.set(sent[msg.index],names[msg.state]+(msg.reason?' — '+msg.reason:''));}
+        else if(msg?.type==='progress'&&active&&Number.isInteger(msg.index)&&sent[msg.index]){const names={opening:'Opening CRM record',printing:'Opening print template',downloading:'Downloading PDF',completed:'Completed',failed:'Failed',cancelled:'Cancelled'};if(names[msg.state])results.set(sent[msg.index],names[msg.state]+(msg.state!=='completed'&&msg.reason?' — '+msg.reason:''));}
         else if(msg?.type==='done'){active=false;message('Batch stopped or finished. Review the confirmed downloads and individual results.');}
         else if(msg?.type==='closed'||msg?.type==='error'){active=false;message(msg.reason||'Connector stopped. Check Downloads before retrying.');}
         render();
       });
+      handshake=setTimeout(()=>{if(port!==p||connected)return;disconnect();message('Connector did not respond. Check its installation and click Check connection. You can import your CSV now.');render();},5000);
       p.postMessage({type:'ping'});
       heartbeat=setInterval(()=>{if(!auth()||owner!==identity()){reset();return;}if(port===p)try{p.postMessage({type:'ping'});}catch{disconnect();render();}},10000);
-    }catch{message('Could not connect. Install or reload the local connector.');}
+    }catch{disconnect();message('Could not connect. Install or reload the local connector. You can import your CSV now.');}
     render();
-  };
-  $('nexusRun').onclick=()=>{
-    if(!auth()||active||!connected||!port||!selected.size)return;
-    const queue=rows.filter(r=>selected.has(r.id));
-    sent=queue.map(r=>r.id);results.clear();for(const r of queue)results.set(r.id,'Queued');active=true;
+  }
+  $('nexusConnect').onclick=()=>{if(auth()&&!active&&!connecting){disconnect();connect();}};
+  function stage(pilot){
+    if(!auth()||active||!connected||connectorBusy||!port)return;
+    const pending=remaining(),queue=pilot?pending.slice(0,1):pending;if(!queue.length)return;
+    sent=queue.map(r=>r.id);for(const r of queue)results.set(r.id,'Queued');active=true;
     try{port.postMessage({type:'stage',rows:core.validate(queue)});message('Sending selected offer queue to local connector…');}
     catch{active=false;message('Unable to send the queue. Reconnect the connector.');}
     render();
-  };
+  }
+  $('nexusPilot').onclick=()=>stage(true);$('nexusRun').onclick=()=>stage(false);
   $('nexusCancel').onclick=()=>{if(!active||!port)return;try{port.postMessage({type:'cancel'});message('Cancellation requested. A download already started may still finish.');}catch{disconnect();render();}};
-  const observer=new MutationObserver(()=>{if(!auth()||(owner!==null&&owner!==identity()))reset();});
+  // The shell starts locked and approves access asynchronously. Reconcile controls
+  // on BOTH approval and revocation, including restoring an authenticated session.
+  function syncSession(){
+    const approved=auth(),actor=identity(),visible=open();
+    const changed=approved!==lastAuth||actor!==lastIdentity;
+    const entered=visible&&!lastOpen;
+    lastAuth=approved;lastIdentity=actor;lastOpen=visible;
+    if(!approved){if(changed||rows.length||port)reset();return;}
+    if(changed){if(owner!==null&&owner!==actor)reset();else render();}
+    if(visible&&(changed||entered))connect();
+  }
+  const observer=new MutationObserver(syncSession);
   observer.observe(document.body,{attributes:true,attributeFilter:['class']});
+  observer.observe($('panel-nexus'),{attributes:true,attributeFilter:['class']});
+  addEventListener('focus',()=>{syncSession();if(auth()&&open()&&!connected&&!connecting&&!active)connect();});
   addEventListener('pagehide',disconnect);
-  render();
+  render();if(auth()&&open())connect();
 })();
