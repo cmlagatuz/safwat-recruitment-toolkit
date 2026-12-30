@@ -18,6 +18,10 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### 2026-12-30 — PROJECT NEXUS pilot download repair (connector v1.1.0)
+- Owner's live v1.0.0 pilot authenticated, reached the exact offer and showed Downloading, then Failed with no PDF in Edge Downloads. Owner then confirmed with a manual screenshot that the CRM Download opens an inline generated PDF at `/PDFFiles/PDFFile…pdf` (port 8002) in another window; it requires Ctrl+S/Save, not an automatic download.
+- Separate template/Word changes from Download click, wait for a stable verified print page and controls, then follow only the single new PDF viewer created by the verified System Documents popup (or its own navigation). Retrieve exactly the generated viewer URL via existing CRM session, verify PDF MIME/header/EOF, save unchanged bytes through a local blob. Also track exact signed-page or correlated viewer native downloads, no guessed filenames, no fallback POST or relaxed record identity correlation. Version-gate the connector with unchanged ID and permissions. Add Chromium PDF retrieval and runner viewer/provenance regressions. No candidate data or credentials leave the local browser except the original CRM request. Owner must reload upgraded unpacked connector; real one-off PDF UAT remains mandatory before all 110.
+
 ### 2026-12-30 — PROJECT NEXUS restored-session import and connection
 - Live authenticated Edge reported disabled CSV and Connect controls. The Nexus script rendered before account approval but its observer did not reconcile on approval. The corrected observer re-enables local import after the authenticated gate opens, also when restoring directly into Nexus, and clears state on revocation as before. Import works independently of the connector.
 - On entering Nexus, automatically detect the existing local connector and reuse its connection. Provide an explicit one-record pilot and export remaining selected PDFs, excluding already-confirmed records in this workspace session. A separate local connector confirmation and exact CRM/download verification remain mandatory. No extension permission or CRM runner change.

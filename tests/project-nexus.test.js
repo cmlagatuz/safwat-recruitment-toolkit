@@ -39,6 +39,12 @@ test('record navigation uses only a validated record ID; popup must be freshly s
   assert.equal(core.downloadMatches({url:correct,mime:'application/pdf',filename:'document.pdf'},correct),true);
   assert.equal(core.downloadMatches({url:'https://dev.excp.sa:8002/GenerateDocument.aspx',mime:'application/pdf',filename:'document.pdf'},correct),false);
   assert.equal(core.downloadMatches({url:correct,mime:'text/html',filename:'document.pdf'},correct),false);
+  const viewer='https://dev.excp.sa:8002/PDFFiles/PDFFileSynthetic.pdf';
+  assert.equal(core.viewerUrl(viewer),viewer);
+  assert.equal(core.viewerUrl(viewer.replace('dev.excp.sa','wrong.example')),null);
+  assert.equal(core.viewerUrl(viewer.replace('8002','5555')),null);
+  assert.equal(core.viewerUrl(viewer.replace('PDFFileSynthetic','OtherDocument')),null);
+  assert.equal(core.viewerUrl(viewer+'?unknown=1'),null);
 });
 test('connector identity is stable and permissions limited to existing CRM and two workspace hosts',()=>{
   const id=crypto.createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32).replace(/[0-9a-f]/g,c=>String.fromCharCode(97+parseInt(c,16)));

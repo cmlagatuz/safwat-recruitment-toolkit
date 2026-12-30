@@ -79,47 +79,113 @@
       },30000,'Fresh System Documents popup was not verified. Check CRM permissions and allow CRM pop-ups if blocked.');
     }finally{chrome.webNavigation.onCreatedNavigationTarget.removeListener(nav);chrome.tabs.onCreated.removeListener(created);}
   }
-  // A download can only be assigned to an offer if the exact signed document page
-  // is present in the browser metadata; never guess based on timing/host alone.
-  chrome.downloads.onDeterminingFilename.addListener((item,suggest)=>{
+  // Keep template selection separate from submission: ASP.NET controls may
+  // perform a postback and replace the page/form upon change.
+  async function preparePrint(popup,row,index){
+    status(index,'printing','Selecting Job Offer Template');
+    let stable=null,checks=0;
+    return await until(async()=>{
+      const t=await chrome.tabs.get(popup.id),url=core.popupUrl(t.url||'',row);
+      if(!url||t.status!=='complete'){stable=null;checks=0;return false;}
+      let result;
+      try{result=await execute(popup.id,()=>{
+        const s=document.getElementById('MainContent_ddlSysDocs'),w=document.getElementById('MainContent_chkWord'),b=document.getElementById('MainContent_btnDownload');
+        if(!s||!w||!b||b.disabled||!b.getClientRects().length)return 'waiting';
+        const options=[...s.options].filter(o=>o.text.trim()==='Job Offer Template');
+        if(options.length!==1)return 'waiting';
+        if(s.value!==options[0].value){s.value=options[0].value;s.dispatchEvent(new Event('change',{bubbles:true}));return 'changed';}
+        if(w.checked){w.click();return 'changed';}
+        return s.selectedOptions[0]?.text.trim()==='Job Offer Template'?'ready':'waiting';
+      });}catch{stable=null;checks=0;return false;}
+      if(!result.some(x=>x.result==='ready')){stable=null;checks=0;return false;}
+      if(stable!==url){stable=url;checks=0;}
+      if(++checks>=3)return {id:popup.id,url};
+      return false;
+    },25000,'Job Offer Template did not become ready after selection. Check the CRM print window.');
+  }
+  // A native download must carry the exact verified signed document page in
+  // browser metadata. Never assign unrelated downloads based on time/host.
+  function registerNative(item){
     const p=pending;
-    if(!p||cancelled||!core.downloadMatches(item,p.url)){suggest();return;}
-    if(p.id!==null){p.ambiguous=true;suggest();return;}
-    p.id=item.id;
-    suggest({filename:p.path,conflictAction:'uniquify'});
+    if(!p||cancelled||!(core.downloadMatches(item,p.url)||(p.viewer&&core.downloadMatches(item,p.viewer))))return false;
+    if(p.id!==null&&p.id!==item.id){p.ambiguous=true;return false;}
+    p.id=item.id;return true;
+  }
+  chrome.downloads.onCreated.addListener(item=>{registerNative(item);});
+  chrome.downloads.onDeterminingFilename.addListener((item,suggest)=>{
+    if(!registerNative(item)){suggest();return;}
+    suggest({filename:pending.path,conflictAction:'uniquify'});
   });
+  function verifyFile(d,row){
+    const path=(d.filename||'').replace(/\\/g,'/'),name=path.split('/').pop(),expected=core.filename(row);
+    const stem=expected.slice(0,-4),suffix=name.slice(stem.length);
+    if(!d.exists||!path.includes('/PROJECT NEXUS/')||!(name===expected||(name.startsWith(stem)&&/^ \([0-9]+\)\.pdf$/i.test(suffix))))throw Error('Download completed without the expected PDF filename; review Downloads.');
+    return d;
+  }
+  async function waitDownload(attempt,row){
+    return await until(async()=>{
+      if(attempt.ambiguous)throw Error('Multiple matching downloads; batch stopped.');
+      if(attempt.id===null)return false;
+      const [d]=await chrome.downloads.search({id:attempt.id});
+      if(d?.state==='interrupted')throw Error('Edge interrupted the PDF download. Review Downloads before retrying.');
+      if(d?.state==='complete')return verifyFile(d,row);
+      return false;
+    },90000,'Edge did not finish the verified PDF download. Check Downloads or any Save As prompt before retrying.');
+  }
   async function download(popup,row,index){
-    status(index,'downloading');
-    const attempt={id:null,ambiguous:false,url:popup.url,path:'PROJECT NEXUS/'+core.filename(row)};
+    popup=await preparePrint(popup,row,index);
+    status(index,'downloading','Generating official PDF viewer');
+    const attempt={id:null,ambiguous:false,url:popup.url,viewer:null,path:'PROJECT NEXUS/'+core.filename(row)};
     pending=attempt;
+    const targets=new Set();let sourceUncertain=false,blobUrl=null;
+    function recordViewer(id,raw){
+      if(id!==popup.id){targets.add(id);owned.add(id);}
+      const url=core.viewerUrl(raw||'');
+      if(url){if(attempt.viewer&&attempt.viewer!==url)sourceUncertain=true;else attempt.viewer=url;}
+    }
+    // Install both listeners before the click. Only windows opened directly by
+    // the verified System Documents popup are eligible, never unrelated tabs.
+    const nav=e=>{if(e.sourceTabId===popup.id)recordViewer(e.tabId,e.url);};
+    const created=t=>{if(t.openerTabId===popup.id)recordViewer(t.id,t.pendingUrl||t.url);};
+    const updated=(id,change,t)=>{if(id===popup.id||targets.has(id)){const url=core.viewerUrl(change.url||t.url||'');if(url)recordViewer(id,url);}};
+    chrome.webNavigation.onCreatedNavigationTarget.addListener(nav);chrome.tabs.onCreated.addListener(created);chrome.tabs.onUpdated.addListener(updated);
     try{
       check();
-      const result=await execute(popup.id,()=>{
+      const frames=await execute(popup.id,expected=>{
         const s=document.getElementById('MainContent_ddlSysDocs'),w=document.getElementById('MainContent_chkWord'),b=document.getElementById('MainContent_btnDownload');
-        if(!s||!w||!b||b.disabled)return false;
-        const options=[...s.options].filter(o=>o.text.trim()==='Job Offer Template');
-        if(options.length!==1)return false;
-        if(s.value!==options[0].value){s.value=options[0].value;s.dispatchEvent(new Event('change',{bubbles:true}));}
-        if(w.checked)w.click();
-        if(w.checked||s.selectedOptions[0]?.text.trim()!=='Job Offer Template')return false;
+        if(location.href!==expected||!s||!w||!b||b.disabled||!b.getClientRects().length||w.checked||s.selectedOptions[0]?.text.trim()!=='Job Offer Template')return false;
+        // Let the CRM's own postback/JavaScript create its official PDF viewer.
         b.click();return true;
-      });
-      if(!result.some(x=>x.result===true))throw Error('PDF template download control could not be verified.');
-      const item=await until(async()=>{
-        if(attempt.ambiguous)throw Error('Multiple matching downloads; batch stopped.');
-        if(attempt.id===null)return false;
-        const items=await chrome.downloads.search({id:attempt.id});
-        const d=items[0];
-        if(d?.state==='interrupted')throw Error('Browser download interrupted.');
-        if(d?.state==='complete'){
-          const path=d.filename.replace(/\\/g,'/');
-          if(!d.exists||!path.toLowerCase().endsWith('.pdf')||!path.includes('/PROJECT NEXUS/')||!path.split('/').pop().startsWith(row.ref+' - '))throw Error('Download completed without the expected PDF filename; review Downloads.');
-          return d;
+      },[popup.url]);
+      if(!frames.some(x=>x.result===true))throw Error('PDF template download control could not be verified.');
+      const result=await until(async()=>{
+        if(sourceUncertain||targets.size>1||attempt.ambiguous)throw Error('Multiple CRM PDF targets appeared; batch stopped to avoid a mismatch.');
+        const ids=[popup.id,...targets];
+        for(const id of ids){
+          try{const t=await chrome.tabs.get(id),url=core.viewerUrl(t.url||'');if(url)recordViewer(id,url);}catch{/* The CRM may close its print popup after opening the viewer. */}
         }
+        if(sourceUncertain||targets.size>1||attempt.ambiguous)throw Error('Multiple CRM PDF targets appeared; batch stopped to avoid a mismatch.');
+        if(attempt.id!==null)return 'native';
+        if(attempt.viewer)return 'viewer';
         return false;
-      },90000,'Browser did not confirm the exact named PDF download. Review Downloads before retrying.');
-      return item;
-    }finally{pending=null;}
+      },90000,'CRM did not open a verified PDF viewer or download. Check Print Templates and browser pop-ups.');
+      if(result==='viewer'){
+        status(index,'downloading','PDF viewer opened; verifying original PDF');
+        const blob=await SafwatNexusViewer(attempt.viewer);check();
+        if(sourceUncertain||targets.size>1||attempt.ambiguous)throw Error('Multiple CRM PDF targets appeared; batch stopped to avoid a mismatch.');
+        // A native download might have started while the viewer was loading.
+        // Do not create a duplicate. The existing exact download wins.
+        if(attempt.id===null){
+          pending=null;
+          blobUrl=URL.createObjectURL(blob);
+          status(index,'downloading','Saving verified PDF to Downloads');
+          attempt.id=await chrome.downloads.download({url:blobUrl,filename:attempt.path,conflictAction:'uniquify',saveAs:false});
+        }
+      }else status(index,'downloading','Waiting for browser PDF download');
+      return await waitDownload(attempt,row);
+    }finally{
+      pending=null;chrome.webNavigation.onCreatedNavigationTarget.removeListener(nav);chrome.tabs.onCreated.removeListener(created);chrome.tabs.onUpdated.removeListener(updated);if(blobUrl)URL.revokeObjectURL(blobUrl);
+    }
   }
   $('start').onclick=async()=>{
     if(running||cancelled||!rows.length||!connected)return;

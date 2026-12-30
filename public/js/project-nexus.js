@@ -3,10 +3,10 @@
   'use strict';
   const core=window.SafwatNexus,$=id=>document.getElementById(id);
   if(!core||!$('panel-nexus'))return;
-  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd';
+  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='1.1.0';
   const auth=()=>document.body.classList.contains('ent-authenticated');
   const identity=()=>{try{return window.EntRbac?.myRecord?.uid||window.firebase?.auth?.()?.currentUser?.uid||null;}catch{return null;}};
-  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connecting=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null;
+  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connecting=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null;
   let lastAuth=auth(),lastIdentity=identity(),lastOpen=$('panel-nexus').classList.contains('active');
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
   function message(text){$('nexusConnection').textContent=text;}
@@ -23,7 +23,7 @@
       const tr=el('tr'),td=el('td'),cb=el('input');cb.type='checkbox';cb.checked=selected.has(row.id);cb.disabled=active||!auth();cb.setAttribute('aria-label','Select '+row.ref);
       cb.addEventListener('change',()=>{if(active||!auth())return;if(cb.checked)selected.add(row.id);else selected.delete(row.id);render();});td.append(cb);tr.append(td,el('td',row.ref),el('td',row.name),el('td',core.statusName(row.status)),el('td',results.get(row.id)||'Not started'));body.append(tr);
     }
-    const eligible=remaining().length,canExport=auth()&&connected&&!connectorBusy&&!active&&eligible>0;
+    const eligible=remaining().length,canExport=auth()&&connected&&connectorCurrent&&!connectorBusy&&!active&&eligible>0;
     $('nexusRun').disabled=!canExport;$('nexusPilot').disabled=!canExport;
     $('nexusRun').textContent=eligible?'Export '+eligible+' remaining selected PDF'+(eligible===1?'':'s'):'Export remaining selected PDFs';
     $('nexusCancel').disabled=!active;
@@ -35,7 +35,7 @@
   }
   function disconnect(){
     clearInterval(heartbeat);heartbeat=null;clearTimeout(handshake);handshake=null;
-    const p=port;port=null;connected=false;connectorBusy=false;connecting=false;active=false;
+    const p=port;port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;
     if(p){try{p.postMessage({type:'cancel'});p.disconnect();}catch{}}
   }
   function reset(){
@@ -71,10 +71,10 @@
     try{
       const p=window.chrome.runtime.connect(connectorId,{name:'safwat-nexus-v1'});port=p;connecting=true;
       message('Automatically checking your local connector…');
-      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
+      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
       p.onMessage.addListener(msg=>{
         if(port!==p||!auth()||owner!==identity())return;
-        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,changed=!connected||connecting||busy!==connectorBusy;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorBusy=busy;if(!changed)return;if(!active)message(msg.busy?'Connector has an open job. Cancel or close it first.':'Connector connected automatically. Ready for PDF export.');}
+        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion,changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has an open job. Cancel or close it first.':'Connector v'+requiredVersion+' connected automatically. Ready for PDF export.');}
         else if(msg?.type==='staged'){message('Queue sent. Confirm Start PDF export in the new connector tab.');}
         else if(msg?.type==='progress'&&active&&Number.isInteger(msg.index)&&sent[msg.index]){const names={opening:'Opening CRM record',printing:'Opening print template',downloading:'Downloading PDF',completed:'Completed',failed:'Failed',cancelled:'Cancelled'};if(names[msg.state])results.set(sent[msg.index],names[msg.state]+(msg.state!=='completed'&&msg.reason?' — '+msg.reason:''));}
         else if(msg?.type==='done'){active=false;message('Batch stopped or finished. Review the confirmed downloads and individual results.');}
@@ -89,7 +89,7 @@
   }
   $('nexusConnect').onclick=()=>{if(auth()&&!active&&!connecting){disconnect();connect();}};
   function stage(pilot){
-    if(!auth()||active||!connected||connectorBusy||!port)return;
+    if(!auth()||active||!connected||!connectorCurrent||connectorBusy||!port)return;
     const pending=remaining(),queue=pilot?pending.slice(0,1):pending;if(!queue.length)return;
     sent=queue.map(r=>r.id);for(const r of queue)results.set(r.id,'Queued');active=true;
     try{port.postMessage({type:'stage',rows:core.validate(queue)});message('Sending selected offer queue to local connector…');}

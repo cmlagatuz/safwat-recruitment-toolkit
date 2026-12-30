@@ -16,8 +16,8 @@ const assert=require('node:assert/strict');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
       window.__connectorMessages=[];window.__connectorConnections=0;
-      window.__installMockConnector=()=>{
-        window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready'}));if(m.type==='stage')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
+      window.__installMockConnector=(version='1.1.0')=>{
+        window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
     await page.addScriptTag({path:require.resolve('papaparse/papaparse.js')});
@@ -36,11 +36,16 @@ const assert=require('node:assert/strict');
     await page.locator('#nexusFilter').selectOption('all');
     // Installing the connector is optional for import. A later visit detects it
     // automatically, without clearing the already imported queue.
-    await page.evaluate(()=>window.__installMockConnector());
+    await page.evaluate(()=>window.__installMockConnector('1.0.0'));
     await page.locator('[data-tab="guide"]').click();
     await page.locator('[data-tab="nexus"]').click();
+    await page.waitForFunction(()=>document.getElementById('nexusConnection').textContent.includes('needs an update'));
+    assert.ok(await page.locator('#nexusPilot').isDisabled());assert.ok(await page.locator('#nexusCsv').isEnabled());
+    await page.evaluate(()=>window.__installMockConnector());
+    await page.locator('#nexusConnect').click();
     await page.waitForFunction(()=>!document.getElementById('nexusPilot').disabled);
-    assert.equal(await page.evaluate(()=>window.__connectorConnections),1);
+    assert.equal(await page.evaluate(()=>window.__connectorConnections),2);
+    assert.equal(await page.locator('#nexusTotal').innerText(),'3');
     await page.locator('#nexusPilot').click();
     const staged=await page.evaluate(()=>window.__connectorMessages.find(m=>m.type==='stage'));
     assert.deepEqual(staged.rows,[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic, One',status:'0'}]);
@@ -70,5 +75,23 @@ const assert=require('node:assert/strict');
     assert.equal(await page.locator('#panel-nexus .nx-stats').evaluate(e=>getComputedStyle(e).gridTemplateColumns.split(' ').length),2);
     assert.deepEqual(errors,[]);
     console.log('PROJECT NEXUS: workspace CSV, pending selection, sanitized rendering, confirmed progress, cancellation, sign-out cleanup, guide and responsive grid passed.');
+    // Chromium validates the actual generated-PDF fetch, including rejection of
+    // an HTML login/error page or truncated file. No live CRM requests.
+    const popup=await browser.newPage();
+    const signed='https://dev.excp.sa:8002/GenerateDocument.aspx?id=%7B12345678-1234-4234-9234-123456789abc%7D&typename=new_joboffer&Time=synthetic&Sign=synthetic';
+    const viewer='https://dev.excp.sa:8002/PDFFiles/PDFFileSynthetic.pdf';
+    let gets=0,response='pdf';
+    await popup.route('**/*',async route=>{
+      const req=route.request();if(req.url()===signed)return route.fulfill({contentType:'text/html',body:'<button>Print</button>'});
+      if(req.url()!==viewer)return route.abort();assert.equal(req.method(),'GET');gets++;
+      if(response==='html')return route.fulfill({contentType:'text/html',body:'<html>Not a PDF</html>'});
+      if(response==='corrupt')return route.fulfill({contentType:'application/pdf',body:'not a PDF'});
+      return route.fulfill({contentType:'application/pdf',body:'%PDF-1.4\n%%EOF'});
+    });
+    await popup.goto(signed);await popup.addScriptTag({path:'public/nexus/connector/viewer.js'});
+    let bytes=await popup.evaluate(async url=>await (await window.SafwatNexusViewer(url)).text(),viewer);assert.equal(bytes,'%PDF-1.4\n%%EOF');assert.equal(gets,1);
+    response='html';await assert.rejects(popup.evaluate(url=>window.SafwatNexusViewer(url),viewer),/instead of a PDF/);assert.equal(gets,2);
+    response='corrupt';await assert.rejects(popup.evaluate(url=>window.SafwatNexusViewer(url),viewer),/not a complete PDF/);assert.equal(gets,3);
+    await popup.close();console.log('PROJECT NEXUS: Chromium generated PDF retrieval, original bytes and fail-closed responses passed.');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exit(1);});

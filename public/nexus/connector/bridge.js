@@ -15,7 +15,7 @@ chrome.runtime.onConnectExternal.addListener(port=>{
   if(port.name!=='safwat-nexus-v1'||!allowed.has(origin)){port.disconnect();return;}
   port.onDisconnect.addListener(()=>{if(active?.workspace===port){if(active.dashboard)send(active.dashboard,{type:'invalidate'});else finish(active,'Workspace session disconnected.');}});
   port.onMessage.addListener(async msg=>{
-    if(msg?.type==='ping'){send(port,{type:'ready',version:'1.0.0',busy:!!active});return;}
+    if(msg?.type==='ping'){send(port,{type:'ready',version:chrome.runtime.getManifest().version,busy:!!active});return;}
     if(msg?.type==='cancel'){if(active?.workspace===port){if(active.dashboard)send(active.dashboard,{type:'cancel'});else finish(active,'Cancelled from Workspace.');}return;}
     if(msg?.type!=='stage')return;
     if(active){send(port,{type:'error',reason:'A connector job is already open. Close it or cancel before starting again.'});return;}

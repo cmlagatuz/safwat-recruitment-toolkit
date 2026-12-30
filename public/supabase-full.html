@@ -555,12 +555,12 @@
       </div>
       <div class="card">
         <h3>Connect to CRM</h3><p class="hint">Sign in to the CRM in the same desktop Edge or Chrome browser. The local connector uses that session to open each record and request its official PDF. It does not collect credentials.</p>
-        <div class="btnrow"><a class="nx-download" href="https://dev.excp.sa:5555/Safwat/main.aspx" target="_blank" rel="noopener noreferrer">Open CRM ↗</a><a class="nx-download" href="/nexus/project-nexus-connector.zip" download>Download connector (.zip)</a><button type="button" id="nexusConnect" class="secondary">Check connection</button></div>
-        <details><summary>First-time connector setup (Edge or Chrome)</summary><ol><li>Download and extract the connector ZIP.</li><li>In your browser, open <code>edge://extensions</code> or <code>chrome://extensions</code>, enable Developer mode if permitted by your company's IT policy, then choose Load unpacked and select the extracted connector folder containing manifest.json.</li><li>Keep the CRM signed in and reload this Workspace. The connector is detected automatically when you open PROJECT NEXUS. A separate connector tab will ask you to confirm the export.</li></ol><p class="hint">If your company blocks unpacked extensions, ask IT to approve the connector. Do not bypass the restriction.</p></details>
+        <div class="btnrow"><a class="nx-download" href="https://dev.excp.sa:5555/Safwat/main.aspx" target="_blank" rel="noopener noreferrer">Open CRM ↗</a><a class="nx-download" href="/nexus/project-nexus-connector.zip?v=1.1.0" download>Download connector v1.1.0 (.zip)</a><button type="button" id="nexusConnect" class="secondary">Check connection</button></div>
+        <details><summary>Connector setup or update (Edge or Chrome)</summary><ol><li>Download and extract the connector ZIP.</li><li>In your browser, open <code>edge://extensions</code> or <code>chrome://extensions</code>, enable Developer mode if permitted by your company's IT policy, then choose Load unpacked and select the extracted connector folder containing manifest.json.</li><li>For an update, extract the new ZIP into the existing connector folder, click Reload for PROJECT NEXUS on the Extensions page, then click Check connection here. Keep the CRM signed in and reload this Workspace if needed. The connector is detected automatically when you open PROJECT NEXUS. A separate connector tab will ask you to confirm the export.</li></ol><p class="hint">If your company blocks unpacked extensions, ask IT to approve the connector. Do not bypass the restriction.</p></details>
         <p id="nexusConnection" role="status">Connector not connected.</p>
       </div>
       <div class="card">
-        <h3>Import CRM offer list</h3><label for="nexusCsv">CRM Excel Grid — Export All (.csv)</label><input type="file" id="nexusCsv" accept=".csv,text/csv"><p id="nexusImportStatus" role="status" class="hint">No CSV selected.</p>
+        <h3>Import CRM offer list</h3><label for="nexusCsv">CRM Excel Grid — Export All or diskette icon (.csv)</label><input type="file" id="nexusCsv" accept=".csv,text/csv"><p id="nexusImportStatus" role="status" class="hint">No CSV selected.</p>
         <p class="hint">Use the original CSV with ID, Job Offer Number, Candidate En Name, and Contract Status. Only pending offers are selected initially. The file stays in this browser.</p>
         <div class="nx-toolbar"><label for="nexusSearch">Search offers<input type="search" id="nexusSearch" placeholder="Offer number or candidate name" autocomplete="off"></label><label for="nexusFilter">Contract status<select id="nexusFilter"><option value="all">All statuses</option><option>Pending</option><option>Rejected</option><option>Other / unknown</option></select></label><button type="button" id="nexusSelectPending" class="secondary">Select pending</button><button type="button" id="nexusSelectNone" class="secondary">Deselect all</button></div>
         <div class="nx-table"><table><thead><tr><th>Pick</th><th>Offer number</th><th>Candidate</th><th>Contract status</th><th>Export result</th></tr></thead><tbody id="nexusRows"></tbody></table></div>
@@ -1719,7 +1719,7 @@
 <script src="/js/document-workspace.js"></script>
 <link rel="stylesheet" href="/css/project-nexus.css?v=1">
 <script src="/js/project-nexus-core.js?v=1"></script>
-<script src="/js/project-nexus.js?v=2"></script>
+<script src="/js/project-nexus.js?v=3"></script>
 <link rel="stylesheet" href="/css/pdf-utilities.css">
 <script src="/js/pdf-utilities-core.js"></script>
 <script src="/js/pdf-utilities.js"></script>

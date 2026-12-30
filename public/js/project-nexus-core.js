@@ -41,11 +41,14 @@
   function popupUrl(url,row){
     try{const u=new URL(url);return u.origin==='https://dev.excp.sa:8002'&&u.pathname.toLowerCase()==='/generatedocument.aspx'&&u.searchParams.get('typename')==='new_joboffer'&&idOf(u.searchParams.get('id'))===row.id&&u.searchParams.get('Time')&&u.searchParams.get('Sign')?u.href:null;}catch{return null;}
   }
+  function viewerUrl(url){
+    try{const u=new URL(url);return u.origin==='https://dev.excp.sa:8002'&&/^\/PDFFiles\/PDFFile[A-Za-z0-9_-]{1,200}\.pdf$/i.test(u.pathname)&&!u.search&&!u.username&&!u.password?(u.hash='',u.href):null;}catch{return null;}
+  }
   function downloadMatches(item,popup){
     // Correlate with the exact signed page, not just the host or a PDF filename.
     return !!popup&&(item.url===popup||item.referrer===popup||item.finalUrl===popup)&&
       /^application\/(?:pdf|octet-stream)(?:;|$)/i.test(item.mime||'')&&
       (/\.pdf$/i.test(item.filename||'')||/^application\/pdf(?:;|$)/i.test(item.mime||''));
   }
-  return {MAX_ROWS,MAX_BYTES,parse,validate,normalizeRow,statusName,filename,recordUrl,popupUrl,downloadMatches};
+  return {MAX_ROWS,MAX_BYTES,parse,validate,normalizeRow,statusName,filename,recordUrl,popupUrl,viewerUrl,downloadMatches};
 });
