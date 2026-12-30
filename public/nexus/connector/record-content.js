@@ -15,11 +15,14 @@
     const row=e.data.row,live=new URL(location.href);
     if(!row||live.origin!==current.origin||live.pathname.toLowerCase()!==current.pathname.toLowerCase()||live.searchParams.get('id')?.replace(/[{}]/g,'').toLowerCase()!==row.id)return;
     const a=document.getElementById('new_joboffer|NoRelationship|Form|printx.Form.new_joboffer.MainTab.Management.printx')?.querySelector('a');
-    let field;
-    try{field=document.getElementById('contentIFrame0')?.contentDocument?.getElementById('new_englishname_i');}catch{}
-    const reason=norm(document.title)!==norm('Job Offer: '+row.ref)?'Waiting for matching offer title':!field?'Waiting for candidate field':norm(field.value)!==norm(row.name)?'Candidate name differs from CSV':!a?'Waiting for Print Templates command':'';
+    // Dynamics may retain the title of the previously viewed entity when a
+    // record opens inside an iframe. Verify the actual Offer No. input and
+    // candidate in the same loaded CRM form, not that cosmetic shell title.
+    const frame=document.getElementById('contentIFrame0');
+    let form,offer,field;
+    try{form=frame?.contentDocument;offer=form?.getElementById('new_number_i');field=form?.getElementById('new_englishname_i');}catch{}
+    const reason=!frame?'Waiting for CRM record form':!form?'CRM record form unavailable in background':!offer||!String(offer.value||'').trim()?'Waiting for Offer No. field':norm(offer.value)!==norm(row.ref)?'Offer No. differs from CSV':!field||!String(field.value||'').trim()?'Waiting for candidate field':norm(field.value)!==norm(row.name)?'Candidate name differs from CSV':!a?'Waiting for Print Templates command':!e.data.mainReady?'Waiting for CRM print-link hook':'';
     if(reason){if(last!==reason){last=reason;announce('nexus-record-wait',reason);}return;}
-    if(!e.data.mainReady)return; // the main-world hook must acknowledge first
     // Offscreen frames do not necessarily expose a viewport/hit target. The
     // exact verified ribbon DOM node is invoked once; no synthetic trusted
     // gesture or unrelated CRM function is constructed.

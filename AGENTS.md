@@ -19,6 +19,11 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 ## Project notes
 
 
+### 2026-12-30 — PROJECT NEXUS live background identity repair (v2.0.1)
+- Owner's live v2.0.0 two-offer export stopped on “Waiting for matching offer title,” before signed-link generation, zero saved. In the real signed-in CRM, the opened offer initially retained the preceding Visa view browser title even while the read-only Job Offer form/navigation was displayed. Verified that the exact live Offer No. control is `#contentIFrame0 → #new_number_i` (input.value, not HTML value attribute), and candidate field `#new_englishname_i`.
+- Verify exact requested outer GUID plus the actual offer-number and English-candidate inputs together in the same CRM form, then the existing entity-specific Print Templates command and matching signed link. Do not depend on transient cosmetic document.title. Diagnostics distinguish inaccessible/loading form, missing/mismatched specific fields, ribbon or hook. No weaker provenance, additional permissions, visible windows or guessed URL. Synthetic browser fixture now deliberately keeps a stale Visa title and requires correct form inputs; unit regression refuses mismatched or missing identities. Real background PDF pilot still required before 110.
+
+
 ### 2026-12-30 — PROJECT NEXUS background-only batch ZIP (connector v2.0.0)
 - Owner confirmed the previous connector exported after the native Print Templates interaction, then required no visible tabs/windows, direct use of the CRM-generated signed System Documents URL, and one ZIP containing all selected files. Confirmed no supported API/direct-link source is available; owner approved hidden processing only.
 - Use the browser offscreen document and a sandboxed CRM frame; verify exact GUID/title/candidate, obtain the genuine fresh signed URL from the existing ribbon action and request its returned native PDF form directly. Do not guess time/signature, use stale links, read cookies, or bypass browser/CRM frame policies. No visible-tab fallback. New `offscreen` permission, remove scripting/webNavigation; scoped content scripts activate only within extension-owned frame.

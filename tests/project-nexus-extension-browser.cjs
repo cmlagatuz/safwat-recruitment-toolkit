@@ -30,9 +30,9 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
       const row=rows.find(r=>r.id===url.searchParams.get('id')?.replace(/[{}]/g,'').toLowerCase());
       if(url.pathname==='/Safwat/main.aspx'&&row){
         records.push(row.ref);
-        return send(res,200,'text/html; charset=utf-8',`<title>Job Offer: ${row.ref}</title><div id="new_joboffer|NoRelationship|Form|printx.Form.new_joboffer.MainTab.Management.printx"><a style="display:inline-block;padding:10px" onclick="return false"><span>Print Templates</span></a></div><iframe id="contentIFrame0" src="/fixture-candidate?id=${row.id}"></iframe><script>document.querySelector('div').addEventListener('click',()=>window.open(${JSON.stringify(signed(row))},'_blank'));</script>`);
+        return send(res,200,'text/html; charset=utf-8',`<title>Recruitment: Visas Details - Microsoft Dynamics 365</title><div id="new_joboffer|NoRelationship|Form|printx.Form.new_joboffer.MainTab.Management.printx"><a style="display:inline-block;padding:10px" onclick="return false"><span>Print Templates</span></a></div><iframe id="contentIFrame0" src="/fixture-candidate?id=${row.id}"></iframe><script>document.querySelector('div').addEventListener('click',()=>window.open(${JSON.stringify(signed(row))},'_blank'));</script>`);
       }
-      if(url.pathname==='/fixture-candidate'&&row)return send(res,200,'text/html; charset=utf-8',`<input id="new_englishname_i" value="${row.name}">`);
+      if(url.pathname==='/fixture-candidate'&&row)return send(res,200,'text/html; charset=utf-8',`<input id="new_number_i" value="${row.ref.toLowerCase()}" readonly><input id="new_englishname_i" value="${row.name}">`);
       if(url.pathname==='/GenerateDocument.aspx'&&row&&url.searchParams.get('Sign')==='synthetic-'+row.ref){
         if(req.method==='POST'){
           let body='';for await(const chunk of req)body+=chunk;const form=new URLSearchParams(body);

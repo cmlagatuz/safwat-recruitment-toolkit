@@ -3,7 +3,7 @@
   'use strict';
   const core=window.SafwatNexus,$=id=>document.getElementById(id);
   if(!core||!$('panel-nexus'))return;
-  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.0.0';
+  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.0.1';
   const auth=()=>document.body.classList.contains('ent-authenticated');
   const identity=()=>{try{return window.EntRbac?.myRecord?.uid||window.firebase?.auth?.()?.currentUser?.uid||null;}catch{return null;}};
   let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connecting=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null;

@@ -29,7 +29,7 @@
         if(e.source!==frame.contentWindow||e.origin!=='https://dev.excp.sa:5555')return;
         if(e.data?.type==='nexus-main-ready'){mainReady=true;detail='CRM popup hook ready';}
         if(e.data?.type==='nexus-record-ready'&&!started){started=true;detail='CRM record frame connected';}
-        if(e.data?.type==='nexus-record-wait'&&['Waiting for matching offer title','Waiting for candidate field','Candidate name differs from CSV','Waiting for Print Templates command'].includes(e.data.reason))detail=e.data.reason;
+        if(e.data?.type==='nexus-record-wait'&&['Waiting for CRM record form','CRM record form unavailable in background','Waiting for Offer No. field','Offer No. differs from CSV','Waiting for candidate field','Candidate name differs from CSV','Waiting for Print Templates command','Waiting for CRM print-link hook'].includes(e.data.reason))detail=e.data.reason;
         if(e.data?.type==='nexus-record-verified'){verified=true;status(index,'printing','CRM record verified; obtaining signed document link');}
         if(e.data?.type==='nexus-signed-document'&&verified){
           const url=core.popupUrl(e.data.url,row);

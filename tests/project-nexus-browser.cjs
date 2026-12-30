@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
       window.__connectorMessages=[];window.__connectorConnections=0;
-      window.__installMockConnector=(version='2.0.0')=>{
+      window.__installMockConnector=(version='2.0.1')=>{
         window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
