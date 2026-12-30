@@ -53,7 +53,10 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     context=await chromium.launchPersistentContext(profile,{executablePath:executable,headless:true,ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--host-resolver-rules=MAP dev.excp.sa 127.0.0.1:${port}, MAP safwahr-workspace.web.app 127.0.0.1:${port}, MAP * ~NOTFOUND`,'--no-proxy-server','--ignore-certificate-errors'],acceptDownloads:true,downloadsPath:downloads});
     const page=context.pages()[0]||await context.newPage();
     page.on('pageerror',e=>console.error('Synthetic page error:',e.message));
-    const cdp=await context.newCDPSession(page);await cdp.send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+    // Restore normal Chrome download handling after Playwright initializes its
+    // synthetic GUID-based download storage; the profile already selects a
+    // local download directory. Extension filenames must be honored normally.
+    const cdp=await context.newCDPSession(page);await cdp.send('Browser.setDownloadBehavior',{behavior:'default'});
     await page.goto('https://safwahr-workspace.web.app/workspace');
     await page.waitForFunction(()=>document.getElementById('report').textContent.includes('"type":"ready"'),{},{timeout:15000});
     const opened=[];context.on('page',p=>opened.push(p));
@@ -63,7 +66,12 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
       await page.waitForFunction(()=>document.getElementById('report').textContent.includes('"type":"done"'),{},{timeout:100000});
       const report=(await page.locator('#report').innerText()).trim().split('\n').map(JSON.parse);
       console.log('Actual MV3 progress:',report.filter(x=>x.type==='progress'||x.type==='done').map(x=>[x.state||x.type,x.reason]));
-      if(!report.find(x=>x.type==='done').ok)console.error('Synthetic requests:',requests);
+      if(!report.find(x=>x.type==='done').ok){
+        console.error('Synthetic requests:',requests);
+        console.error('Synthetic download files:',fs.readdirSync(downloads,{recursive:true}));
+        const worker=context.serviceWorkers().find(w=>w.url().endsWith('/bridge.js'));
+        if(worker)console.error('Synthetic download metadata:',await worker.evaluate(async()=> (await chrome.downloads.search({})).map(d=>({state:d.state,exists:d.exists,filename:d.filename,fileSize:d.fileSize}))));
+      }
       assert.equal(report.find(x=>x.type==='done').ok,true,'Connector did not confirm actual local download');
       assert.equal(report.filter(x=>x.state==='completed').length,expected);
       assert.equal(opened.length,0,'No additional visible CRM/connector/PDF tabs permitted');

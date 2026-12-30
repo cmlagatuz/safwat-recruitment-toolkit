@@ -59,7 +59,10 @@ async function save(job,msg){
       if(d?.state==='interrupted')throw Error('Browser interrupted the final download.');
       if(d?.state==='complete'){
         const name=String(d.filename||'').replace(/\\/g,'/').split('/').pop(),ext=job.pilot?'.pdf':'.zip',stem=msg.filename.slice(0,-ext.length);
-        if(!d.exists||!(name===msg.filename||(name.startsWith(stem)&&/^ \(\d+\)\.(pdf|zip)$/i.test(name.slice(stem.length))&&name.endsWith(ext))))throw Error('Browser saved an unexpected filename. Check Downloads.');
+        if(!(name===msg.filename||(name.startsWith(stem)&&/^ \(\d+\)\.(pdf|zip)$/i.test(name.slice(stem.length))&&name.endsWith(ext))))throw Error('Browser saved an unexpected filename. Check Downloads.');
+        // Chromium's existence check is asynchronous; keep waiting for it
+        // instead of rejecting a just-completed, correctly named download.
+        if(!d.exists){await sleep(500);continue;}
         for(let i=0;i<job.rows.length;i++){job.states[i]='completed';send(job.workspace,{type:'progress',index:i,state:'completed'});}
         await finish(job,true,job.pilot?'Pilot PDF saved.':'ZIP saved with all '+job.rows.length+' selected offer letters.');return;
       }
