@@ -33,7 +33,8 @@
   async function openOffer(row,index){
     status(index,'opening');
     check();
-    const tab=await chrome.tabs.create({url:core.recordUrl(row),active:false});owned.add(tab.id);
+    // The Dynamics ribbon needs a visible, foreground record.
+    const tab=await chrome.tabs.create({url:core.recordUrl(row),active:true});owned.add(tab.id);
     await until(async()=>{
       const t=await chrome.tabs.get(tab.id);
       if(t.status!=='complete')return false;
@@ -56,27 +57,63 @@
     return tab.id;
   }
   async function launchPrint(recordId,row,index){
-    status(index,'printing');
-    const candidates=new Set();
-    const nav=e=>{if(e.sourceTabId===recordId){candidates.add(e.tabId);owned.add(e.tabId);}};
-    const created=t=>{if(t.openerTabId===recordId){candidates.add(t.id);owned.add(t.id);}};
+    status(index,'printing','Opening signed System Documents');
+    // Snapshot IDs before invoking the ribbon. Edge can omit opener metadata
+    // for separate/named windows. Only new tabs with the exact signed record
+    // GUID and entity can be recovered from the CRM-host tab query.
+    const baseline=new Set((await chrome.tabs.query({})).map(t=>t.id));
+    const candidates=new Set([recordId]);
+    const add=id=>{if(id===recordId||!baseline.has(id)){candidates.add(id);owned.add(id);}};
+    const nav=e=>{if(e.sourceTabId===recordId)add(e.tabId);};
+    const created=t=>{if(t.openerTabId===recordId)add(t.id);};
     chrome.webNavigation.onCreatedNavigationTarget.addListener(nav);chrome.tabs.onCreated.addListener(created);
     try{
       check();
-      const result=await execute(recordId,()=>{const a=document.getElementById('new_joboffer|NoRelationship|Form|printx.Form.new_joboffer.MainTab.Management.printx')?.querySelector('a');if(!a||!a.getClientRects().length)return false;a.click();return true;});
-      if(!result.some(x=>x.result===true))throw Error('Print Templates control is unavailable.');
+      await chrome.tabs.update(recordId,{active:true});
+      check();
+      let result;
+      try{result=await execute(recordId,expected=>{
+        const a=document.getElementById('new_joboffer|NoRelationship|Form|printx.Form.new_joboffer.MainTab.Management.printx')?.querySelector('a');
+        const frame=document.getElementById('contentIFrame0'),field=frame?.contentDocument?.getElementById('new_englishname_i');
+        const norm=v=>String(v||'').normalize('NFC').trim().replace(/\s+/g,' ').toLowerCase();
+        const u=new URL(location.href);
+        if(u.origin!=='https://dev.excp.sa:5555'||u.pathname.toLowerCase()!=='/safwat/main.aspx'||(u.searchParams.get('id')||'').replace(/[{}]/g,'').toLowerCase()!==expected.id||norm(document.title)!==norm('Job Offer: '+expected.ref)||!a||!a.getClientRects().length||!field||norm(field.value)!==norm(expected.name))return false;
+        // The actual CRM ribbon is a delegated command (anchor onclick merely
+        // returns false). Activate its visible hit-tested child, not a guessed
+        // internal CRM function. Do not try to counterfeit trusted gestures.
+        a.focus({preventScroll:true});
+        const box=a.getBoundingClientRect(),hit=document.elementFromPoint(box.left+box.width/2,box.top+box.height/2);
+        if(!hit||!(hit===a||a.contains(hit)))return false;
+        hit.click();return true;
+      },[row]);}catch{/* Navigation may detach the script after its one click. Observe the actual target, never click again here. */}
+      if(result&&!result.some(x=>x.result===true))throw Error('Print Templates is not visible or the offer changed. Open the correct CRM record.');
+      const began=Date.now();let prompted=false;
       return await until(async()=>{
-        if(candidates.size>1)throw Error('Multiple CRM print windows opened. Export stopped to avoid a mismatch.');
+        const live=await chrome.tabs.query({url:'https://dev.excp.sa/*'});
+        // Exact row-bound, freshly created signed page is stronger than a
+        // generic time/host match. Existing user print windows are excluded.
+        for(const t of live)if(!baseline.has(t.id)&&core.popupUrl(t.url||'',row))add(t.id);
+        const signed=[];
         for(const id of candidates){
+          try{const t=await chrome.tabs.get(id),url=core.popupUrl(t.url||'',row);if(url)signed.push({id,url});}catch{}
+        }
+        if(signed.length>1)throw Error('Multiple fresh signed CRM print windows for this offer. No PDF requested.');
+        if(signed.length===1){
+          const {id,url}=signed[0];
           try{
-            const t=await chrome.tabs.get(id),url=core.popupUrl(t.url||'',row);
-            if(!url||t.status!=='complete')continue;
-            const result=await execute(id,()=>{const s=document.getElementById('MainContent_ddlSysDocs'),w=document.getElementById('MainContent_chkWord'),b=document.getElementById('MainContent_btnDownload');return !!(s&&[...s.options].filter(o=>o.text.trim()==='Job Offer Template').length===1&&w&&b&&!b.disabled&&b.getClientRects().length);});
-            if(result.some(x=>x.result===true))return {id,url};
+            const controls=await execute(id,()=>{
+              const s=document.getElementById('MainContent_ddlSysDocs'),w=document.getElementById('MainContent_chkWord'),b=document.getElementById('MainContent_btnDownload');
+              // Some CRM window versions keep loading ancillary resources or
+              // disable Download until a template is chosen. Verify controls
+              // here; the next stage waits for the final enabled button.
+              return !!(s&&s.getClientRects().length&&[...s.options].filter(o=>o.text.trim()==='Job Offer Template').length===1&&w&&b&&b.getClientRects().length);
+            });
+            if(controls.some(x=>x.result===true))return {id,url};
           }catch{}
         }
+        if(!prompted&&!signed.length&&Date.now()-began>=12000){prompted=true;status(index,'printing','No print window yet. If none opens, click Print Templates once in the open CRM record; Nexus will continue.');}
         return false;
-      },30000,'Fresh System Documents popup was not verified. Check CRM permissions and allow CRM pop-ups if blocked.');
+      },60000,'CRM did not open a fresh verified System Documents window. Check whether Edge blocked the print popup.');
     }finally{chrome.webNavigation.onCreatedNavigationTarget.removeListener(nav);chrome.tabs.onCreated.removeListener(created);}
   }
   // Keep template selection separate from submission: ASP.NET controls may
@@ -86,16 +123,16 @@
     let stable=null,checks=0;
     return await until(async()=>{
       const t=await chrome.tabs.get(popup.id),url=core.popupUrl(t.url||'',row);
-      if(!url||t.status!=='complete'){stable=null;checks=0;return false;}
+      if(!url){stable=null;checks=0;return false;}
       let result;
       try{result=await execute(popup.id,()=>{
         const s=document.getElementById('MainContent_ddlSysDocs'),w=document.getElementById('MainContent_chkWord'),b=document.getElementById('MainContent_btnDownload');
-        if(!s||!w||!b||b.disabled||!b.getClientRects().length)return 'waiting';
+        if(!s||!w||!b||!b.getClientRects().length)return 'waiting';
         const options=[...s.options].filter(o=>o.text.trim()==='Job Offer Template');
         if(options.length!==1)return 'waiting';
         if(s.value!==options[0].value){s.value=options[0].value;s.dispatchEvent(new Event('change',{bubbles:true}));return 'changed';}
         if(w.checked){w.click();return 'changed';}
-        return s.selectedOptions[0]?.text.trim()==='Job Offer Template'?'ready':'waiting';
+        return !b.disabled&&s.selectedOptions[0]?.text.trim()==='Job Offer Template'?'ready':'waiting';
       });}catch{stable=null;checks=0;return false;}
       if(!result.some(x=>x.result==='ready')){stable=null;checks=0;return false;}
       if(stable!==url){stable=url;checks=0;}
@@ -151,13 +188,14 @@
     chrome.webNavigation.onCreatedNavigationTarget.addListener(nav);chrome.tabs.onCreated.addListener(created);chrome.tabs.onUpdated.addListener(updated);
     try{
       check();
-      const frames=await execute(popup.id,expected=>{
+      let frames;
+      try{frames=await execute(popup.id,expected=>{
         const s=document.getElementById('MainContent_ddlSysDocs'),w=document.getElementById('MainContent_chkWord'),b=document.getElementById('MainContent_btnDownload');
         if(location.href!==expected||!s||!w||!b||b.disabled||!b.getClientRects().length||w.checked||s.selectedOptions[0]?.text.trim()!=='Job Offer Template')return false;
         // Let the CRM's own postback/JavaScript create its official PDF viewer.
         b.click();return true;
-      },[popup.url]);
-      if(!frames.some(x=>x.result===true))throw Error('PDF template download control could not be verified.');
+      },[popup.url]);}catch{/* Native submit may immediately navigate the print window. Observe the viewer without requesting it again. */}
+      if(frames&&!frames.some(x=>x.result===true))throw Error('PDF template download control could not be verified.');
       const result=await until(async()=>{
         if(sourceUncertain||targets.size>1||attempt.ambiguous)throw Error('Multiple CRM PDF targets appeared; batch stopped to avoid a mismatch.');
         const ids=[popup.id,...targets];

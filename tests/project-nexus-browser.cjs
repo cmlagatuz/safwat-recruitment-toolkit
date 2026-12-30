@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
       window.__connectorMessages=[];window.__connectorConnections=0;
-      window.__installMockConnector=(version='1.1.0')=>{
+      window.__installMockConnector=(version='1.2.0')=>{
         window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
@@ -94,4 +94,5 @@ const assert=require('node:assert/strict');
     response='corrupt';await assert.rejects(popup.evaluate(url=>window.SafwatNexusViewer(url),viewer),/not a complete PDF/);assert.equal(gets,3);
     await popup.close();console.log('PROJECT NEXUS: Chromium generated PDF retrieval, original bytes and fail-closed responses passed.');
   } finally {await browser.close();}
+  require('node:child_process').execFileSync(process.execPath,['tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
 })().catch(e=>{console.error(e);process.exit(1);});
