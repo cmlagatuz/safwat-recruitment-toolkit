@@ -160,9 +160,7 @@ function cleanPath(p){return String(p||'').replace(/^\/+|\/+$/g,'');}
 function snapshot(value,key){return Object.freeze({key:key||null,val:()=>clone(value),exists:()=>value!==null&&value!==undefined,forEach:fn=>{if(!value||typeof value!=='object')return false;for(const [k,v]of Object.entries(value))if(fn(snapshot(v,k))===true)return true;return false;}});}
 function deny(message){const e=new Error(message);e.code='PERMISSION_DENIED';return e;}
 function authorized(){return !!signedIn&&root.document?.body?.classList.contains('ent-authenticated');}
-function guardSave(){
- if(root.SafwatServer?.active)throw deny('Use the record editor to save changes.');
- if(!authorized())throw deny('Sign in with an approved Supabase account before saving.');}
+function guardSave(){if(!authorized())throw deny('Sign in with an approved Supabase account before saving.');}
 async function sdk(){if(!api())throw Error('Supabase backend not initialized');return api();}
 function normalizeProfile(p){
  if(!p||p.approval_status!=='approved')return null;
@@ -189,7 +187,7 @@ async function readAuth(){
   updateProfile:async(changes)=>{const client=await backend.client();const r=await client.auth.updateUser({data:{full_name:changes?.displayName||''}});if(r.error)throw r.error;}
  });
 }
-async function setCurrent(user){authEpoch++;root.SafwatServer?.reset();signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revisionPending=null;revision=null;linkProtection=null;visaAnchors=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
+async function setCurrent(user){authEpoch++;signedIn=user;mainEnvelope=null;mainReadAt=0;mainPending=null;revisionPending=null;revision=null;linkProtection=null;visaAnchors=null;lastWorkspaceSuccess=null;workspaceReadFailed=false;
  if(!user){if(root.DB)root.DB=null;root._entCloudMode=false;root._entCloudOffline=false;root.document?.body?.classList.remove('ent-authenticated');}
  for(const fn of [...authListeners])try{fn(user);}catch(e){root.console?.warn('Auth listener:',e?.message);}
 }
@@ -224,7 +222,6 @@ async function pendingRecords(){
  return result;
 }
 async function readMain(force){
- if(root.SafwatServer?.active)throw deny('Paged reports have no editable workspace snapshot.');
  if(!signedIn)throw deny('Supabase session required.');
  if(!force&&mainEnvelope&&Date.now()-mainReadAt<3000&&!workspaceReadFailed)return mainEnvelope;
  if(mainPending)return mainPending;
@@ -328,7 +325,6 @@ async function notifyScope(acceptedEnvelope=false){
 }
 async function emitSubscription(x,acceptedEnvelope=false){
  if(!subscriptions.has(x)||!signedIn)return;
- if(root.SafwatServer?.active&&splitMain(x.path)!==null)return;
  const epoch=authEpoch;
  try{
   const value=acceptedEnvelope&&mainEnvelope?mainEnvelope:await read(x.path);
@@ -342,14 +338,6 @@ function verifyRevision(){
  const current=()=>epoch===authEpoch&&signedIn?.uid===uid;
  const task=Promise.resolve().then(async()=>{
   const was=revision;
-  if(root.SafwatServer?.active){
-    const version=await (await sdk()).workspaceRevision();
-    if(current()&&root.SafwatServer?.active){
-      revision=version;lastWorkspaceSuccess=Date.now();workspaceReadFailed=false;
-      root.SafwatServer.recheck(version);
-    }
-    return;
-  }
   if(mainEnvelope&&!workspaceReadFailed&&was!==null){
     const remote=await (await sdk()).workspaceRevision();
     if(!current())return;
@@ -363,7 +351,7 @@ function verifyRevision(){
   await readMain(true);
   if(current()&&was!==null&&was!==revision)await notifyScope(true);
  }).catch(e=>{
-  if(current()){workspaceReadFailed=true;root.SafwatServer?.unavailable();}
+  if(current())workspaceReadFailed=true;
   // The next poll retries; never claim a successful DB read on failure.
  }).finally(()=>{if(revisionPending===task)revisionPending=null;});
  revisionPending=task;return task;
@@ -423,12 +411,7 @@ function database(){return{ref:(path)=>new Ref(path),goOnline(){},goOffline(){}}
 const app={name:'supabase-bridge'};
 const firebase={apps:[app],app:()=>app,initializeApp:()=>app,auth:authFactory,database,SDK_VERSION:'supabase-compat'};
 root.firebase=firebase;
-root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',
- reportRead(version){
-   if(signedIn&&root.SafwatServer?.active&&Number.isSafeInteger(version)){
-     revision=version;lastWorkspaceSuccess=Date.now();workspaceReadFailed=false;
-   }
- },currentVersion:()=>revision,workspaceStatus,prepareWorkspaceForSave,verifiedVisaClient,protectedLinkCount:()=>linkProtection?.issues.length||0,signOut:()=>auth.signOut(),read:read,auth});
+root.SafwatSupabaseBridge=Object.freeze({kind:'supabase-only',currentVersion:()=>revision,workspaceStatus,prepareWorkspaceForSave,verifiedVisaClient,protectedLinkCount:()=>linkProtection?.issues.length||0,signOut:()=>auth.signOut(),read:read,auth});
 // Recovery after a network interruption requires a fresh workspace response.
 root.addEventListener?.('offline',()=>{lastWorkspaceSuccess=null;workspaceReadFailed=false;});
 void initAuth();

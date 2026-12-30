@@ -6,8 +6,6 @@
   const log = (...a) => console.log('%c[v2.8.30]', 'color:#8C6A22;font-weight:bold', ...a);
 
   function isSuperAdmin() {
-    // Paged staff navigation follows the verified profile, including after an account switch.
-    if (window.SafwatServer?.active) return window.EntRbac?.myRecord?.verifiedRole === 'super_admin';
     try {
       const u = firebase.auth().currentUser;
       if (!u) return false;

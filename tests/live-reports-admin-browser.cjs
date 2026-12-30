@@ -1,8 +1,6 @@
 'use strict';
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
 const root='https://safwahr-workspace.web.app';
 const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-reports';
 (async()=>{
@@ -16,18 +14,7 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
   }});
  });
  let records=[],issued=0,seenBearer=false,failList=false;
- await page.route(root+'/**',route=>{
-  const url=new URL(route.request().url()),p=url.pathname;
-  const asset=p==='/reports/branding/header-logo-uploaded.png'?'public/reports/branding/header-logo-uploaded.png':
-    p==='/reports/branding/footer-logo-uploaded.png'?'public/reports/branding/footer-logo-uploaded.png':null;
-  const file=asset||(
-    p==='/reports/manage.css'?'public/reports/manage.css':
-    p==='/reports/reports.css'?'public/reports/reports.css':
-    p==='/reports/manage.js'?'public/reports/manage.js':'public/reports/manage.html');
-  return route.fulfill({status:200,contentType:asset?'image/png':p.endsWith('.css')?'text/css':
-   p.endsWith('.js')?'application/javascript':'text/html',
-   body:fs.readFileSync(path.resolve(file),asset?undefined:'utf8')});
- });
+ await page.route(root+'/**',require('./report-assets.cjs'));
  await page.route('https://vmpgfvudnkuxqqwgyorh.supabase.co/auth/v1/token?**',route=>
    route.fulfill({status:200,contentType:'application/json',headers:{'Access-Control-Allow-Origin':root},
     body:JSON.stringify({access_token:'TEST-STAFF-JWT'})}));
@@ -57,6 +44,11 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
    headers:{'Access-Control-Allow-Origin':root},body:JSON.stringify(data)});
  });
  await page.goto(root+'/reports/manage.html');
+ await page.evaluate(()=>document.fonts.ready);
+ assert.ok(await page.evaluate(()=>document.fonts.check('14px Urbanist')&&getComputedStyle(document.body).fontFamily.startsWith('Urbanist')));
+ await page.locator('#theme').click();
+ await page.reload();
+ assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
  assert.equal(await page.locator('.symbol').count(),0,'No SH placeholder in header');
  assert.equal(await page.locator('#adminWorkspace').isVisible(),false,'No admin interface before sign-in');
  assert.equal(await page.locator('#adminSignInBrandFooter').isVisible(),true,'Footer logo visible only on sign-in');
@@ -70,12 +62,13 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
   assert.ok(await logo.evaluate(img=>img.naturalWidth>0&&img.naturalHeight>0),id+' image must render');
  }
  await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  assert.equal(await page.locator('.report-brand-header img').isVisible(),true,'Horizontal logo on mobile');
  assert.equal(await page.locator('#adminSignInBrandFooter img').isVisible(),true,'Footer logo on mobile');
  await page.setViewportSize({width:1280,height:900});
  await page.locator('#staffEmail').fill('approved-admin@example.test');
  await page.locator('#staffPassword').fill('synthetic-staff-password');
- await page.locator('#signInForm button').click();
+ await page.locator('#signInForm button[type=submit]').click();
  await page.waitForFunction(()=>document.querySelector('#adminWorkspace')?.hidden===false);
  assert.equal(await page.locator('#adminSignInBrandFooter').isVisible(),false,'Sign-in footer brand disappears after login');
  assert.equal(await page.locator('.report-brand-header img').isVisible(),true,'Header logo persists in admin workspace');
@@ -93,6 +86,11 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  assert.ok((await page.locator('#newPassword').inputValue()).length>=12);
  await page.locator('#approval').fill('synthetic-recipient-approval');
  await page.locator('#publicAggregate').check();
+ await page.locator('#includeIdentifiers').check();
+ await page.locator('#createBtn').click();
+ await page.locator('#reviewAction [value=cancel]').click();
+ assert.equal(issued,0);
+ await page.locator('#includeIdentifiers').uncheck();
  await page.locator('#createBtn').click();
  await page.waitForFunction(()=>document.querySelector('#created')?.hidden===false);
  assert.equal(issued,1);
@@ -112,6 +110,22 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  await page.waitForFunction(()=>window.__copied.length>=3);
  assert.equal((await page.evaluate(()=>window.__copied.at(-1))).length,24);
  assert.equal(await page.locator('#staffPassword').inputValue(),'');
+ await page.setViewportSize({width:390,height:844});
+ await page.locator('#reportSearch').fill('no matches');
+ assert.equal(await page.locator('.link-item').count(),0);
+ await page.locator('#reportSearch').fill('alpha');
+ assert.equal(await page.locator('.link-item').count(),1);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.getByRole('button',{name:'Rotate password',exact:true}).click();
+ await page.locator('#reviewAccept').click();
+ await page.waitForFunction(()=>document.querySelector('#adminNotice').textContent.includes('Password rotated'));
+ await page.locator('.admin-danger').click();
+ await page.keyboard.press('Escape');
+ assert.equal(records[0].enabled,true);
+ await page.locator('.admin-danger').click();
+ await page.locator('#reviewAccept').click();
+ await page.locator('[data-state=revoked]').waitFor();
+ assert.equal(await page.locator('#newSecret').textContent(),'');
  await page.locator('#signOut').click();
  assert.equal(await page.locator('#adminWorkspace').isVisible(),false);
  assert.equal(await page.locator('#adminSignInBrandFooter').isVisible(),true,'Sign-in footer returns after sign-out');
@@ -119,7 +133,7 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  // Temporary report read failures do not mean the staff password was wrong.
  failList=true;
  await page.locator('#staffPassword').fill('synthetic-staff-password');
- await page.locator('#signInForm button').click();
+ await page.locator('#signInForm button[type=submit]').click();
  await page.waitForFunction(()=>document.querySelector('#adminWorkspace')?.hidden===false);
  assert.match(await page.locator('#adminNotice').innerText(),/Signed in, but report settings could not be loaded/);
  failList=false;

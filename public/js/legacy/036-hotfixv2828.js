@@ -125,7 +125,7 @@
   let bootAttempted = false;
 
   async function bootFreshLoad() {
-    if (window.SafwatServer?.active || bootAttempted) return;
+    if (bootAttempted) return;
 
     /* Wait for authentication + Firebase to be ready */
     if (typeof firebase === 'undefined' || !firebase.auth || !firebase.database) return;

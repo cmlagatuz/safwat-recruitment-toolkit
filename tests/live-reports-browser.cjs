@@ -1,8 +1,6 @@
 'use strict';
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
 const origin='https://safwahr-workspace.web.app';
 const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-reports';
 (async()=>{
@@ -16,14 +14,7 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
    position:'Technician',nationality:'Pakistan',stage:'Medical Ongoing',
    medicalDate:'2026-12-10',medicalStatus:'Ongoing',mofaApplication:'SYN-MOFA'}]};
  const aggregated={...detailed,aggregateOnly:true,rows:[]};
- await page.route(origin+'/**',async route=>{
-  const url=new URL(route.request().url());
-  const rel=url.pathname==='/reports/app.js'?'public/reports/app.js':
-    url.pathname==='/reports/reports.css'?'public/reports/reports.css':'public/reports/index.html';
-  const data=fs.readFileSync(path.resolve(rel),'utf8');
-  await route.fulfill({status:200,contentType:rel.endsWith('.css')?'text/css':
-   rel.endsWith('.js')?'application/javascript':'text/html',body:data});
- });
+ await page.route(origin+'/**',require('./report-assets.cjs'));
  await page.route(api,async route=>{
   const req=route.request(),body=req.postDataJSON();
   accessCount++;
@@ -56,6 +47,14 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  assert.match(await page.locator('#tableRows').innerText(),/TEST APPLICANT/);
  assert.match(await page.locator('#tableRows').innerText(),/SYN-MOFA/);
  assert.equal(caseReads,1);
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.locator('#filter').fill('no applicant');
+ assert.equal(await page.locator('#tableRows tr').count(),0);
+ await page.locator('#filter').fill('technician');
+ assert.equal(await page.locator('#tableRows tr').count(),1);
+ assert.equal(await page.locator('#stageList progress').count(),1);
+ await page.setViewportSize({width:1280,height:900});
  await page.locator('#refreshBtn').click();
  await page.waitForFunction(()=>document.querySelector('#notice')?.textContent.includes('Connected'));
  assert.equal(caseReads,2,'Manual refresh reads latest approved scope');
@@ -72,6 +71,7 @@ const api='https://vmpgfvudnkuxqqwgyorh.supabase.co/functions/v1/safwat-live-rep
  assert.deepEqual(errs,[]);
  await page.setViewportSize({width:390,height:844});
  assert.equal(await page.locator('#publicSummary').isVisible(),true);
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  console.log('SAFWA reports Chromium PASS: password gate, rejection, refresh, revoke, public aggregate-only and phone.');
  await browser.close();
 })().catch(e=>{console.error(e);process.exit(1)});

@@ -1,5 +1,7 @@
 # Staff report pagination
 
+> **Rollout status, 30 December 2026.** The owner restored Hosting version `476d64`. Its staff workspace matches `161b7b9`. The paged staff UI described below and its optional browser test mode apply to the superseded frontend at `ef18b81`. The rollback leaves the database migrations and server functions in place. The standalone `/reports` pages have their own interface and access controls.
+
 The staff workspace uses Supabase RPCs for its initial read. Apply
 `supabase/migrations/20261229070000_paged_staff_reports.sql` followed by
 `supabase/migrations/20261229084500_staff_record_changes.sql` and

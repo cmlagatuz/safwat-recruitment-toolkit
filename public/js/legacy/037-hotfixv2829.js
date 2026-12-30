@@ -15,8 +15,6 @@
      FIX 1 — Bulletproof R-00 hide
      ========================================================= */
   function isSuperAdmin() {
-    // Paged staff navigation follows the verified profile, including after an account switch.
-    if (window.SafwatServer?.active) return window.EntRbac?.myRecord?.verifiedRole === 'super_admin';
     try {
       const u = firebase.auth().currentUser;
       if (!u) return false;
@@ -108,7 +106,6 @@
   /* =========================================================
      FIX 2 — Verbose DB load diagnostic
      ========================================================= */
-  if (window.SafwatServer?.active) return; // The report RPC supplies its own load/error state.
   const CLOUD_PATH = 'safwat/databases/main';
 
   function showDiagBanner(errorMsg) {

@@ -4,30 +4,55 @@
 <meta http-equiv="Cache-Control" content="no-store">
 <title>SAFWA HR | Live Client Reports</title>
 <link rel="icon" type="image/svg+xml" href="/images/safwahr-workspace-logo.svg?v=20261222-brand1">
-<link rel="stylesheet" href="/reports/reports.css">
-</head><body>
-<header class="header"><div class="shell header-inner"><div><span class="eyebrow">SAFWA HR • LIVE REPORTING</span><h1>Recruitment Progress Report</h1><p>One secure link. Always connected to the latest confirmed updates.</p></div><div class="symbol">SH</div></div></header>
+<script src="/reports/appearance.js?v=20261230"></script>
+<link rel="preload" as="font" type="font/woff2" href="/fonts/urbanist.woff2" crossorigin>
+<link rel="stylesheet" href="/reports/reports.css?v=20261230">
+</head><body class="client">
+<header class="shell top glass">
+  <div class="report-brand-header"><img src="/reports/branding/header-logo-uploaded.png" alt="Safwa HR" width="420" height="212"></div>
+  <div class="brand"><strong>Recruitment reports</strong><time id="reportClock"></time></div>
+  <button id="theme" type="button" class="icon-button" aria-label="Switch theme"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.8 14Z"/></svg></button>
+</header>
 <main class="shell">
-<section class="report-head"><div><span class="eyebrow">CLIENT REPORT</span><h2 id="reportTitle">Secure client reporting</h2><p id="intro">Use the private report link supplied by SAFWA HR. A report password is required for applicant-level information.</p></div>
-<div class="status-pill" id="connStatus">Not connected</div></section>
-<div class="message" id="notice" role="status" aria-live="polite">No report information is loaded until access is verified.</div>
-<section class="auth-card" id="accessCard" aria-label="Secure report access">
-<div class="lock">⌑</div><h3>Unlock this report</h3><p>Your report password was supplied separately by the SAFWA HR team. You do not need a SAFWAT staff account.</p>
-<form id="unlockForm"><label for="reportPassword">Report password</label><input id="reportPassword" type="password" autocomplete="off" required minlength="12" maxlength="128" placeholder="Enter your report password">
-<button id="unlockBtn" type="submit">View live report</button></form>
-<p id="accessMessage" role="status" aria-live="polite"></p>
-</section>
-<section id="reportData" hidden aria-label="Report content">
-<div class="actions"><div><strong id="scopeLabel"></strong><p id="freshness">Checking current status…</p></div>
-<div class="actions-right"><button type="button" id="refreshBtn" class="outline">Refresh now</button><button type="button" id="downloadBtn" class="outline">Export CSV</button><button type="button" id="lockBtn" class="subtle">Lock report</button></div></div>
-<div class="metrics" id="metrics"></div>
-<div class="card"><h3>Recruitment stages</h3><div id="stageList"></div></div>
-<div id="detailPanel" class="card"><div class="detail-heading"><h3>Applicant progress</h3><label for="filter">Search current report<input type="search" id="filter" placeholder="Search report rows"></label></div>
-<div class="grid-scroll"><table><thead id="tableHeaders"></thead><tbody id="tableRows"></tbody></table></div><p id="rowCount" class="muted"></p></div>
-</section>
-<section id="publicSummary" class="card" hidden><h3>Public aggregate summary</h3><p>Approved anonymized counts only. No names, passport numbers, application identifiers or documents.</p>
-<button type="button" class="outline" id="publicRefresh">Refresh public summary</button>
-<div class="metrics" id="publicMetrics"></div><div id="publicStages"></div></section>
+ <section class="report-head glass" hidden>
+  <div><span class="eyebrow">Client report</span><h1 id="reportTitle">Secure client reporting</h1></div>
+  <span class="status-pill" id="connStatus">Not connected</span>
+ </section>
+ <div class="message glass" id="notice" role="status" aria-live="polite"></div>
+ <section class="auth-card glass" id="accessCard" hidden aria-label="Secure report access">
+  <div class="badge"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg></div>
+  <h1>Unlock this report</h1>
+  <p>Enter the password SAFWA HR sent separately to view your recruitment progress.</p>
+  <form id="unlockForm"><label for="reportPassword">Report password</label>
+   <div class="field"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg><input id="reportPassword" type="password" autocomplete="off" required minlength="12" maxlength="128" placeholder="Enter your report password"><button class="reveal" type="button" aria-label="Show password" data-reveal="reportPassword"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+   <button id="unlockBtn" type="submit">View live report <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+  </form>
+  <p id="accessMessage" role="status" aria-live="polite"></p>
+ </section>
+ <section id="reportData" hidden aria-label="Report content">
+  <nav class="rail glass" aria-label="Report sections">
+   <span class="eyebrow">Report</span>
+   <a href="#metrics"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4M4 20h17M9 15v-5m5 5V5m5 10v-3"/></svg>Overview</a>
+   <a href="#stageSection"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14l4-4m-6 1-3 3a4 4 0 0 0 5 6l4-4m-4-8 4-4a4 4 0 0 1 6 5l-3 3"/></svg>Recruitment stages</a>
+   <a href="#detailPanel"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-5h2a6 6 0 0 1 6 5v2m0-17q7 4 0 8m2 3q4 1 4 6"/></svg>Applicant progress</a>
+   <button type="button" id="lockBtn" class="subtle"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></svg>Lock report</button>
+  </nav>
+  <div class="content">
+   <div class="glass actions toolbar"><div><strong id="scopeLabel"></strong><p id="freshness">Checking current status…</p></div>
+   <div class="actions-right"><button type="button" id="refreshBtn" class="outline">Refresh now</button><button type="button" id="downloadBtn">Export CSV</button></div></div>
+   <div class="metrics" id="metrics"></div>
+   <div class="card glass" id="stageSection"><h3>Recruitment stages</h3><div id="stageList"></div></div>
+   <div id="detailPanel" class="card glass"><div class="actions"><h3>Applicant progress</h3><label for="filter">Search current report<input type="search" id="filter" placeholder="Search report rows"></label></div>
+    <div class="grid-scroll" tabindex="0" role="region" aria-label="Applicant progress table"><table><thead id="tableHeaders"></thead><tbody id="tableRows"></tbody></table></div><p id="rowCount" class="muted"></p>
+   </div>
+  </div>
+ </section>
+ <section id="publicSummary" hidden>
+  <div class="card glass actions"><div><h3>Public aggregate summary</h3><p>Approved totals only. Applicant identities and documents stay private.</p></div>
+  <button type="button" class="outline" id="publicRefresh">Refresh public summary</button></div>
+  <div class="metrics" id="publicMetrics"></div>
+  <div class="card glass"><h3>Recruitment stages</h3><div id="publicStages"></div></div>
+ </section>
 </main>
-<footer class="shell">Report information reflects the last confirmed SAFWA HR records. A recruitment stage does not by itself prove visa issuance, arrival or employment. External reports are read-only.</footer>
-<script defer src="/reports/app.js"></script></body></html>
+<footer class="shell"><p>Reports are read-only. A recruitment stage alone does not confirm visa issuance, arrival or employment.</p><a class="credit" href="https://starappleapps.com/" target="_blank" rel="noopener noreferrer">Powered by <img class="on-dark" src="/images/starapple-dark.png" alt="StarApple Apps"><img class="on-light" src="/images/starapple-light.png" alt="StarApple Apps"></a></footer>
+<script defer src="/reports/app.js?v=20261230"></script></body></html>

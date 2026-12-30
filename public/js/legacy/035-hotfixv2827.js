@@ -10,8 +10,6 @@
      FIX 1 — Super-admin gate on R-00 visibility
      ========================================================= */
   function isSuperAdmin() {
-    // Paged staff navigation follows the verified profile, including after an account switch.
-    if (window.SafwatServer?.active) return window.EntRbac?.myRecord?.verifiedRole === 'super_admin';
     try {
       const u = firebase.auth().currentUser;
       if (!u) return false;
@@ -132,7 +130,6 @@
   /* =========================================================
      FIX 2 — Force cloud database load if it didn't happen
      ========================================================= */
-  if (window.SafwatServer?.active) return; // Paged reports have no full DB to recover.
   const banner = $('entDbLoadBanner');
   const msg = $('entDbLoadMsg');
   const retryBtn = $('entDbRetryBtn');

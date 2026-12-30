@@ -54,12 +54,12 @@
   function refresh(force) {
     if (!verified()) { clear(); return; }
     nav.hidden = false; btn.disabled = false; query.disabled = false;
-    const db = window.SafwatServer?.summary || window.DB;
-    if (!db?.quality && (!db || !Array.isArray(db.recruitmentCases) || !Array.isArray(db.visaRecords))) {
+    const db = window.DB;
+    if (!db || !Array.isArray(db.recruitmentCases) || !Array.isArray(db.visaRecords)) {
       summary = null; loadedDb = null; empty('No authorized recruitment and visa workspace loaded.'); return;
     }
     if (force || loadedDb !== db || !summary) {
-      summary = db.quality || window.SafwatHrmsClientReview.analyzeWorkspace(db); loadedDb = db;
+      summary = window.SafwatHrmsClientReview.analyzeWorkspace(db); loadedDb = db;
       metrics.replaceChildren();
       const vals = [
         ['Recruitment cases',summary.caseCount],
@@ -86,7 +86,7 @@
   setInterval(()=>{
     if (!verified()) { if (!nav.hidden || summary) clear();return; }
     nav.hidden=false;
-    if (panel.classList.contains('active') && loadedDb !== (window.SafwatServer?.summary || window.DB)) refresh(true);
+    if (panel.classList.contains('active') && loadedDb !== window.DB) refresh(true);
   },1500);
   clear();
 })();

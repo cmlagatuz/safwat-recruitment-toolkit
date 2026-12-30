@@ -139,8 +139,8 @@
     if(hasCases)chip('pipeline',model.cases,'candidates');
     if(hasVisa)chip('visa',model.visas,'visa slots');
     if(hasCases||hasVisa)chip('client-status',model.clients.filter(c=>c.client!=='(Unassigned)').length,'client labels');
-    const expiry=model.actions ? (model.actions.expiry||0) : model.queue.filter(r=>r.type==='expiry').length;
-    const stale=model.actions ? (model.actions['follow-up']||0) : model.queue.filter(r=>r.type==='follow-up').length;
+    const expiry=model.queue.filter(r=>r.type==='expiry').length;
+    const stale=model.queue.filter(r=>r.type==='follow-up').length;
     const summary=[];
     if(hasCases)summary.push(stale?fmt(stale)+' active '+(stale===1?'case needs':'cases need')+' follow-up after 14 days without an update.':'No active cases are due for follow-up.');
     if(hasVisa)summary.push(expiry?fmt(expiry)+' visa '+(expiry===1?'deadline is':'deadlines are')+' overdue or due within 30 days.':'No visa deadlines are overdue or due in the next 30 days.');
@@ -148,9 +148,8 @@
     if(hasOps){
       $('sfAlerts').hidden=false;
       const badge=$('sfAlerts').querySelector('span');
-      const total=model.total??model.queue.length;
-      badge.textContent=total>99?'99+':total||'';
-      $('sfAlerts').title=fmt(total)+' priority actions';
+      badge.textContent=model.queue.length>99?'99+':model.queue.length||'';
+      $('sfAlerts').title=fmt(model.queue.length)+' priority actions';
       $('sfAlerts').onclick=()=>openOperations('');
     }
     const counts={USED:0,ALLOCATED:0,UNUSED:0};
@@ -160,8 +159,7 @@
         const key=String(row.statusVisa||'').trim().toUpperCase();
         if(Object.hasOwn(counts,key))counts[key]++;
       }
-      Object.assign(counts,model.statuses);
-      const total=model.visas;
+      const total=visas.length;
       segments.forEach(b=>b.onclick=()=>dial(b,counts,total));
       dial(segments.find(b=>b.getAttribute('aria-pressed')==='true'),counts,total);
     }

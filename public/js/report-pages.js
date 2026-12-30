@@ -69,7 +69,6 @@
     controls.clear();
   }
   window.SafwatPages = {range,slice,reset,
-    release(key){const item=controls.get(key);item?.vue?.destroy();item?.bar.remove();controls.delete(key);},
     capture: () => Object.fromEntries([...controls].filter(([,x])=>x.page && x.bar.getClientRects().length).map(([key,x])=>[key,x.page])),
     restore(pages) {
       for (const [key,index] of Object.entries(pages || {})) {

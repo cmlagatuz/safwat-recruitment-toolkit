@@ -24,12 +24,16 @@ const state={session:null,report:null,slug,mode:isSummary?'public':'private',loa
 const setMessage=(msg,error=false)=>{$('notice').textContent=msg;$('notice').dataset.error=String(error)};
 const setConnection=(label,type='stale')=>{$('connStatus').textContent=label;$('connStatus').dataset.state=type};
 const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text??'');return el};
+const header=document.querySelector('.report-head');
 function clear(){
+ header.hidden=!isSummary;
  state.session=null;state.report=null;
  $('reportData').hidden=true;$('accessCard').hidden=isSummary;
  $('publicSummary').hidden=true;
  $('metrics').replaceChildren();$('tableRows').replaceChildren();$('publicMetrics').replaceChildren();
- $('reportPassword').value='';setConnection('Locked');$('refreshBtn').disabled=false;
+ $('reportTitle').textContent='Secure client reporting';
+ for(const id of ['stageList','publicStages','tableHeaders','scopeLabel','freshness','rowCount'])$(id).replaceChildren();
+ $('filter').value='';$('reportPassword').value='';setConnection('Locked');$('refreshBtn').disabled=false;
 }
 async function post(payload){
  const controller=new AbortController();
@@ -58,9 +62,13 @@ function stages(id,data){
  const root=$(id);root.replaceChildren();
  const items=Array.isArray(data)?data:[];
  if(!items.length){root.append(node('p','No recorded recruitment stages.'));return}
+ const peak=items.reduce((max,item)=>Math.max(max,Number(item.count)||0),1);
  for(const item of items){
   const row=node('div');row.className='stage-row';
-  row.append(node('span',item.label),node('strong',item.count));
+  row.append(node('span',item.label),node('strong',item.count??'Suppressed'));
+  if(Number.isFinite(item.count)){
+   const bar=node('progress');bar.setAttribute('aria-hidden','true');bar.max=peak;bar.value=item.count;row.append(bar);
+  }
   root.append(row);
  }
 }
@@ -78,13 +86,22 @@ function renderRows(){
  $('tableRows').replaceChildren();
  for(const r of visible.slice(0,700)){
   const tr=node('tr');
-  for(const [key] of safeCols)tr.append(node('td',r[key]??'Not recorded'));
+  for(const [key] of safeCols){
+   const cell=node('td',r[key]??'Not recorded');
+   if(r[key]&&['stage','medicalStatus','police','tasheer'].includes(key)){
+    const chip=node('span',r[key]);chip.className='cell-status';
+    if(/^(completed|deployed|visa issued)$/i.test(r[key]))chip.classList.add('good');
+    cell.replaceChildren(chip);
+   }
+   tr.append(cell);
+  }
   $('tableRows').append(tr);
  }
  $('rowCount').textContent=visible.length+' matching applicants ('+rows.length+' in this report)'+
  (visible.length>700?' — first 700 shown':'');
 }
 function render(report){
+ header.hidden=false;
  state.report=report;
  $('reportTitle').textContent=report.displayName||'Client report';
  const stamp=report.updatedAt?new Date(report.updatedAt):null;
@@ -118,10 +135,10 @@ async function refresh(){
  setConnection('Refreshing…','stale');
  try{
   const next=await post({action:'data',slug,public:state.mode==='public',sessionToken:state.session||''});
-  render(next);
+  if(state.mode==='public'||state.session)render(next);
  }catch(e){
   if(e.status===403){
-   clear();setMessage('Report access expired or was revoked. Enter the password again.',true);
+   clear();setMessage(isSummary?'This public summary is unavailable.':'Report access expired or was revoked. Enter the password again.',true);
   }else{
    setConnection('Connection interrupted','stale');
    setMessage('Unable to verify a new update. The previously displayed information may be outdated: '+e.message,true);
@@ -169,19 +186,22 @@ $('publicRefresh').addEventListener('click',refresh);
 $('lockBtn').addEventListener('click',()=>{clear();setMessage('Report locked. Enter the password to reopen.')});
 $('filter').addEventListener('input',renderRows);
 $('downloadBtn').addEventListener('click',exportCSV);
-window.addEventListener('pagehide',()=>{state.session=null;state.report=null});
+window.addEventListener('pagehide',()=>{clear();setMessage('Report locked.')});
+window.addEventListener('pageshow',e=>{if(e.persisted&&isSummary)refresh()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&
  (state.session||state.mode==='public')&&state.report)refresh()});
 setInterval(()=>{if(!document.hidden&&(state.session||state.mode==='public'))refresh()},120000);
 if(!slug||!validSlug.test(slug)||slug.length>85){
+ header.hidden=false;
  $('accessCard').hidden=true;
  $('publicSummary').hidden=true;
  setMessage('Open the client-specific report link provided by SAFWA HR. This directory does not list private clients.',false);
  setConnection('No report selected');
 }else if(isSummary){
+ header.hidden=false;
  $('accessCard').hidden=true;refresh();
 }else{
- setMessage('Protected report: the link alone does not grant access. Enter the password supplied separately.');
+ $('accessCard').hidden=false;setMessage('Protected report: the link alone does not grant access. Enter the password supplied separately.');
  setConnection('Password required');
 }
 })();
