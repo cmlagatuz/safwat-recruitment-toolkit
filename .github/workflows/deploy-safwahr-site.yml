@@ -59,4 +59,9 @@ jobs:
           cmp public/reports/manage.html /tmp/live-reports-admin.html
           curl -sSfL --retry 3 --max-time 25 "$domain/reports/app.js?revision=$rev" -o /tmp/live-reports-js
           cmp public/reports/app.js /tmp/live-reports-js
+          for asset in js/project-nexus-core.js js/project-nexus.js css/project-nexus.css nexus/project-nexus-connector.zip; do
+            curl -sSfL --retry 3 --max-time 25 "$domain/$asset?revision=$rev" -o /tmp/live-nexus-asset
+            cmp "public/$asset" /tmp/live-nexus-asset
+            echo "Verified PROJECT NEXUS asset: $asset"
+          done
           echo "Verified new SAFWAHR domain. Original Hosting target untouched."

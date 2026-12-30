@@ -252,7 +252,8 @@ const vendor=[
    assert.ok(await tiles.count()>10);
    assert.equal(await tiles.first().evaluate(el=>el.getBoundingClientRect().top===el.nextElementSibling.getBoundingClientRect().top),true);
    await page.locator('#guideGroups').getByText('Documents',{exact:true}).click();
-   assert.equal(await tiles.count(),2);
+   assert.equal(await tiles.count(),3);
+   assert.deepEqual(await tiles.locator('.guide-title').allTextContents(),['Offer Letter Creation','PROJECT NEXUS','Offer Signing']);
    await page.locator('#guideSearch').fill('visa');
    assert.equal(await page.locator('#guideTools .guide-empty').isVisible(),true);
    await page.locator('#guideGroups').getByText('All tools').click();
