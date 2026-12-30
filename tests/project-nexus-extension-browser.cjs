@@ -15,14 +15,14 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-mv3-')),extension=path.resolve('public/nexus/connector');let context,server;
   try{
     const rows=[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic One',status:'0'},{id:'22345678-1234-4234-9234-123456789abc',ref:'JO00002',name:'Synthetic ليلى',status:'0'}];
-    const docs='https://dev.excp.sa:8002',pdfs=new Map(),posts=[],records=[],signedGets=[];
+    const docs='https://dev.excp.sa:8002',pdfs=new Map(),posts=[],records=[],signedGets=[],requests=[];
     for(const row of rows){const pdf=await PDFDocument.create();pdf.addPage().drawText('Synthetic offer '+row.ref);pdfs.set(row.ref,Buffer.from(await pdf.save()));}
     const signed=row=>docs+'/GenerateDocument.aspx?id='+encodeURIComponent('{'+row.id+'}')+'&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=synthetic&Time=synthetic&Sign=synthetic-'+row.ref;
     const viewer=row=>docs+'/PDFFiles/PDFFileSynthetic'+row.ref+'.pdf';
     cp.execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',path.join(dir,'key.pem'),'-out',path.join(dir,'cert.pem'),'-days','1','-subj','/CN=synthetic-nexus'],{stdio:'ignore'});
     const send=(res,status,type,body,headers={})=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store',...headers});res.end(body);};
     server=https.createServer({key:fs.readFileSync(path.join(dir,'key.pem')),cert:fs.readFileSync(path.join(dir,'cert.pem'))},async(req,res)=>{
-      const url=new URL(req.url,'https://'+req.headers.host),host=url.hostname;
+      const url=new URL(req.url,'https://'+req.headers.host),host=url.hostname;requests.push([host,url.pathname,req.method]);
       if(host==='safwahr-workspace.web.app'&&url.pathname==='/workspace'){
         return send(res,200,'text/html',`<button id="pilot">Pilot</button><button id="stage">Batch</button><pre id="report"></pre><script>const p=chrome.runtime.connect('egligjmopdjfmnebpamlbfbnedacaekd',{name:'safwat-nexus-v1'});p.onMessage.addListener(m=>{document.getElementById('report').textContent+=JSON.stringify(m)+'\\n';});p.postMessage({type:'ping'});document.getElementById('pilot').onclick=()=>p.postMessage({type:'stage',pilot:true,rows:[${JSON.stringify(rows[0])}]});document.getElementById('stage').onclick=()=>p.postMessage({type:'stage',pilot:false,rows:${JSON.stringify(rows)}});</script>`);
       }
@@ -63,6 +63,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
       await page.waitForFunction(()=>document.getElementById('report').textContent.includes('"type":"done"'),{},{timeout:100000});
       const report=(await page.locator('#report').innerText()).trim().split('\n').map(JSON.parse);
       console.log('Actual MV3 progress:',report.filter(x=>x.type==='progress'||x.type==='done').map(x=>[x.state||x.type,x.reason]));
+      if(!report.find(x=>x.type==='done').ok)console.error('Synthetic requests:',requests);
       assert.equal(report.find(x=>x.type==='done').ok,true,'Connector did not confirm actual local download');
       assert.equal(report.filter(x=>x.state==='completed').length,expected);
       assert.equal(opened.length,0,'No additional visible CRM/connector/PDF tabs permitted');

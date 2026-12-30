@@ -14,11 +14,11 @@
     return new Promise((resolve,reject)=>{
       const frame=document.createElement('iframe');
       frame.width='1400';frame.height='900';frame.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin');
-      let verified=false,started=false,finished=false,observed=null,settle=null;
-      const fail=()=>finish(Error(verified?'CRM did not generate a signed print link in the background. No visible tabs were opened.':'CRM could not verify the offer in the background. Check sign-in or CRM frame policy.'));
+      let verified=false,started=false,mainReady=false,finished=false,observed=null,settle=null,detail='No CRM frame acknowledgement';
+      const fail=()=>finish(Error(verified?'CRM did not generate a signed print link in the background. No visible tabs were opened.':'CRM could not verify the offer in the background: '+detail+'. Check sign-in or CRM frame policy.'));
       const timer=setTimeout(fail,45000),probe=setInterval(()=>{
         if(signal.aborted){finish(Error('Batch cancelled.'));return;}
-        if(frame.contentWindow&&!verified)frame.contentWindow.postMessage({type:'nexus-print-record',row},'https://dev.excp.sa:5555');
+        if(frame.contentWindow&&!verified)frame.contentWindow.postMessage({type:'nexus-print-record',row,mainReady},'https://dev.excp.sa:5555');
       },400);
       function finish(error,url){
         if(finished)return;finished=true;clearTimeout(settle);clearTimeout(timer);clearInterval(probe);window.removeEventListener('message',message);signal.removeEventListener('abort',cancel);frame.remove();
@@ -27,7 +27,9 @@
       function cancel(){finish(Error('Batch cancelled.'));}
       function message(e){
         if(e.source!==frame.contentWindow||e.origin!=='https://dev.excp.sa:5555')return;
-        if(e.data?.type==='nexus-record-ready'&&!started){started=true;frame.contentWindow.postMessage({type:'nexus-print-record',row},e.origin);}
+        if(e.data?.type==='nexus-main-ready'){mainReady=true;detail='CRM popup hook ready';}
+        if(e.data?.type==='nexus-record-ready'&&!started){started=true;detail='CRM record frame connected';}
+        if(e.data?.type==='nexus-record-wait'&&['Waiting for matching offer title','Waiting for candidate field','Candidate name differs from CSV','Waiting for Print Templates command'].includes(e.data.reason))detail=e.data.reason;
         if(e.data?.type==='nexus-record-verified'){verified=true;status(index,'printing','CRM record verified; obtaining signed document link');}
         if(e.data?.type==='nexus-signed-document'&&verified){
           const url=core.popupUrl(e.data.url,row);

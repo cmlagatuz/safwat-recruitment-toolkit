@@ -48,6 +48,7 @@ test('offscreen job cannot create visible tabs, has sandbox without popup/downlo
   assert.doesNotMatch(offscreen,/tabs\.create|windows\.create|window\.open\(/);
   assert.match(bridge,/chrome\.offscreen\.createDocument/);
   assert.equal((bridge.match(/chrome\.tabs\.create/g)||[]).length,1); // extension icon ONLY
-  assert.match(main,/parentOrigin!==\x27chrome-extension:\/\/egligjmopdjfmnebpamlbfbnedacaekd\x27/);
+  assert.match(main,/extensionOrigin='chrome-extension:\/\/egligjmopdjfmnebpamlbfbnedacaekd'/);
+  assert.match(main,/e.source!==window.parent\|\|e.origin!==extensionOrigin/);
   assert.doesNotMatch(main,/Time=|Sign=/);
 });
