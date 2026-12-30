@@ -3,14 +3,14 @@
   'use strict';
   const core=window.SafwatNexus,$=id=>document.getElementById(id);
   if(!core||!$('panel-nexus'))return;
-  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='1.2.0';
+  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.0.0';
   const auth=()=>document.body.classList.contains('ent-authenticated');
   const identity=()=>{try{return window.EntRbac?.myRecord?.uid||window.firebase?.auth?.()?.currentUser?.uid||null;}catch{return null;}};
   let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connecting=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null;
   let lastAuth=auth(),lastIdentity=identity(),lastOpen=$('panel-nexus').classList.contains('active');
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
   function message(text){$('nexusConnection').textContent=text;}
-  const remaining=()=>rows.filter(r=>selected.has(r.id)&&results.get(r.id)!=='Completed');
+  const selection=()=>rows.filter(r=>selected.has(r.id));
   const open=()=>$('panel-nexus').classList.contains('active');
   function render(){
     const counts=rows.reduce((a,r)=>(a[core.statusName(r.status)]++,a),{'Pending':0,'Rejected':0,'Other / unknown':0});
@@ -23,15 +23,15 @@
       const tr=el('tr'),td=el('td'),cb=el('input');cb.type='checkbox';cb.checked=selected.has(row.id);cb.disabled=active||!auth();cb.setAttribute('aria-label','Select '+row.ref);
       cb.addEventListener('change',()=>{if(active||!auth())return;if(cb.checked)selected.add(row.id);else selected.delete(row.id);render();});td.append(cb);tr.append(td,el('td',row.ref),el('td',row.name),el('td',core.statusName(row.status)),el('td',results.get(row.id)||'Not started'));body.append(tr);
     }
-    const eligible=remaining().length,canExport=auth()&&connected&&connectorCurrent&&!connectorBusy&&!active&&eligible>0;
+    const eligible=selection().length,canExport=auth()&&connected&&connectorCurrent&&!connectorBusy&&!active&&eligible>0;
     $('nexusRun').disabled=!canExport;$('nexusPilot').disabled=!canExport;
-    $('nexusRun').textContent=eligible?'Export '+eligible+' remaining selected PDF'+(eligible===1?'':'s'):'Export remaining selected PDFs';
+    $('nexusRun').textContent=eligible?'Export '+eligible+' selected offer'+(eligible===1?'':'s')+' as ZIP':'Export selected offers as ZIP';
     $('nexusCancel').disabled=!active;
     for(const id of ['nexusCsv','nexusSelectPending','nexusSelectNone','nexusClear'])$(id).disabled=!auth()||active;
     $('nexusConnect').disabled=!auth()||active||connecting;
-    $('nexusProgress').max=Math.max(1,sent.length);$('nexusProgress').value=sent.filter(id=>(results.get(id)||'')==='Completed').length;
-    const selectedDone=rows.filter(r=>selected.has(r.id)&&results.get(r.id)==='Completed').length;
-    $('nexusProgressText').textContent=sent.length ? $('nexusProgress').value+' / '+sent.length+' confirmed this batch; '+selectedDone+' / '+selected.size+' selected PDFs confirmed in this session.' : 'No batch started.';
+    $('nexusProgress').max=Math.max(1,sent.length);$('nexusProgress').value=sent.filter(id=>/^(PDF ready|Completed)/.test(results.get(id)||'')).length;
+    const saved=sent.filter(id=>results.get(id)==='Completed').length;
+    $('nexusProgressText').textContent=sent.length ? $('nexusProgress').value+' / '+sent.length+' PDFs prepared; '+saved+' / '+sent.length+' saved in final download.' : 'No batch started.';
   }
   function disconnect(){
     clearInterval(heartbeat);heartbeat=null;clearTimeout(handshake);handshake=null;
@@ -71,13 +71,15 @@
     try{
       const p=window.chrome.runtime.connect(connectorId,{name:'safwat-nexus-v1'});port=p;connecting=true;
       message('Automatically checking your local connector…');
-      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
+      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;if(interrupted)for(const id of sent)if(results.get(id)!=='Completed')results.set(id,'Cancelled — Final download not confirmed');try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
       p.onMessage.addListener(msg=>{
         if(port!==p||!auth()||owner!==identity())return;
-        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion,changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has an open job. Cancel or close it first.':'Connector v'+requiredVersion+' connected automatically. Ready for PDF export.');}
-        else if(msg?.type==='staged'){message('Queue sent. Confirm Start PDF export in the new connector tab.');}
-        else if(msg?.type==='progress'&&active&&Number.isInteger(msg.index)&&sent[msg.index]){const names={opening:'Opening CRM record',printing:'Opening print template',downloading:'Downloading PDF',completed:'Completed',failed:'Failed',cancelled:'Cancelled'};if(names[msg.state])results.set(sent[msg.index],names[msg.state]+(msg.state!=='completed'&&msg.reason?' — '+msg.reason:''));}
-        else if(msg?.type==='done'){active=false;message('Batch stopped or finished. Review the confirmed downloads and individual results.');}
+        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion,changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has a running job. Wait or cancel it first.':'Connector v'+requiredVersion+' connected automatically. Ready for PDF export.');}
+        else if(msg?.type==='staged'){message('Processing '+msg.count+' selected offer(s) in the background. No CRM windows will open.');}
+        else if(msg?.type==='progress'&&active&&Number.isInteger(msg.index)&&sent[msg.index]){const names={opening:'Verifying in background',printing:'Getting signed print link',downloading:'Fetching PDF',collected:'PDF ready',completed:'Completed',failed:'Failed',cancelled:'Cancelled'};if(names[msg.state])results.set(sent[msg.index],names[msg.state]+(msg.state!=='completed'&&msg.reason?' — '+msg.reason:''));}
+        else if(msg?.type==='packaging'){message('Preparing final download for '+msg.count+' offer(s)…');}
+        else if(msg?.type==='saving'){message('Saving the final file to Downloads…');}
+        else if(msg?.type==='done'){active=false;message(msg.reason||(msg.ok?'Export saved in Downloads.':'Export stopped. Review the individual results.'));}
         else if(msg?.type==='closed'||msg?.type==='error'){active=false;message(msg.reason||'Connector stopped. Check Downloads before retrying.');}
         render();
       });
@@ -90,9 +92,9 @@
   $('nexusConnect').onclick=()=>{if(auth()&&!active&&!connecting){disconnect();connect();}};
   function stage(pilot){
     if(!auth()||active||!connected||!connectorCurrent||connectorBusy||!port)return;
-    const pending=remaining(),queue=pilot?pending.slice(0,1):pending;if(!queue.length)return;
+    const picked=selection(),queue=pilot?picked.slice(0,1):picked;if(!queue.length)return;
     sent=queue.map(r=>r.id);for(const r of queue)results.set(r.id,'Queued');active=true;
-    try{port.postMessage({type:'stage',rows:core.validate(queue)});message('Sending selected offer queue to local connector…');}
+    try{port.postMessage({type:'stage',pilot,rows:core.validate(queue)});message('Sending selected offer queue to local connector…');}
     catch{active=false;message('Unable to send the queue. Reconnect the connector.');}
     render();
   }

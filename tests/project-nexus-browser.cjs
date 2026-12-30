@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
       window.__connectorMessages=[];window.__connectorConnections=0;
-      window.__installMockConnector=(version='1.2.0')=>{
+      window.__installMockConnector=(version='2.0.0')=>{
         window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
@@ -50,14 +50,16 @@ const assert=require('node:assert/strict');
     const staged=await page.evaluate(()=>window.__connectorMessages.find(m=>m.type==='stage'));
     assert.deepEqual(staged.rows,[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic, One',status:'0'}]);
     await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'done'});});
-    assert.equal(await page.locator('#nexusProgress').getAttribute('value'),'1');assert.match(await page.locator('#nexusProgressText').innerText(),/1 \/ 2 selected PDFs confirmed/);
-    assert.match(await page.locator('#nexusRun').innerText(),/Export 1 remaining/);
+    assert.equal(await page.locator('#nexusProgress').getAttribute('value'),'1');assert.match(await page.locator('#nexusProgressText').innerText(),/1 \/ 1 saved in final download/);
+    assert.match(await page.locator('#nexusRun').innerText(),/Export 2 selected offers as ZIP/);
     await page.locator('#nexusRun').click();
     const remaining=await page.evaluate(()=>window.__connectorMessages.filter(m=>m.type==='stage').at(-1));
-    assert.deepEqual(remaining.rows,[{id:'32345678-1234-4234-9234-123456789abc',ref:'JO00003',name:'Synthetic Three',status:'0'}]);
-    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'done'});});
-    assert.match(await page.locator('#nexusProgressText').innerText(),/2 \/ 2 selected PDFs confirmed/);
-    assert.ok(await page.locator('#nexusRun').isDisabled());
+    assert.equal(remaining.pilot,false);assert.deepEqual(remaining.rows.map(r=>r.ref),['JO00001','JO00003']);
+    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'collected'});window.__nexusEmit({type:'progress',index:1,state:'collected'});});
+    assert.match(await page.locator('#nexusProgressText').innerText(),/2 \/ 2 PDFs prepared; 0 \/ 2 saved/);
+    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'progress',index:1,state:'completed'});window.__nexusEmit({type:'done',ok:true});});
+    assert.match(await page.locator('#nexusProgressText').innerText(),/2 \/ 2 saved in final download/);
+    assert.ok(await page.locator('#nexusRun').isEnabled());
     // Explicitly selected rejected rows remain possible, and cancellation works.
     await page.locator('#nexusRows input[aria-label="Select JO00002"]').check();
     await page.locator('#nexusRun').click();await page.locator('#nexusCancel').click();
@@ -93,6 +95,27 @@ const assert=require('node:assert/strict');
     response='html';await assert.rejects(popup.evaluate(url=>window.SafwatNexusViewer(url),viewer),/instead of a PDF/);assert.equal(gets,2);
     response='corrupt';await assert.rejects(popup.evaluate(url=>window.SafwatNexusViewer(url),viewer),/not a complete PDF/);assert.equal(gets,3);
     await popup.close();console.log('PROJECT NEXUS: Chromium generated PDF retrieval, original bytes and fail-closed responses passed.');
+    const direct=await browser.newPage(),row={id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic One',status:'0'};
+    let formMode='valid',postCount=0;
+    await direct.route('**/*',async route=>{
+      const req=route.request();
+      if(req.url()===signed){
+        if(req.method()==='POST'){
+          postCount++;
+          const values=new URLSearchParams(req.postData());
+          assert.equal(values.get('__VIEWSTATE'),'state');assert.equal(values.get('template'),'job');assert.equal(values.get('download'),'Download');assert.equal(values.has('word'),false);
+          return route.fulfill({contentType:'text/html',body:'<script>window.location.href="'+viewer+'";</script>'});
+        }
+        return route.fulfill({contentType:'text/html',body:'<form method="post"><input type="hidden" name="__VIEWSTATE" value="state"><select name="template" id="MainContent_ddlSysDocs"><option value="job">Job Offer Template</option></select><input type="checkbox" name="word" id="MainContent_chkWord" '+(formMode==='word'?'checked':'')+'><input type="submit" name="download" id="MainContent_btnDownload" value="Download"></form>'});
+      }
+      if(req.url()===viewer)return route.fulfill({contentType:'application/pdf',body:'%PDF-1.4\nOfficial synthetic bytes\n%%EOF'});
+      return route.abort();
+    });
+    await direct.goto(signed);await direct.addScriptTag({path:'public/nexus/connector/core.js'});await direct.addScriptTag({path:'public/nexus/connector/print.js'});
+    const val=await direct.evaluate(async ({signed,row})=>await (await window.SafwatNexusPrint(signed,row,window.SafwatNexus)).text(),{signed,row});
+    assert.equal(val,'%PDF-1.4\nOfficial synthetic bytes\n%%EOF');assert.equal(postCount,1);
+    formMode='word';await assert.rejects(direct.evaluate(({signed,row})=>window.SafwatNexusPrint(signed,row,window.SafwatNexus),{signed,row}),/template or download form changed/);assert.equal(postCount,1);
+    await direct.close();console.log('PROJECT NEXUS: direct signed-form submission and original bytes verified; unsafe Word selection rejected without POST.');
   } finally {await browser.close();}
   require('node:child_process').execFileSync(process.execPath,['tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
 })().catch(e=>{console.error(e);process.exit(1);});

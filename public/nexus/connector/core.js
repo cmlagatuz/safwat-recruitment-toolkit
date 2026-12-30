@@ -39,7 +39,7 @@
     return u.href;
   }
   function popupUrl(url,row){
-    try{const u=new URL(url);return u.origin==='https://dev.excp.sa:8002'&&u.pathname.toLowerCase()==='/generatedocument.aspx'&&u.searchParams.get('typename')==='new_joboffer'&&idOf(u.searchParams.get('id'))===row.id&&u.searchParams.get('Time')&&u.searchParams.get('Sign')?u.href:null;}catch{return null;}
+    try{const u=new URL(url);return u.origin==='https://dev.excp.sa:8002'&&u.pathname.toLowerCase()==='/generatedocument.aspx'&&!u.username&&!u.password&&!u.hash&&['id','typename','Time','Sign'].every(k=>u.searchParams.getAll(k).length===1)&&u.searchParams.get('typename')==='new_joboffer'&&idOf(u.searchParams.get('id'))===row.id&&u.searchParams.get('Time')&&u.searchParams.get('Sign')?u.href:null;}catch{return null;}
   }
   function viewerUrl(url){
     try{const u=new URL(url);return u.origin==='https://dev.excp.sa:8002'&&/^\/PDFFiles\/PDFFile[A-Za-z0-9_-]{1,200}\.pdf$/i.test(u.pathname)&&!u.search&&!u.username&&!u.password?(u.hash='',u.href):null;}catch{return null;}

@@ -493,9 +493,9 @@
         <div class="nx-stat"><span>Imported</span><strong id="nexusTotal">0</strong></div><div class="nx-stat"><span>Pending</span><strong id="nexusPending">0</strong></div><div class="nx-stat"><span>Rejected</span><strong id="nexusRejected">0</strong></div><div class="nx-stat"><span>Selected</span><strong id="nexusSelected">0</strong></div>
       </div>
       <div class="card">
-        <h3>Connect to CRM</h3><p class="hint">Sign in to the CRM in the same desktop Edge or Chrome browser. The local connector uses that session to open each record and request its official PDF. It does not collect credentials.</p>
-        <div class="btnrow"><a class="nx-download" href="https://dev.excp.sa:5555/Safwat/main.aspx" target="_blank" rel="noopener noreferrer">Open CRM ↗</a><a class="nx-download" href="/nexus/project-nexus-connector.zip?v=1.2.0" download>Download connector v1.2.0 (.zip)</a><button type="button" id="nexusConnect" class="secondary">Check connection</button></div>
-        <details><summary>Connector setup or update (Edge or Chrome)</summary><ol><li>Download and extract the connector ZIP.</li><li>In your browser, open <code>edge://extensions</code> or <code>chrome://extensions</code>, enable Developer mode if permitted by your company's IT policy, then choose Load unpacked and select the extracted connector folder containing manifest.json.</li><li>For an update, extract the new ZIP into the existing connector folder, click Reload for PROJECT NEXUS on the Extensions page, then click Check connection here. Keep the CRM signed in and reload this Workspace if needed. The connector is detected automatically when you open PROJECT NEXUS. A separate connector tab will ask you to confirm the export.</li></ol><p class="hint">If your company blocks unpacked extensions, ask IT to approve the connector. Do not bypass the restriction.</p></details>
+        <h3>Connect to CRM</h3><p class="hint">Sign in to the CRM in the same desktop Edge or Chrome browser. The local connector uses your existing session to request official PDFs in a hidden processing page. It does not collect credentials or open visible CRM tabs.</p>
+        <div class="btnrow"><a class="nx-download" href="https://dev.excp.sa:5555/Safwat/main.aspx" target="_blank" rel="noopener noreferrer">Open CRM ↗</a><a class="nx-download" href="/nexus/project-nexus-connector.zip?v=2.0.0" download>Download connector v2.0.0 (.zip)</a><button type="button" id="nexusConnect" class="secondary">Check connection</button></div>
+        <details><summary>Connector setup or update (Edge or Chrome)</summary><ol><li>Download and extract the connector ZIP.</li><li>In your browser, open <code>edge://extensions</code> or <code>chrome://extensions</code>, enable Developer mode if permitted by your company's IT policy, then choose Load unpacked and select the extracted connector folder containing manifest.json.</li><li>For an update, extract the new ZIP into the existing connector folder, click Reload for PROJECT NEXUS on the Extensions page, then click Check connection here. Keep the CRM signed in and reload this Workspace if needed. The connector is detected automatically when you open PROJECT NEXUS. The updated version uses the browser’s offscreen processing permission so no export tabs or windows open.</li></ol><p class="hint">If your company blocks unpacked extensions, ask IT to approve the connector. Do not bypass the restriction.</p></details>
         <p id="nexusConnection" role="status">Connector not connected.</p>
       </div>
       <div class="card">
@@ -505,8 +505,8 @@
         <div class="nx-table"><table><thead><tr><th>Pick</th><th>Offer number</th><th>Candidate</th><th>Contract status</th><th>Export result</th></tr></thead><tbody id="nexusRows"></tbody></table></div>
       </div>
       <div class="card">
-        <h3>Export selected PDFs</h3><p class="hint">One official PDF per selected offer, saved to the browser Downloads folder under PROJECT NEXUS, named <strong>JO-number - Candidate Name.pdf</strong>. Use Test first selected PDF for a pilot. Confirmed PDFs are excluded from later exports during this session. Keep the Workspace and connector tab open. The batch stops when a record or download cannot be verified to avoid mislabeling files.</p>
-        <div class="btnrow"><button type="button" id="nexusPilot" class="secondary" disabled>Test first selected PDF</button><button type="button" id="nexusRun" disabled>Export remaining selected PDFs</button><button type="button" id="nexusCancel" class="secondary" disabled>Cancel batch</button><button type="button" id="nexusClear" class="secondary">Clear</button></div>
+        <h3>Export offer letters</h3><p class="hint">Get one ZIP containing all selected official PDFs, each named <strong>JO-number - Candidate Name.pdf</strong>. Test the first selected PDF before the full batch. Keep the Workspace and CRM session open; no additional tabs will open. If the CRM cannot verify an offer in the background, the export stops and no incomplete ZIP is saved.</p>
+        <div class="btnrow"><button type="button" id="nexusPilot" class="secondary" disabled>Test first selected PDF</button><button type="button" id="nexusRun" disabled>Export selected offers as ZIP</button><button type="button" id="nexusCancel" class="secondary" disabled>Cancel batch</button><button type="button" id="nexusClear" class="secondary">Clear</button></div>
         <progress id="nexusProgress" max="1" value="0" aria-label="Confirmed PDF export progress"></progress><p id="nexusProgressText" role="status">No batch started.</p>
       </div>
     </section>
@@ -1651,7 +1651,7 @@
 <script src="/js/document-workspace.js"></script>
 <link rel="stylesheet" href="/css/project-nexus.css?v=1">
 <script src="/js/project-nexus-core.js?v=1"></script>
-<script src="/js/project-nexus.js?v=4"></script>
+<script src="/js/project-nexus.js?v=5"></script>
 <link rel="stylesheet" href="/css/pdf-utilities.css">
 <script src="/js/pdf-utilities-core.js"></script>
 <script src="/js/pdf-utilities.js"></script>
