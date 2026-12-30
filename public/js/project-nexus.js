@@ -6,7 +6,7 @@
   const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.0.1';
   const auth=()=>document.body.classList.contains('ent-authenticated');
   const identity=()=>{try{return window.EntRbac?.myRecord?.uid||window.firebase?.auth?.()?.currentUser?.uid||null;}catch{return null;}};
-  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connecting=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null;
+  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connecting=false,active=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null,jobWatchdog=null;
   let lastAuth=auth(),lastIdentity=identity(),lastOpen=$('panel-nexus').classList.contains('active');
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
   function message(text){$('nexusConnection').textContent=text;}
@@ -33,7 +33,25 @@
     const saved=sent.filter(id=>results.get(id)==='Completed').length;
     $('nexusProgressText').textContent=sent.length ? $('nexusProgress').value+' / '+sent.length+' PDFs prepared; '+saved+' / '+sent.length+' saved in final download.' : 'No batch started.';
   }
+  function clearJobWatchdog(){clearTimeout(jobWatchdog);jobWatchdog=null;}
+  function markUnfinished(reason,prefix='Failed'){
+    for(const id of sent){
+      const result=results.get(id)||'';
+      if(result!=='Completed'&&!/^(Failed|Cancelled)(?: —|$)/.test(result))results.set(id,prefix+' — '+reason);
+    }
+  }
+  function watchJob(ms,phase){
+    clearJobWatchdog();
+    const currentPort=port;
+    jobWatchdog=setTimeout(()=>{
+      if(!active||port!==currentPort)return;
+      const reason=phase==='queue'?'Connector did not acknowledge the queue.':'Connector stopped reporting progress.';
+      markUnfinished(reason);
+      disconnect();message(reason+' Check Downloads before reconnecting and retrying. Your CSV remains imported.');render();
+    },ms);
+  }
   function disconnect(){
+    clearJobWatchdog();
     clearInterval(heartbeat);heartbeat=null;clearTimeout(handshake);handshake=null;
     const p=port;port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;
     if(p){try{p.postMessage({type:'cancel'});p.disconnect();}catch{}}
@@ -71,21 +89,21 @@
     try{
       const p=window.chrome.runtime.connect(connectorId,{name:'safwat-nexus-v1'});port=p;connecting=true;
       message('Automatically checking your local connector…');
-      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;if(interrupted)for(const id of sent)if(results.get(id)!=='Completed')results.set(id,'Cancelled — Final download not confirmed');try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
+      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;if(interrupted)markUnfinished('Final download not confirmed','Cancelled');clearJobWatchdog();try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
       p.onMessage.addListener(msg=>{
         if(port!==p||!auth()||owner!==identity())return;
         if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion,changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has a running job. Wait or cancel it first.':'Connector v'+requiredVersion+' connected automatically. Ready for PDF export.');}
-        else if(msg?.type==='staged'){message('Processing '+msg.count+' selected offer(s) in the background. No CRM windows will open.');}
-        else if(msg?.type==='progress'&&active&&Number.isInteger(msg.index)&&sent[msg.index]){const names={opening:'Verifying in background',printing:'Getting signed print link',downloading:'Fetching PDF',collected:'PDF ready',completed:'Completed',failed:'Failed',cancelled:'Cancelled'};if(names[msg.state])results.set(sent[msg.index],names[msg.state]+(msg.state!=='completed'&&msg.reason?' — '+msg.reason:''));}
-        else if(msg?.type==='packaging'){message('Preparing final download for '+msg.count+' offer(s)…');}
-        else if(msg?.type==='saving'){message('Saving the final file to Downloads…');}
-        else if(msg?.type==='done'){active=false;message(msg.reason||(msg.ok?'Export saved in Downloads.':'Export stopped. Review the individual results.'));}
-        else if(msg?.type==='closed'||msg?.type==='error'){active=false;message(msg.reason||'Connector stopped. Check Downloads before retrying.');}
+        else if(msg?.type==='staged'&&active){watchJob(240000,'progress');message('Processing '+msg.count+' selected offer(s) in the background. No CRM windows will open.');}
+        else if(msg?.type==='progress'&&active&&Number.isInteger(msg.index)&&sent[msg.index]){const names={opening:'Verifying in background',printing:'Getting signed print link',downloading:'Fetching PDF',collected:'PDF ready',completed:'Completed',failed:'Failed',cancelled:'Cancelled'};if(names[msg.state]){results.set(sent[msg.index],names[msg.state]+(msg.state!=='completed'&&msg.reason?' — '+msg.reason:''));watchJob(240000,'progress');}}
+        else if(msg?.type==='packaging'&&active){watchJob(240000,'progress');message('Preparing final download for '+msg.count+' offer(s)…');}
+        else if(msg?.type==='saving'&&active){watchJob(120000,'progress');message('Saving the final file to Downloads…');}
+        else if(msg?.type==='done'){clearJobWatchdog();if(active&&msg.ok===false)markUnfinished(msg.reason||'Final download not confirmed');active=false;message(msg.reason||(msg.ok?'Export saved in Downloads.':'Export stopped. Review the individual results.'));}
+        else if(msg?.type==='closed'||msg?.type==='error'){clearJobWatchdog();const reason=msg.reason||'Connector stopped. Check Downloads before retrying.';if(active)markUnfinished(reason);active=false;message(reason);}
         render();
       });
       handshake=setTimeout(()=>{if(port!==p||connected)return;disconnect();message('Connector did not respond. Check its installation and click Check connection. You can import your CSV now.');render();},5000);
       p.postMessage({type:'ping'});
-      heartbeat=setInterval(()=>{if(!auth()||owner!==identity()){reset();return;}if(port===p)try{p.postMessage({type:'ping'});}catch{disconnect();render();}},10000);
+      heartbeat=setInterval(()=>{if(!auth()||owner!==identity()){reset();return;}if(port===p)try{p.postMessage({type:'ping'});}catch{if(active)markUnfinished('Connector disconnected. Check Downloads before retrying.');disconnect();render();}},10000);
     }catch{disconnect();message('Could not connect. Install or reload the local connector. You can import your CSV now.');}
     render();
   }
@@ -94,12 +112,12 @@
     if(!auth()||active||!connected||!connectorCurrent||connectorBusy||!port)return;
     const picked=selection(),queue=pilot?picked.slice(0,1):picked;if(!queue.length)return;
     sent=queue.map(r=>r.id);for(const r of queue)results.set(r.id,'Queued');active=true;
-    try{port.postMessage({type:'stage',pilot,rows:core.validate(queue)});message('Sending selected offer queue to local connector…');}
-    catch{active=false;message('Unable to send the queue. Reconnect the connector.');}
+    try{watchJob(15000,'queue');port.postMessage({type:'stage',pilot,rows:core.validate(queue)});message('Sending selected offer queue to local connector…');}
+    catch{clearJobWatchdog();active=false;markUnfinished('Unable to send the queue. Reconnect the connector.');message('Unable to send the queue. Reconnect the connector.');}
     render();
   }
   $('nexusPilot').onclick=()=>stage(true);$('nexusRun').onclick=()=>stage(false);
-  $('nexusCancel').onclick=()=>{if(!active||!port)return;try{port.postMessage({type:'cancel'});message('Cancellation requested. A download already started may still finish.');}catch{disconnect();render();}};
+  $('nexusCancel').onclick=()=>{if(!active||!port)return;try{port.postMessage({type:'cancel'});watchJob(30000,'progress');message('Cancellation requested. A download already started may still finish.');}catch{if(active)markUnfinished('Final download not confirmed','Cancelled');disconnect();render();}};
   // The shell starts locked and approves access asynchronously. Reconcile controls
   // on BOTH approval and revocation, including restoring an authenticated session.
   function syncSession(){

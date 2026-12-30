@@ -18,6 +18,11 @@ A request in the Safwat Toolkit project to check, fix, enhance, or upgrade “th
 
 ## Project notes
 
+### PROJECT NEXUS — queue acknowledgement diagnostics (unreleased branch)
+- Live single-offer pilot showed a row remaining Queued. Source inspection confirms a stage rejection only changed the connection message and left the row label Queued. A new watchdog bounds unacknowledged stages (15 seconds) and stalled progress, preserves the imported CSV, marks unfinished rows with the actual reason, cancels/disconnects on timeout and never claims a download without confirmation. Synthetic browser coverage includes rejected and silent stages.
+- Owner reported the connection message requesting an idle signed-in CRM tab, confirming stage rejection before CRM navigation. Pilot R2 (stored outside public/) remembers explicit nomination using extension-only session storage, valid for 30 minutes and consumed once, and reports stage errors as row failures before the connection error. It remains single-PDF only; no guessed signatures or additional visible tabs. Tests simulate service-worker restart, rejection and stale/incorrect designation.
+- The temporary existing-tab single-offer pilot and production live CRM export remain unverified; do not merge or deploy the production batch on the basis of this queue display fix.
+
 
 ### 2026-12-30 — PROJECT NEXUS live background identity repair (v2.0.1)
 - Owner's live v2.0.0 two-offer export stopped on “Waiting for matching offer title,” before signed-link generation, zero saved. In the real signed-in CRM, the opened offer initially retained the preceding Visa view browser title even while the read-only Job Offer form/navigation was displayed. Verified that the exact live Offer No. control is `#contentIFrame0 → #new_number_i` (input.value, not HTML value attribute), and candidate field `#new_englishname_i`.

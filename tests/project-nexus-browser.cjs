@@ -15,9 +15,9 @@ const assert=require('node:assert/strict');
       document.documentElement.removeAttribute('data-sf-start');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
-      window.__connectorMessages=[];window.__connectorConnections=0;
+      window.__connectorMessages=[];window.__connectorConnections=0;window.__nexusStageMode='accept';
       window.__installMockConnector=(version='2.0.1')=>{
-        window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
+        window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage'&&window.__nexusStageMode==='accept')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));if(m.type==='stage'&&window.__nexusStageMode==='reject')queueMicrotask(()=>window.__nexusEmit({type:'error',reason:'Designate a CRM tab for the pilot.'}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
     await page.addScriptTag({path:require.resolve('papaparse/papaparse.js')});
@@ -52,6 +52,23 @@ const assert=require('node:assert/strict');
     await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'done'});});
     assert.equal(await page.locator('#nexusProgress').getAttribute('value'),'1');assert.match(await page.locator('#nexusProgressText').innerText(),/1 \/ 1 saved in final download/);
     assert.match(await page.locator('#nexusRun').innerText(),/Export 2 selected offers as ZIP/);
+    // Rejected stages must not remain Queued. The imported CSV remains intact.
+    await page.evaluate(()=>window.__nexusStageMode='reject');
+    await page.locator('#nexusPilot').click();
+    await page.waitForFunction(()=>document.getElementById('nexusRows').textContent.includes('Failed — Designate a CRM tab for the pilot.'));
+    assert.ok(await page.locator('#nexusPilot').isEnabled());
+    assert.equal(await page.locator('#nexusTotal').innerText(),'3');
+    // A missing acknowledgement cannot strand the queue indefinitely.
+    await page.clock.install();
+    await page.evaluate(()=>window.__nexusStageMode='silent');
+    await page.locator('#nexusPilot').click();
+    await page.clock.fastForward(16000);
+    await page.waitForFunction(()=>document.getElementById('nexusRows').textContent.includes('Failed — Connector did not acknowledge the queue.'));
+    assert.ok(await page.locator('#nexusPilot').isDisabled());
+    assert.equal(await page.locator('#nexusTotal').innerText(),'3');
+    await page.evaluate(()=>window.__nexusStageMode='accept');
+    await page.locator('#nexusConnect').click();
+    await page.waitForFunction(()=>!document.getElementById('nexusPilot').disabled);
     await page.locator('#nexusRun').click();
     const remaining=await page.evaluate(()=>window.__connectorMessages.filter(m=>m.type==='stage').at(-1));
     assert.equal(remaining.pilot,false);assert.deepEqual(remaining.rows.map(r=>r.ref),['JO00001','JO00003']);
