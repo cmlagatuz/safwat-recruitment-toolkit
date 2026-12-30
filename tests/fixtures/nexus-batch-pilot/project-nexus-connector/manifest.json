@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "PROJECT NEXUS \u2014 BATCH ACCEPTANCE PILOT",
   "version": "2.0.1",
-  "description": "Proven AUTO official PDF path; two-offer ZIP gate before up to 110 pending offers.",
+  "description": "Native CRM signed or session link, only via verified fresh print command; successful two-offer ZIP gates full batch.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsou8C6WDmJn5E8a06QKMyyV4i0RA5sS9pFCDPtGfe2+CM4KElSVeuMFc2ymPt1+CJhIqVjhin3WZwwQ0CX+DblGxncd1tsBcX1hODKvBC4B4CuTZM+oN2UGXu6gaLPQr2QedgkkPmL6f7FD90CIRoRcXYnH8hpLCcR1Zv36mEuTZEAs3DFZz9gGY3r65CSbYfK3AISNVs+ugeYkw89gIR6HouklmU4Zf2aNkL48nNdQK14+f6ivq/lKH2Ve1njCOyt6FlzP5vqMwOb3trRMU9ru2Ahpx8TOxgLBnlOkbMFWegWc0eCZIDV7VTxv3F15Sdee7qSz+10IysQvBLGPgkQIDAQAB",
   "permissions": [
     "offscreen",
@@ -25,5 +25,5 @@
   "action": {
     "default_title": "NEXUS AUTO \u2014 designate idle CRM tab"
   },
-  "version_name": "2.0.3 batch acceptance pilot"
+  "version_name": "2.0.4 native-link batch acceptance"
 }

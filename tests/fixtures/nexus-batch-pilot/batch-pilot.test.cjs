@@ -4,12 +4,12 @@ const source=fs.readFileSync(path.join(__dirname,'project-nexus-connector/bridge
 const row={id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic Candidate',status:'0'};
 const uid='22345678-1234-4234-9234-123456789abc',other='32345678-1234-4234-9234-123456789abc';
 const raw='https://dev.excp.sa:8002/GenerateDocument.aspx?id={'+row.id+'}&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID={'+uid+'}&Time='+Date.now()+'&Sign=synthetic';
-const url=new URL(raw).href,workspaceUrl='https://safwahr-workspace.web.app/workspace',extension='chrome-extension://synthetic/',startUrl='https://dev.excp.sa:5555/Safwat/main.aspx#list';
+const url=new URL(raw).href,sessionUrl=url.replace(/&Time=.*$/,''),workspaceUrl='https://safwahr-workspace.web.app/workspace',extension='chrome-extension://synthetic/',startUrl='https://dev.excp.sa:5555/Safwat/main.aspx#list';
 function event(){const listeners=[];return {addListener(fn){listeners.push(fn);},async fire(...a){await Promise.all(listeners.map(fn=>fn(...a)));}};}
 function makePort(name,sender){return {name,sender,messages:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.messages.push(m);},disconnect(){}};}
-function boot(shared,tab,links=[],failure=false){
+function boot(shared,tab,links=[],failure=false,nativeSession=false){
   const external=event(),internal=event(),click=event(),updated=event(),removed=event();let bg,opens=0,badge='',calls=0,queries=0;
-  const runner=job=>({async run(row,verified){calls++;verified('Native command');if(failure)throw Error('Native link not returned');return url.replace('12345678-1234-4234-9234-123456789abc',row.id);},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
+  const runner=job=>({async run(row,verified){calls++;verified('Native command');if(failure)throw Error('Native link not returned');return (nativeSession?sessionUrl:url).replace('12345678-1234-4234-9234-123456789abc',row.id);},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
   const chrome={
     runtime:{onConnectExternal:external,onConnect:internal,getURL:x=>extension+x,getManifest:()=>({version:'2.0.1'})},
     storage:{session:{async get(key){return {[key]:shared[key]};},async set(values){Object.assign(shared,values);},async remove(key){delete shared[key];}}},
@@ -30,7 +30,7 @@ test('QUICK needs no toolbar designation; one fresh matching open link goes to t
 });
 test('QUICK refuses stale, other-record, and ambiguous fresh native links',async()=>{
  const stale=url.replace(/Time=\d+/,'Time='+String(Date.now()-360000)),wrong=url.replace(row.id,other);
- for(const links of [[],[stale],[wrong],[url,url.replace('Sign=synthetic','Sign=other')]]){
+ for(const links of [[],[stale],[wrong],[sessionUrl],[url,url.replace('Sign=synthetic','Sign=other')]]){
    const b=boot({},tab,links);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:true,rows:[row]});assert.equal(b.p.messages[0].state,'failed');assert.equal(b.opens,0);
  }
 });
@@ -125,4 +125,44 @@ test('matching record inputs alone do not authorize native print while its docum
  assert.match((await runner.inspectAndPrint(row,true)).reason,/complete loading/);form.readyState='complete';disabled=true;
  assert.match((await runner.inspectAndPrint(row,true)).reason,/become enabled/);assert.equal(clicks,0);
  disabled=false;assert.equal((await runner.inspectAndPrint(row,false)).ready,true);
+});
+test('only the AUTO command may pass an exact five-field native session link',async()=>{
+ assert.equal(core.popupUrl(sessionUrl,row),null);assert.equal(signedPage.forRow(sessionUrl,row),null);assert.equal(signedPage.freshForRow(sessionUrl,row),null);
+ assert.equal(core.popupUrl(sessionUrl,row,true),sessionUrl);assert.equal(signedPage.nativeForRow(sessionUrl,row),sessionUrl);
+ for(const bad of [sessionUrl+'&Time=1234567890123',sessionUrl+'&Sign=synthetic',sessionUrl+'&extra=1',sessionUrl+'&id='+row.id,sessionUrl.replace(row.id,other),sessionUrl.replace('Safwat','Other'),sessionUrl.replace(uid,'not-a-guid'),sessionUrl.replace(':8002',':5555')]){
+  assert.equal(core.popupUrl(bad,row,true),null);assert.equal(signedPage.nativeForRow(bad,row),null);
+ }
+ const shared={},idle={...tab},a=boot(shared,idle);await a.click();idle.active=false;
+ const b=boot(shared,idle,[sessionUrl],false,true);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2]});
+ await b.bg.onMessage.fire({type:'request-signed',index:0});await new Promise(r=>setTimeout(r,0));
+ const captured=b.bg.messages.find(m=>m.type==='signed');assert.equal(captured.url,sessionUrl);assert.equal(captured.native,true);
+ assert.equal(b.queries,0);assert.ok(!JSON.stringify(b.p.messages).includes('GenerateDocument.aspx'));
+});
+test('native Print Templates captures the observed five-field link and rejects incomplete signature or wrong record',async()=>{
+ const current=new URL(core.recordUrl(row)),original=()=>{throw Error('Unexpected real window');};
+ const window={location:current,open:original,frames:[]},listeners=new Set();let nativeLink=sessionUrl,clicks=0;
+ const anchor={getAttribute(){return null;},closest(){return null;},contains:e=>e===anchor,click(){clicks++;for(const cb of listeners)cb({target:anchor});window.open(nativeLink);}};
+ const doc={readyState:'complete',hidden:true,addEventListener(t,fn){listeners.add(fn);},removeEventListener(t,fn){listeners.delete(fn);},getElementById:id=>id==='contentIFrame0'?{contentDocument:{readyState:'complete',getElementById:id=>({value:id==='new_number_i'?row.ref:row.name})}}:{querySelector:()=>anchor}};
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{window,document:doc,location:current,Date,URL,setTimeout});
+ assert.equal((await runner.inspectAndPrint(row,true)).url,sessionUrl);
+ nativeLink=sessionUrl+'&Time=1234567890123';assert.match((await runner.inspectAndPrint(row,true)).reason,/unexpected parameters/);
+ nativeLink=sessionUrl.replace(row.id,other);assert.match((await runner.inspectAndPrint(row,true)).reason,/record or organization mismatch/);
+ assert.equal(window.open,original);assert.equal(clicks,3);assert.equal(listeners.size,0);
+});
+test('both exact native form variants preserve PDF bytes and ZIP filenames; unproved links and wrong forms fail before POST',async()=>{
+ const printSource=fs.readFileSync(path.join(__dirname,'project-nexus-connector/print.js'),'utf8'),zip=require('./project-nexus-connector/zip.js'),JSZip=require('jszip');
+ let formUrl='',wrongAction=false,requests=[],posts=0;
+ const f={method:'post',enctype:'application/x-www-form-urlencoded',getAttribute:n=>n==='action'?(wrongAction?formUrl.replace(uid,other):formUrl):null};
+ const s={form:f,name:'template',value:'job',selectedOptions:[{text:'Job Offer Template'}],options:[{text:'Job Offer Template'}]},w={form:f,checked:false},b={form:f,name:'download',type:'submit',hasAttribute(){return false;}};
+ class Parser{parseFromString(){return {getElementById:id=>({MainContent_ddlSysDocs:s,MainContent_chkWord:w,MainContent_btnDownload:b})[id]};}}
+ class Form{constructor(form,submitter){assert.equal(form,f);assert.equal(submitter,b);return [['__VIEWSTATE','state'],['template','job'],['download','Download']];}}
+ const print=vm.runInNewContext(printSource+'\nSafwatNexusPrint',{URL,URLSearchParams,Blob,AbortSignal,DOMParser:Parser,FormData:Form,fetch:()=>{throw Error('No real fetch');}});
+ const response=(url,body,mime)=>({url,ok:true,headers:new Headers({'content-type':mime}),body:new Blob([body]).stream()});
+ const fake=async(raw,opts)=>{requests.push(raw);if(opts.method==='POST'){posts++;assert.equal(opts.body.get('__VIEWSTATE'),'state');assert.equal(opts.body.get('template'),'job');return response('https://dev.excp.sa:8002/PDFFiles/PDFFileSynthetic'+posts+'.pdf','%PDF-1.4\nSynthetic '+posts+'\n%%EOF','application/pdf');}formUrl=raw;return response(raw,'form','text/html');};
+ await assert.rejects(print(sessionUrl,row,core,undefined,fake),/not valid/);assert.equal(requests.length,0);
+ const a=await print(url,row,core,undefined,fake),next=sessionUrl.replace(row.id,r2.id),bpdf=await print(next,r2,core,undefined,fake,true);
+ assert.equal(posts,2);assert.equal(await a.text(),'%PDF-1.4\nSynthetic 1\n%%EOF');assert.equal(await bpdf.text(),'%PDF-1.4\nSynthetic 2\n%%EOF');
+ const archive=await zip([{name:core.filename(row),blob:a},{name:core.filename(r2),blob:bpdf}]),extracted=await JSZip.loadAsync(await archive.arrayBuffer(),{checkCRC32:true});
+ assert.deepEqual(Object.keys(extracted.files),[core.filename(row),core.filename(r2)]);assert.equal(await extracted.file(core.filename(r2)).async('string'),await bpdf.text());
+ wrongAction=true;await assert.rejects(print(next,r2,core,undefined,fake,true),/did not preserve/);assert.equal(posts,2);
 });

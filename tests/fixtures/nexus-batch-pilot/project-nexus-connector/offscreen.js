@@ -16,7 +16,7 @@
       const timer=setTimeout(()=>finish(Error('CRM pilot did not return a signed link.')),90000);
       function finish(error,url){if(done)return;done=true;clearTimeout(timer);port.onMessage.removeListener(message);signal.removeEventListener('abort',cancel);if(error)reject(error);else resolve(url);}
       function cancel(){finish(Error('Pilot cancelled.'));}
-      function message(m){if(m?.type!=='signed'||m.index!==index)return;if(m.error)return finish(Error(m.error));const url=core.popupUrl(m.url,row);if(!url)return finish(Error('CRM did not return a verified signed link.'));finish(null,url);}
+      function message(m){if(m?.type!=='signed'||m.index!==index)return;if(m.error)return finish(Error(m.error));const native=m.native===true,url=core.popupUrl(m.url,row,native);if(!url)return finish(Error('CRM did not return a verified native link.'));finish(null,{url,native});}
       port.onMessage.addListener(message);signal.addEventListener('abort',cancel,{once:true});send({type:'request-signed',index});
     });
   }
@@ -27,7 +27,7 @@
         check();const row=rows[index];status(index,'opening','Verifying authorized CRM link source');
         const link=await getSigned(row,index);check();
         status(index,'downloading','Requesting official PDF directly');
-        const blob=await SafwatNexusPrint(link,row,core,signal);check();total+=blob.size;
+        const blob=await SafwatNexusPrint(link.url,row,core,signal,undefined,link.native);check();total+=blob.size;
         if(total>SafwatNexusZip.MAX_BYTES)throw Error('Selected PDFs exceed the 180 MB local ZIP limit. Select a smaller batch.');
         entries.push({name:core.filename(row),blob});status(index,'collected','Verified PDF; waiting for final download');
       }

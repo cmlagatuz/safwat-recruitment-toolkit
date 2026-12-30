@@ -3,6 +3,9 @@ The existing QUICK EXPORT AUTO path successfully downloaded one official
 PDF from the live CRM without creating a visible tab. Native Print Templates
 capture, verified PDF fetching and ZIP byte handling are retained.
 This connector is still awaiting live two-offer and 110-offer acceptance.
+The diagnostic confirmed the CRM also emits a five-parameter native session
+link. Accept it only from the exact newly invoked native command, verify
+its original form/server response, and never construct or reuse it.
 
 1. Replace the previously unpacked pilot with this extracted folder; Edge
    Extensions > Reload. Use the same extension ID; no new permissions.

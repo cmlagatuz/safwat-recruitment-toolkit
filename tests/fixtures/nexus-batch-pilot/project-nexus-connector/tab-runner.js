@@ -23,7 +23,7 @@ const SafwatNexusTabRunner=(()=>{
     if(document.readyState!=='complete'||form.readyState!=='complete')return {reason:'Waiting for CRM shell and form to complete loading'};
     if(a.getAttribute('aria-disabled')==='true'||a.closest('[aria-disabled="true"],[disabled]'))return {reason:'Waiting for Print Templates to become enabled'};
     if(!invoke)return {ready:true};
-    const links=new Set(),hooks=[],seen=new Set();let invalid=false,opens=0,clicks=0,threw=false;
+    const links=new Set(),hooks=[],seen=new Set();let invalid=false,opens=0,clicks=0,threw=false,rejection='';
     const onClick=e=>{if(e.target===a||a.contains?.(e.target))clicks++;};
     function install(w){
       if(seen.has(w)||seen.size>=25)return;seen.add(w);
@@ -33,10 +33,17 @@ const SafwatNexusTabRunner=(()=>{
         function intercept(raw){
           opens++;
           try{
-            const v=new URL(String(raw),w.location.href);
-            if(v.origin==='https://dev.excp.sa:8002'&&v.pathname.toLowerCase()==='/generatedocument.aspx'&&v.searchParams.get('id')?.replace(/[{}]/g,'').toLowerCase()===row.id&&v.searchParams.get('typename')==='new_joboffer'&&v.searchParams.get('Time')&&v.searchParams.get('Sign'))links.add(v.href);
-            else invalid=true;
-          }catch{invalid=true;}
+            const v=new URL(String(raw),w.location.href),p=v.searchParams;
+            const base=['id','orglcid','orgname','typename','UID'],signed=p.has('Time')||p.has('Sign');
+            const keys=signed?[...base,'Time','Sign']:base;
+            const guid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){4}[0-9a-f]{8}$/i;
+            const id=x=>String(x||'').replace(/^\{(.*)\}$/,'$1').toLowerCase();
+            if(v.origin!=='https://dev.excp.sa:8002'||v.pathname.toLowerCase()!=='/generatedocument.aspx'||v.username||v.password||v.hash)rejection='unexpected destination';
+            else if(keys.some(k=>p.getAll(k).length!==1||!p.get(k))||[...p].length!==keys.length)rejection='unexpected parameters';
+            else if(id(p.get('id'))!==row.id||!guid.test(id(p.get('UID')))||p.get('typename')!=='new_joboffer'||p.get('orgname')!=='Safwat'||p.get('orglcid')!=='1033')rejection='record or organization mismatch';
+            else links.add(v.href);
+            if(rejection)invalid=true;
+          }catch{invalid=true;rejection='invalid navigation';}
           return null;
         }
         w.open=intercept;if(w.open===intercept)hooks.push({w,original,intercept});
@@ -53,7 +60,7 @@ const SafwatNexusTabRunner=(()=>{
       const end=Date.now()+20000;
       while(Date.now()<end&&!links.size&&!invalid)await new Promise(r=>setTimeout(r,100));
       if(links.size)await new Promise(r=>setTimeout(r,200));
-      if(invalid||links.size>1)return {reason:'CRM attempted unexpected/ambiguous print navigation; no PDF requested'};
+      if(invalid||links.size>1)return {reason:'CRM attempted unexpected/ambiguous print navigation ('+(invalid?rejection:'multiple links')+'); no PDF requested'};
       if(links.size===1)return {url:[...links][0]};
       return {reason:'Native link not returned (anchor click '+(clicks?'observed':'not observed')+', opener calls '+opens+', hooked frames '+hooks.length+', tab '+(document.hidden?'hidden':'visible')+(threw?', click error':'')+').'};
     }finally{
@@ -122,7 +129,7 @@ const SafwatNexusTabRunner=(()=>{
       await verify();onVerified('CRM record verified; invoking native Print Templates in existing tab');
       const [r]=await chrome.scripting.executeScript({target:readyDocument?{tabId:target.id,documentIds:[readyDocument]}:{tabId:target.id},world:'MAIN',func:inspectAndPrint,args:[row,true]});
       await verify();
-      const url=SafwatNexus.popupUrl(r?.result?.url,row);
+      const url=SafwatNexus.popupUrl(r?.result?.url,row,true);
       if(!url)throw Error(r?.result?.reason||'CRM did not return a verified signed link.');
       return url;
     }

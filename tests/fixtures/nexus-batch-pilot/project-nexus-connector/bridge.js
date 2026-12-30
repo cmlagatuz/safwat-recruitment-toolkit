@@ -176,9 +176,9 @@ chrome.runtime.onConnect.addListener(port=>{
         job.capturePromise=job.runner.run(job.rows[i],reason=>{
           if(active===job&&!job.finishing){job.states[i]='printing';send(job.workspace,{type:'progress',index:i,state:'printing',reason:'AUTO: '+reason});}
         }).then(url=>{
-          const verified=SafwatNexusSignedPage.forRow(url,job.rows[i]);
+          const verified=SafwatNexusSignedPage.nativeForRow(url,job.rows[i]);
           if(!verified)throw Error('Native command did not return a valid signed document URL.');
-          if(!job.cancelled&&!job.finishing)send(port,{type:'signed',index:i,url:verified});
+          if(!job.cancelled&&!job.finishing)send(port,{type:'signed',index:i,url:verified,native:true});
         }).catch(error=>send(port,{type:'signed',index:i,error:String(error.message||'AUTO native link test failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180)})).finally(()=>{job.capturePromise=null;});
       }else if(job.sourceLink){
         const url=job.sourceLink;job.sourceLink=null;

@@ -135,4 +135,5 @@ const assert=require('node:assert/strict');
     await direct.close();console.log('PROJECT NEXUS: direct signed-form submission and original bytes verified; unsafe Word selection rejected without POST.');
   } finally {await browser.close();}
   require('node:child_process').execFileSync(process.execPath,['tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
+  require('node:child_process').execFileSync(process.execPath,['tests/fixtures/nexus-batch-pilot/native-link-browser.cjs'],{stdio:'inherit'});
 })().catch(e=>{console.error(e);process.exit(1);});
