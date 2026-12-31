@@ -15,6 +15,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-mv3-')),extension=path.resolve('public/nexus/connector');let browserProcess,socket,server;
   try{
     const rows=[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic One',status:'0'},{id:'22345678-1234-4234-9234-123456789abc',ref:'JO00002',name:'Synthetic ليلى',status:'0'}];
+    const gridRows=Array.from({length:112},(_,i)=>({id:(i+1).toString(16).padStart(8,'0')+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0'),name:'Synthetic Grid '+i,status:i<110?'0':'1'}));
+    const gridURL='https://dev.excp.sa:5555/Safwat/WebResources/new_ExcelGridV3New?data=synthetic';
     const docs='https://dev.excp.sa:8002',pdfs=new Map(),posts=[],records=[],signedGets=[],requests=[];
     for(const row of rows){const pdf=await PDFDocument.create();pdf.addPage().drawText('Synthetic offer '+row.ref);pdfs.set(row.ref,Buffer.from(await pdf.save()));}
     const signed=row=>docs+'/GenerateDocument.aspx?id='+encodeURIComponent('{'+row.id+'}')+'&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=32345678-1234-4234-9234-123456789abc&Time=1798630323900&Sign=synthetic-'+row.ref;
@@ -24,9 +26,17 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     server=https.createServer({key:fs.readFileSync(path.join(dir,'key.pem')),cert:fs.readFileSync(path.join(dir,'cert.pem'))},async(req,res)=>{
       const url=new URL(req.url,'https://'+req.headers.host),host=url.hostname;requests.push([host,url.pathname,req.method]);
       if(host==='safwahr-workspace.web.app'&&url.pathname==='/workspace'){
-        return send(res,200,'text/html; charset=utf-8',`<meta charset="utf-8"><button id="pilot">Pilot</button><button id="stage">Batch</button><pre id="report"></pre><script>const p=chrome.runtime.connect('egligjmopdjfmnebpamlbfbnedacaekd',{name:'safwat-nexus-v1'});p.onMessage.addListener(m=>{document.getElementById('report').textContent+=JSON.stringify(m)+'\\n';});p.postMessage({type:'ping'});document.getElementById('pilot').onclick=()=>p.postMessage({type:'stage',pilot:true,rows:[${JSON.stringify(rows[0])}]});document.getElementById('stage').onclick=()=>p.postMessage({type:'stage',pilot:false,rows:${JSON.stringify(rows)}});</script>`);
+        return send(res,200,'text/html; charset=utf-8',`<meta charset="utf-8"><button id="import">Import from CRM</button><button id="pilot">Pilot</button><button id="stage">Batch</button><pre id="report"></pre><script>const p=chrome.runtime.connect('egligjmopdjfmnebpamlbfbnedacaekd',{name:'safwat-nexus-v1'});p.onMessage.addListener(m=>{document.getElementById('report').textContent+=JSON.stringify(m)+'\\n';});p.postMessage({type:'ping'});document.getElementById('import').onclick=()=>p.postMessage({type:'grid-import-read',requestId:1});document.getElementById('pilot').onclick=()=>p.postMessage({type:'stage',pilot:true,rows:[${JSON.stringify(rows[0])}]});document.getElementById('stage').onclick=()=>p.postMessage({type:'stage',pilot:false,rows:${JSON.stringify(rows)}});</script>`);
       }
       if(host!=='dev.excp.sa')return send(res,404,'text/plain','blocked');
+      if(url.pathname==='/Safwat/WebResources/new_ExcelGridV3New'){
+        // Exact observed split grid structure and labels, no credentials or
+        // candidate data. Native downloads would leave visible fixture evidence.
+        const headers=['','isupdated','ID','Job Offer Number','Job Offer Link','Candidate Ar Name','Candidate En Name',...Array.from({length:29},(_,i)=>'Other '+i),'Contract Status'];
+        const body=gridRows.map(r=>'<tr>'+headers.map((h,i)=>'<td>'+({2:r.id,3:r.ref.toLowerCase(),6:r.name,36:r.status==='0'?'<input type="hidden" value="true">Active':'<input type="hidden" value="false">Inactive'}[i]||'')+'</td>').join('')+'</tr>').join('');
+        return send(res,200,'text/html; charset=utf-8',`<meta charset="utf-8"><button id="download" onclick="DownloadExcell();">Export</button><div class="jexcel-toolbar"><i class="jexcel-toolbar-item material-icons" onclick="DownloadExcell();">save</i></div><div class="jexcel"><div class="jexcel-header"><table><thead><tr></tr><tr>${headers.map(x=>'<td>'+x+'</td>').join('')}</tr></thead></table></div><div class="jexcel-content"><table><tbody>${body}</tbody></table></div></div><script>window.nativeCalls=0;function DownloadExcell(){window.nativeCalls++;window.location.href='/fixture-native-export.csv';}</script>`);
+      }
+      if(url.pathname==='/fixture-native-export.csv')return send(res,200,'text/csv','unexpected,download',{'Content-Disposition':'attachment; filename="unexpected.csv"'});
       const row=rows.find(r=>r.id===url.searchParams.get('id')?.replace(/[{}]/g,'').toLowerCase());
       if(url.pathname==='/Safwat/main.aspx'&&row){
         records.push(row.ref);
@@ -79,6 +89,29 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     const page=await attach(initial.targetId);
     await cdp('Page.navigate',{url:'https://safwahr-workspace.web.app/workspace'},page);
     await until(()=>evalIn(page,"document.getElementById('report')?.textContent||''"),value=>value.includes('"type":"ready"'));
+    // The real CRM opens its grid in a different Edge window. Reproduce that
+    // topology with an actual Chromium popup and actual unpacked extension.
+    const gridSetup=await evalIn(worker,`(async()=>{
+      const [workspace]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+      const popup=await chrome.windows.create({url:${JSON.stringify(gridURL)},type:'popup',focused:false});
+      const [grid]=await chrome.tabs.query({windowId:popup.id});
+      return {workspace:workspace.id,workspaceWindow:workspace.windowId,grid:grid.id,gridWindow:popup.id};
+    })()`);
+    assert.notEqual(gridSetup.workspaceWindow,gridSetup.gridWindow);
+    await until(()=>evalIn(worker,`chrome.tabs.get(${gridSetup.grid})`),t=>t.status==='complete'&&t.url===gridURL);
+    const downloadsBefore=await evalIn(worker,"chrome.downloads.search({}).then(items=>items.length)");
+    await evalIn(page,"document.getElementById('import').click();true");
+    const data=await until(()=>evalIn(page,"document.getElementById('report').textContent"),s=>s.includes('"type":"grid-imported"')||s.includes('"type":"grid-import-error"'));
+    const imported=data.trim().split('\n').map(JSON.parse).find(m=>m.type==='grid-imported'||m.type==='grid-import-error');
+    assert.equal(imported.type,'grid-imported',JSON.stringify({type:imported.type,reason:imported.reason}));
+    assert.equal(imported.requestId,1);assert.deepEqual(imported.rows,gridRows);
+    assert.equal(imported.rows.filter(r=>r.status==='0').length,110);
+    assert.equal(imported.rows.filter(r=>r.status==='1').length,2);
+    assert.equal(await evalIn(worker,"chrome.downloads.search({}).then(items=>items.length)"),downloadsBefore);
+    assert.equal(requests.some(r=>r[1]==='/fixture-native-export.csv'),false);
+    await evalIn(worker,`chrome.windows.remove(${gridSetup.gridWindow})`);
+    await evalIn(worker,`chrome.windows.update(${gridSetup.workspaceWindow},{focused:true})`);
+    console.log('Actual MV3 cross-window one-click import: 112 rows, 110 pending, 2 rejected, no native export request and zero additional downloads.');
     const crmURL=require('../public/js/project-nexus-core.js').recordUrl(rows[0]);
     const setup=await evalIn(worker,`(async()=>{
       // Workspace URL is intentionally not exposed to the connector; the fixture starts with exactly one active tab.

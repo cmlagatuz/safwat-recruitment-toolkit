@@ -1,53 +1,32 @@
-/* One explicitly armed, read-only import from the exact CRM Job Offers grid.
-   Capture the loaded rows, not all CRM records, and suppress only the
-   requested Export/diskette click before its native download handler runs. */
-(()=>{
+/* Read-only snapshot of the already loaded CRM Job Offers grid.
+   This function is serialized into the exact selected top-level tab by
+   chrome.scripting. No clicks, event hooks, navigation or download API. */
+function SafwatNexusReadGrid(){
   'use strict';
-  if(location.origin!=='https://dev.excp.sa:5555'||location.pathname.toLowerCase()!=='/safwat/webresources/new_excelgridv3new'||window!==window.top)return;
-  const port=chrome.runtime.connect({name:'nexus-grid-import'});
-  let armed=false,timer;
-  const early=['pointerdown','mousedown','mouseup'];
-  function stop(){armed=false;clearTimeout(timer);document.removeEventListener('click',onClick,true);for(const type of early)document.removeEventListener(type,onEarly,true);}
-  function readGrid(){
+  try{
+    if(window!==window.top||location.origin!=='https://dev.excp.sa:5555'||location.pathname.toLowerCase()!=='/safwat/webresources/new_excelgridv3new')return {error:'The CRM grid page changed.'};
+    if(document.readyState!=='complete')return {error:'Wait for the CRM grid to finish loading.'};
     const all=[...document.querySelectorAll('.jexcel')].filter(g=>g.querySelector('.jexcel-header table thead tr:nth-child(2)')&&g.querySelector('.jexcel-content table tbody'));
-    if(all.length!==1)throw Error('Expected one offer grid');
+    if(all.length!==1)return {error:'Expected one loaded Job Offers grid.'};
     const grid=all[0],header=grid.querySelector('.jexcel-header table thead tr:nth-child(2)'),body=grid.querySelector('.jexcel-content table tbody');
     const names=[...header.cells].map(c=>c.textContent.trim());
     const required=['ID','Job Offer Number','Candidate En Name','Contract Status'];
-    const ix=required.map(n=>{if(names.filter(x=>x===n).length!==1)throw Error('Unexpected columns');return names.indexOf(n);});
-    if(!body.rows.length||body.rows.length>SafwatNexus.MAX_ROWS)throw Error('Invalid grid size');
-    const rows=[...body.rows].map(r=>{
-      if(r.cells.length!==names.length)throw Error('Incomplete row');
+    if(required.some(n=>names.filter(x=>x===n).length!==1))return {error:'The grid does not have the required Job Offers columns.'};
+    const ix=required.map(n=>names.indexOf(n));
+    if(!body.rows.length||body.rows.length>500)return {error:'The loaded grid must contain 1–500 offers.'};
+    const rows=[];
+    for(const r of body.rows){
+      if(r.cells.length!==names.length)return {error:'The CRM grid contains an incomplete row.'};
       const [id,ref,name,status]=ix.map(i=>r.cells[i]);
-      // The grid renders Active/Inactive labels; the native CSV uses the
-      // actual hidden dropdown code. Never infer pending from visible text.
-      const raw=status.querySelector('input[type="hidden"]')?.value;
-      if(!/^[01]$/.test(raw??'')||status.textContent.trim()!==(raw==='0'?'Active':'Inactive'))throw Error('Unexpected status encoding');
-      return {id:id.textContent.trim(),ref:ref.textContent.trim(),name:name.textContent.trim(),status:raw};
-    });
-    return SafwatNexus.validate(rows);
-  }
-  function isExport(e){
-    if(!armed||!e.isTrusted||!e.target?.closest)return false;
-    const button=e.target.closest('button#download'),icon=e.target.closest('.jexcel-toolbar i.jexcel-toolbar-item.material-icons');
-    const exportButton=button&&button.textContent.trim()==='Export'&&button.getAttribute('onclick')?.trim()==='DownloadExcell();';
-    const diskette=icon&&icon.textContent.trim()==='save';
-    return !!(exportButton||diskette);
-  }
-  // Some jExcel builds bind toolbar actions to mouse events rather than
-  // click. While armed, block those handlers for the two exact controls.
-  function onEarly(e){if(isExport(e))e.stopImmediatePropagation();}
-  function onClick(e){
-    if(!isExport(e))return;
-    e.preventDefault();e.stopImmediatePropagation();stop();
-    try{port.postMessage({type:'grid-rows',rows:readGrid()});}
-    catch{port.postMessage({type:'grid-error'});}
-  }
-  port.onMessage.addListener(m=>{
-    if(m?.type!=='arm'||armed)return;
-    armed=true;document.addEventListener('click',onClick,true);for(const type of early)document.addEventListener(type,onEarly,true);
-    timer=setTimeout(()=>{stop();try{port.disconnect();}catch{}},90000);
-    port.postMessage({type:'grid-ready'});
-  });
-  port.onDisconnect.addListener(stop);
-})();
+      // The observed CRM Contract Status column displays Active and Inactive.
+      // The already accepted CRM CSV uses 0 (pending) and 1 (rejected).
+      // Read only the CRM's displayed status; do not inspect hidden inputs
+      // or depend on jExcel's internal dropdown value representation.
+      const label=status.textContent.trim(),code=label==='Active'?'0':label==='Inactive'?'1':null;
+      if(code===null)return {error:'The CRM grid contains an unrecognized contract status.'};
+      rows.push({id:id.textContent.trim(),ref:ref.textContent.trim(),name:name.textContent.trim(),status:code});
+    }
+    return {rows};
+  }catch{return {error:'The CRM grid could not be read safely.'};}
+}
+if(typeof module==='object'&&module.exports)module.exports=SafwatNexusReadGrid;
