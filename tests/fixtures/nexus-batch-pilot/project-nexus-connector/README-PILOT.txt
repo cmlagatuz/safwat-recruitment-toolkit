@@ -1,4 +1,4 @@
-PROJECT NEXUS — 2.1.0 FAST EXPORT / CRM GUARD
+PROJECT NEXUS — 2.2.2 OPTIONAL EXPORT READINESS / DIRECT BATCH
 
 The owner reported a complete live export of all 110 selected offers
 using the preceding 2.0.6 pause/resume pilot. This update overlaps the
@@ -16,9 +16,10 @@ installation of a self-hosted CRX on unmanaged Windows.
 
 1. Click the extension icon in one signed-in idle CRM main tab so AUTO
    appears, then return to Workspace (same Edge window).
-2. Select two pending offers and export a ZIP. Confirm the original PDFs
-   and expected filenames. This unlocks up to 110 pending offers in the
-   connector session; the gate is retained for acceptance of this update.
+2. Optional: select an offer and click Test export (no download). Nexus
+   retrieves and verifies the first selected official PDF and discards
+   the test bytes. Download sample PDF tests the actual local file save.
+   Neither test is required before exporting 2–110 pending offers.
 3. Select the pending offers, click Export as ZIP, leave Workspace open.
    BUSY indicates the tab is reserved. Do not close, move or activate it.
    Other tabs remain usable. The extension cannot lock browser tabs.

@@ -555,7 +555,7 @@
       </div>
       <div class="card">
         <h3>Connect to CRM</h3><p class="hint">Sign in to the CRM in Edge or Chrome. On an existing CRM tab, click the PROJECT NEXUS extension icon until AUTO appears, then return here. No extra tabs or windows open during export.</p>
-        <div class="btnrow"><a class="nx-download" href="https://dev.excp.sa:5555/Safwat/main.aspx" target="_blank" rel="noopener noreferrer">Open CRM ↗</a><a class="nx-download" href="/nexus/project-nexus-connector.zip?v=2.2.1" download>Download connector v2.2.1 (.zip)</a><button type="button" id="nexusConnect" class="secondary">Check connection</button></div>
+        <div class="btnrow"><a class="nx-download" href="https://dev.excp.sa:5555/Safwat/main.aspx" target="_blank" rel="noopener noreferrer">Open CRM ↗</a><a class="nx-download" href="/nexus/project-nexus-connector.zip?v=2.2.2" download>Download connector v2.2.2 (.zip)</a><button type="button" id="nexusConnect" class="secondary">Check connection</button></div>
         <details><summary>Install or update connector</summary><ol><li>Download and extract the ZIP.</li><li>Already installed? Replace the files in the existing connector folder, open <code>edge://extensions</code> (or <code>chrome://extensions</code>) and click Reload for PROJECT NEXUS. Then click Check connection here.</li><li>First installation: on the Extensions page, enable Developer mode only if your company's IT policy permits it, choose Load unpacked and select the folder containing manifest.json.</li></ol><p class="hint">An unmanaged Edge browser does not support direct Workspace installation of a self-hosted CRX. No new connector permissions are required for this update. If unpacked extensions are blocked, contact IT.</p></details>
         <p id="nexusConnection" role="status">Connector not connected.</p>
       </div>
@@ -566,8 +566,8 @@
         <div class="nx-table"><table><thead><tr><th>Pick</th><th>Offer number</th><th>Candidate</th><th>Contract status</th><th>Export result</th></tr></thead><tbody id="nexusRows"></tbody></table></div>
       </div>
       <div class="card">
-        <h3>Export offer letters</h3><p class="hint">Get one ZIP containing all selected official PDFs, each named <strong>JO-number - Candidate Name.pdf</strong>. Test a PDF, then a two-offer ZIP after updating the connector. Larger batches unlock after confirmation. Keep the Workspace open. The reserved CRM tab shows BUSY; activating, closing or moving it during processing pauses the batch. Transient CRM stalls recover automatically in the background. If recovery is exhausted or the tab is interrupted, follow the connection message to resume or sign in again. Verified PDFs remain in memory for up to 30 minutes while paused.</p>
-        <div class="btnrow"><button type="button" id="nexusPilot" class="secondary" disabled>Test first selected PDF</button><button type="button" id="nexusRun" disabled>Export selected offers as ZIP</button><button type="button" id="nexusCancel" class="secondary" disabled>Cancel batch</button><button type="button" id="nexusClear" class="secondary">Clear</button></div>
+        <h3>Export offer letters</h3><p class="hint">Get one ZIP containing all selected official PDFs, each named <strong>JO-number - Candidate Name.pdf</strong>. Optionally test the first selected PDF without a download, or save one sample PDF. With connector v2.2.2, export 2–110 pending offers directly; no prerequisite ZIP test. Keep the Workspace open. The reserved CRM tab shows BUSY; activating, closing or moving it during processing pauses the batch. Transient CRM stalls recover automatically in the background. If recovery is exhausted or the tab is interrupted, follow the connection message to resume or sign in again. Verified PDFs remain in memory for up to 30 minutes while paused.</p>
+        <div class="btnrow"><button type="button" id="nexusTest" class="secondary" disabled>Test export (no download)</button><button type="button" id="nexusPilot" class="secondary" disabled>Download sample PDF</button><button type="button" id="nexusRun" disabled>Export selected offers as ZIP</button><button type="button" id="nexusCancel" class="secondary" disabled>Cancel batch</button><button type="button" id="nexusClear" class="secondary">Clear</button></div>
         <progress id="nexusProgress" max="1" value="0" aria-label="Confirmed PDF export progress"></progress><p id="nexusProgressText" role="status">No batch started.</p>
       </div>
     </section>
@@ -1719,7 +1719,7 @@
 <script src="/js/document-workspace.js"></script>
 <link rel="stylesheet" href="/css/project-nexus.css?v=1">
 <script src="/js/project-nexus-core.js?v=2"></script>
-<script src="/js/project-nexus.js?v=10"></script>
+<script src="/js/project-nexus.js?v=11"></script>
 <link rel="stylesheet" href="/css/pdf-utilities.css">
 <script src="/js/pdf-utilities-core.js"></script>
 <script src="/js/pdf-utilities.js"></script>

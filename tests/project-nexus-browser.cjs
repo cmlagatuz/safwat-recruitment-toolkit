@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
       window.__connectorMessages=[];window.__connectorConnections=0;window.__nexusStageMode='accept';
-      window.__installMockConnector=(version='2.2.1')=>{
+      window.__installMockConnector=(version='2.2.2')=>{
         window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage'&&window.__nexusStageMode==='accept')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));if(m.type==='stage'&&window.__nexusStageMode==='reject')queueMicrotask(()=>window.__nexusEmit({type:'error',reason:'Designate a CRM tab for the pilot.'}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
@@ -65,8 +65,17 @@ const assert=require('node:assert/strict');
     assert.equal(await page.locator('#nexusTotal').innerText(),'3');
     assert.equal(await page.locator('#nexusCsv').inputValue(),'');
     assert.match(await page.locator('#nexusImportStatus').innerText(),/No CSV file created/);
+    await page.locator('#nexusTest').click();
+    const ready=await page.evaluate(()=>window.__connectorMessages.find(m=>m.type==='stage'));
+    assert.equal(ready.checkOnly,true);assert.equal(ready.pilot,true);assert.equal(ready.rows.length,1);
+    assert.ok(await page.locator('#nexusRun').isDisabled());
+    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'collected'});window.__nexusEmit({type:'progress',index:0,state:'verified'});window.__nexusEmit({type:'done',ok:true,reason:'Export readiness passed. No file downloaded.'});});
+    assert.match(await page.locator('#nexusProgressText').innerText(),/Readiness check passed.*No file downloaded/);
+    assert.match(await page.locator('#nexusRows').innerText(),/Verified — no file saved/);
+    assert.equal(await page.locator('#nexusSelected').innerText(),'2');assert.ok(await page.locator('#nexusRun').isEnabled());
     await page.locator('#nexusPilot').click();
-    const staged=await page.evaluate(()=>window.__connectorMessages.find(m=>m.type==='stage'));
+    const staged=await page.evaluate(()=>window.__connectorMessages.findLast(m=>m.type==='stage'));
+    assert.equal(staged.checkOnly,undefined);
     assert.deepEqual(staged.rows,[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic, One',status:'0'}]);
     await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'done'});});
     assert.equal(await page.locator('#nexusProgress').getAttribute('value'),'1');assert.match(await page.locator('#nexusProgressText').innerText(),/1 \/ 1 saved in final download/);

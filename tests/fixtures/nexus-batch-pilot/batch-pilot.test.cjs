@@ -8,19 +8,19 @@ const url=new URL(raw).href,sessionUrl=url.replace(/&Time=.*$/,''),workspaceUrl=
 function event(){const listeners=[];return {addListener(fn){listeners.push(fn);},async fire(...a){await Promise.all(listeners.map(fn=>fn(...a)));}};}
 function makePort(name,sender){return {name,sender,messages:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.messages.push(m);},disconnect(){}};}
 function boot(shared,tab,links=[],failure=false,nativeSession=false,gridTabs=null,gridResult={rows:[{...row,ignored:"unnecessary"}]},gridAfter=null){
-  const external=event(),internal=event(),click=event(),updated=event(),removed=event();let bg,opens=0,badge='',calls=0,queries=0,gridInjection=[];
+  const external=event(),internal=event(),click=event(),updated=event(),removed=event();let bg,opens=0,badge='',calls=0,queries=0,downloads=0,gridInjection=[];
   const runner=job=>({async run(row,verified){calls++;verified('Native command');if(typeof failure==='function'){const error=failure(calls,row);if(error)throw error;}else if(failure)throw Error('Native link not returned');return (nativeSession?sessionUrl:url).replace('12345678-1234-4234-9234-123456789abc',row.id);},async recover(){return true;},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
   const chrome={
-    runtime:{onConnectExternal:external,onConnect:internal,getURL:x=>extension+x,getManifest:()=>({version:'2.0.1'})},
+    runtime:{onConnectExternal:external,onConnect:internal,getURL:x=>extension+x,getManifest:()=>({version:'2.2.2'})},
     storage:{session:{async get(key){return {[key]:shared[key]};},async set(values){Object.assign(shared,values);},async remove(key){delete shared[key];}}},
     action:{onClicked:click,async setBadgeText({text}){badge=text;},async setBadgeBackgroundColor(){},async setTitle(){}},
     tabs:{onRemoved:removed,onUpdated:updated,async get(id){if(gridTabs&&id!==99)return gridAfter||gridTabs.find(t=>t.id===id);assert.equal(id,99);return {...tab};},async query(filter){queries++;if(gridTabs&&Object.keys(filter).length===0)return gridTabs;assert.deepEqual(Array.from(filter.url),['https://dev.excp.sa/GenerateDocument.aspx*']);return links.map(url=>({url,status:'complete'}));}},
     scripting:{async executeScript(spec){gridInjection.push(spec);return [{frameId:0,result:gridResult}];}},
-    offscreen:{hasDocument:async()=>false,async createDocument(){opens++;bg=makePort('nexus-background',{url:extension+'offscreen.html'});await internal.fire(bg);},async closeDocument(){}},downloads:{async download(){return 333;},async search(){return [{state:'complete',exists:true,filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'}];},async cancel(){}}
+    offscreen:{hasDocument:async()=>false,async createDocument(){opens++;bg=makePort('nexus-background',{url:extension+'offscreen.html'});await internal.fire(bg);},async closeDocument(){}},downloads:{async download(){downloads++;return 333;},async search(){return [{state:'complete',exists:true,filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'}];},async cancel(){}}
   };
   vm.runInNewContext(source,{chrome,URL,Date,Promise,setTimeout:(fn,ms)=>setTimeout(fn,ms===5000?1:ms),clearTimeout,importScripts(){},SafwatNexus:core,SafwatNexusSignedPage:signedPage,SafwatNexusTabRunner:runner,SafwatNexusReadGrid:()=>{}});
   const p=makePort('safwat-nexus-v1',{url:workspaceUrl,tab:{id:10,windowId:7}});
-  return {p,async connect(){await external.fire(p);},click:()=>click.fire({...tab}),get badge(){return badge;},get opens(){return opens;},get bg(){return bg;},get calls(){return calls;},get queries(){return queries;},get injections(){return gridInjection;},connectInternal:port=>internal.fire(port)};
+  return {p,async connect(){await external.fire(p);},click:()=>click.fire({...tab}),get badge(){return badge;},get opens(){return opens;},get bg(){return bg;},get calls(){return calls;},get queries(){return queries;},get downloads(){return downloads;},get injections(){return gridInjection;},connectInternal:port=>internal.fire(port)};
 }
 const tab={id:99,windowId:7,url:startUrl,active:true};
 test('one-click direct import reads a unique CRM grid in another browser window, returns reduced rows and never arms native export',async()=>{
@@ -69,12 +69,14 @@ test('AUTO explicitly forces a fresh native link and never falls back to existin
  }
 });
 const r2={...row,id:other,ref:'JO00002',name:'Another Synthetic Candidate'},r3={...row,id:'42345678-1234-4234-9234-123456789abc',ref:'JO00003',name:'Third Synthetic Candidate'};
-test('ZIP requires an explicitly designated tab and successful two-offer ZIP before any larger batch',async()=>{
+test('fresh connector permits 110 pending offers without a pilot, while requiring an explicitly designated tab',async()=>{
  const b=boot({},tab,[url]);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2]});assert.match(b.p.messages[0].reason,/Designate/);assert.equal(b.opens,0);
  const shared={},idle={...tab},a=boot(shared,idle);await a.click();idle.active=false;
- const c=boot(shared,idle);await c.connect();await c.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2,r3]});assert.match(c.p.messages[0].reason,/two-offer ZIP/);assert.equal(c.opens,0);
+ const c=boot(shared,idle);await c.connect();
+ const rows=Array.from({length:110},(_,i)=>({...row,id:(i+1).toString(16).padStart(8,'0')+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0')}));
+ await c.p.onMessage.fire({type:'stage',pilot:false,rows});assert.equal(c.opens,1);assert.equal(c.bg.messages.find(m=>m.type==='job').rows.length,110);assert.equal(c.downloads,0);
 });
-test('two verified native PDFs are sequential; only completed ZIP download unlocks larger batch',async()=>{
+test('two verified native PDFs are sequential; completed ZIP confirms saved rows and restores AUTO',async()=>{
  const shared={},idle={...tab},a=boot(shared,idle);await a.click();idle.active=false;
  const b=boot(shared,idle);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2]});
  assert.equal(b.opens,1);assert.equal(b.bg.messages.find(m=>m.type==='job').pilot,false);
@@ -87,13 +89,38 @@ test('two verified native PDFs are sequential; only completed ZIP download unloc
  await b.bg.onMessage.fire({type:'progress',index:1,state:'collected'});
  assert.equal(shared.nexusTwoZipPassed,undefined);
  await b.bg.onMessage.fire({type:'archive',count:2,url:'blob:'+extension+'zip',filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'});
- for(let n=0;n<20&&!shared.nexusTwoZipPassed;n++)await new Promise(r=>setTimeout(r,0));
- assert.equal(shared.nexusTwoZipPassed,true);assert.equal(shared.nexusPilotTab.id,99);
+ for(let n=0;n<20&&!b.p.messages.some(m=>m.type==='done');n++)await new Promise(r=>setTimeout(r,0));
+ assert.equal(shared.nexusTwoZipPassed,undefined);assert.equal(shared.nexusPilotTab.id,99);
  assert.equal(b.p.messages.filter(m=>m.state==='completed').length,2);
  await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2,r3]});assert.equal(b.opens,2);
 });
+test('readiness requires AUTO, validates one native PDF, never downloads and re-arms the original tab',async()=>{
+ const missing=boot({},tab,[url]);await missing.connect();
+ await missing.p.onMessage.fire({type:'stage',pilot:true,checkOnly:true,rows:[row]});
+ assert.match(missing.p.messages[0].reason,/Designate/);assert.equal(missing.queries,0);assert.equal(missing.opens,0);
+ for(const mode of ['verified','archive','premature']){
+   const shared={},idle={...tab},a=boot(shared,idle);await a.click();idle.active=false;
+   const b=boot(shared,idle);await b.connect();
+   await b.p.onMessage.fire({type:'stage',pilot:false,checkOnly:true,rows:[row,r2]});
+   assert.equal(b.opens,0);assert.match(b.p.messages.at(-1).reason,/Invalid readiness/);
+   await b.p.onMessage.fire({type:'stage',pilot:true,checkOnly:true,rows:[row]});
+   assert.equal(b.bg.messages.find(m=>m.type==='job').checkOnly,true);
+   if(mode!=='premature'){
+     await b.bg.onMessage.fire({type:'request-signed',index:0});await new Promise(r=>setTimeout(r,0));
+     await b.bg.onMessage.fire({type:'progress',index:0,state:'collected'});
+   }
+   await b.bg.onMessage.fire(mode==='archive'?{type:'archive',count:1,url:'blob:'+extension+'pdf',filename:core.filename(row)}:{type:'verified',count:1});
+   for(let n=0;n<20&&!b.p.messages.some(m=>m.type==='done');n++)await new Promise(r=>setTimeout(r,0));
+   assert.equal(b.downloads,0);assert.ok(!b.p.messages.some(m=>m.state==='completed'));
+   const result=b.p.messages.find(m=>m.type==='done');assert.equal(result.ok,mode==='verified');
+   if(mode==='verified'){
+     assert.ok(b.p.messages.some(m=>m.state==='verified'));assert.match(result.reason,/No file downloaded/);assert.equal(shared.nexusPilotTab.id,99);
+     await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2,r3]});assert.equal(b.opens,2);
+   }
+ }
+});
 test('batch rejects non-pending records and counts beyond pilot limit',async()=>{
- const shared={},idle={...tab};const a=boot(shared,idle);await a.click();idle.active=false;shared.nexusTwoZipPassed=true;
+ const shared={},idle={...tab};const a=boot(shared,idle);await a.click();idle.active=false;
  const b=boot(shared,idle);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,{...r2,status:'1'}]});assert.match(b.p.messages[0].reason,/pending/);assert.equal(b.opens,0);
 });
 test('native anchor click captures a signed link from another accessible same-origin frame and restores both hooks',async()=>{
@@ -306,7 +333,7 @@ test('bridge automatically resets twice after transient stalls, then resumes the
  await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();assert.equal(b.calls,4);
  await b.bg.onMessage.fire({type:'progress',index:1,state:'collected'});
  await b.bg.onMessage.fire({type:'archive',count:2,url:'blob:'+extension+'zip',filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'});
- await tick();assert.equal(b.p.messages.filter(m=>m.state==='completed').length,2);assert.equal(shared.nexusTwoZipPassed,true);
+ await tick();assert.equal(b.p.messages.filter(m=>m.state==='completed').length,2);assert.equal(shared.nexusTwoZipPassed,undefined);
 });
 test('per-record recovery is bounded when CRM remains unresponsive',async()=>{
  const shared={},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
@@ -357,7 +384,7 @@ test('offscreen pause at 72/110 preserves original bytes; resume only the unfini
 });
 
 test('pipeline authorizes only one link ahead of currently transferring PDF, never two ahead',async()=>{
- const shared={nexusTwoZipPassed:true},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
+ const shared={},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
  const b=boot(shared,idle);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2,r3]});
  const tick=()=>new Promise(r=>setTimeout(r,1));
  await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();
