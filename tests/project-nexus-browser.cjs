@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
       window.__connectorMessages=[];window.__connectorConnections=0;window.__nexusStageMode='accept';
-      window.__installMockConnector=(version='2.2.0')=>{
+      window.__installMockConnector=(version='2.2.1')=>{
         window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage'&&window.__nexusStageMode==='accept')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));if(m.type==='stage'&&window.__nexusStageMode==='reject')queueMicrotask(()=>window.__nexusEmit({type:'error',reason:'Designate a CRM tab for the pilot.'}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
@@ -48,19 +48,20 @@ const assert=require('node:assert/strict');
     assert.equal(await page.locator('#nexusTotal').innerText(),'3');
     await page.locator('#nexusDirectImport').click();
     assert.ok(await page.locator('#nexusCsv').isDisabled());
-    await page.evaluate(()=>{window.__nexusEmit({type:'grid-import-ready'});});
-    assert.match(await page.locator('#nexusImportStatus').innerText(),/No CSV will be downloaded/);
+    assert.match(await page.locator('#nexusImportStatus').innerText(),/No export click needed/);
+    const first=await page.evaluate(()=>window.__connectorMessages.findLast(m=>m.type==='grid-import-read').requestId);
     await page.locator('#nexusImportCancel').click();
     assert.equal(await page.locator('#nexusTotal').innerText(),'3');
     await page.locator('#nexusDirectImport').click();
-    const imported=await page.evaluate(()=>{const csv=window.__connectorMessages;return csv.some(m=>m.type==='grid-import-arm');});
-    assert.equal(imported,true);
-    // Same synthetic rows, sent directly rather than via a file.
-    await page.evaluate(()=>window.__nexusEmit({type:'grid-imported',rows:[
+    const second=await page.evaluate(()=>window.__connectorMessages.findLast(m=>m.type==='grid-import-read').requestId);
+    assert.notEqual(first,second);
+    await page.evaluate(requestId=>window.__nexusEmit({type:'grid-imported',requestId,rows:[]}),first);
+    assert.match(await page.locator('#nexusImportStatus').innerText(),/No export click needed/);
+    await page.evaluate(requestId=>window.__nexusEmit({type:'grid-imported',requestId,rows:[
       {id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic, One',status:'0'},
       {id:'22345678-1234-4234-9234-123456789abc',ref:'JO00002',name:'Synthetic Two',status:'1'},
       {id:'32345678-1234-4234-9234-123456789abc',ref:'JO00003',name:'Synthetic Three',status:'0'}
-    ]}));
+    ]}),second);
     assert.equal(await page.locator('#nexusTotal').innerText(),'3');
     assert.equal(await page.locator('#nexusCsv').inputValue(),'');
     assert.match(await page.locator('#nexusImportStatus').innerText(),/No CSV file created/);
@@ -123,22 +124,24 @@ const assert=require('node:assert/strict');
     const grid=await browser.newPage();
     const gridURL='https://dev.excp.sa:5555/Safwat/WebResources/new_ExcelGridV3New?data=synthetic';
     await grid.route('**/*',route=>route.fulfill({contentType:'text/html',body:`<button id="download" onclick="DownloadExcell();">Export</button><button id="download" onclick="downloadAll();">Export All</button><button id="Savebtn" onclick="SaveExcellData();">Save</button><div class="jexcel-toolbar"><i class="jexcel-toolbar-item material-icons" onclick="DownloadExcell();">save</i></div><div class="jexcel"><div class="jexcel-header"><table><thead><tr></tr><tr><td>ID</td><td>Job Offer Number</td><td>Candidate En Name</td><td>Contract Status</td><td>Private unrelated field</td></tr></thead></table></div><div class="jexcel-content"><table><tbody><tr><td>12345678-1234-4234-9234-123456789abc</td><td>jo00001</td><td>Synthetic One</td><td><input type="hidden" value="0">Active</td><td>Not imported</td></tr><tr><td>22345678-1234-4234-9234-123456789abc</td><td>jo00002</td><td>Synthetic Two</td><td><input type="hidden" value="1">Inactive</td><td>Not imported</td></tr></tbody></table></div></div><script>window.downloads=0;window.saves=0;function DownloadExcell(){downloads++;}function downloadAll(){downloads++;}function SaveExcellData(){saves++;}window.messages=[];window.chrome=window.chrome||{};window.chrome.runtime={connect(){return {onMessage:{addListener(fn){window.arm=()=>fn({type:'arm'});}},onDisconnect:{addListener(fn){window.disarm=fn;}},postMessage(m){messages.push(m);}}}};</script>`}));
-    await grid.goto(gridURL);await grid.addScriptTag({path:'public/nexus/connector/core.js'});await grid.addScriptTag({path:'public/nexus/connector/grid-import.js'});
-    await grid.evaluate(()=>window.arm());
-    await grid.getByRole('button',{name:'Export',exact:true}).click();
-    const received=await grid.evaluate(()=>({messages:window.messages,downloads:window.downloads,saves:window.saves}));
-    assert.equal(received.downloads,0);assert.equal(received.saves,0);
-    assert.equal(received.messages.at(-1).type,'grid-rows');assert.deepEqual(received.messages.at(-1).rows.map(r=>r.status),['0','1']);assert.ok(!JSON.stringify(received.messages).includes('Not imported'));
-    // Unarmed export behaves normally; green CRM Save is never intercepted.
+    await grid.goto(gridURL);await grid.addScriptTag({path:'public/nexus/connector/grid-import.js'});
+    const snapshot=await grid.evaluate(()=>({result:window.SafwatNexusReadGrid(),downloads:window.downloads,saves:window.saves}));
+    assert.equal(snapshot.downloads,0);assert.equal(snapshot.saves,0);
+    assert.deepEqual(snapshot.result.rows.map(r=>r.status),['0','1']);assert.ok(!JSON.stringify(snapshot.result).includes('Not imported'));
+    // Displayed labels are used regardless of the hidden field representation.
+    await grid.evaluate(()=>document.querySelector('input[type=hidden]').value='true');
+    assert.equal((await grid.evaluate(()=>window.SafwatNexusReadGrid())).rows[0].status,'0');
+    await grid.evaluate(()=>document.querySelector('.jexcel-content tbody tr td:nth-child(4)').textContent='Unexpected');
+    assert.match((await grid.evaluate(()=>window.SafwatNexusReadGrid())).error,/unrecognized/);
+    await grid.evaluate(()=>document.querySelector('.jexcel-content tbody tr td:nth-child(4)').textContent='Active');
+    // Native controls are not intercepted or touched by import. They still
+    // work normally if deliberately clicked (synthetic counter only).
     await grid.getByRole('button',{name:'Export',exact:true}).click();
     assert.equal(await grid.evaluate(()=>downloads),1);
-    await grid.evaluate(()=>window.arm());await grid.locator('i.jexcel-toolbar-item').click();
-    assert.equal(await grid.evaluate(()=>downloads),1);
-    assert.equal(await grid.evaluate(()=>messages.filter(m=>m.type==='grid-rows').length),2);
-    await grid.evaluate(()=>{window.arm();window.disarm();});await grid.getByRole('button',{name:'Export',exact:true}).click();
+    await grid.locator('i.jexcel-toolbar-item').click();
     assert.equal(await grid.evaluate(()=>downloads),2);
     await grid.close();
-    console.log('PROJECT NEXUS: direct live-shaped grid fixture, trusted Export and diskette clicks, no native download, unarmed export restored.');
+    console.log('PROJECT NEXUS: read-only grid snapshot without clicks or downloads; native export unchanged.');
     // Chromium validates the actual generated-PDF fetch, including rejection of
     // an HTML login/error page or truncated file. No live CRM requests.
     const popup=await browser.newPage();

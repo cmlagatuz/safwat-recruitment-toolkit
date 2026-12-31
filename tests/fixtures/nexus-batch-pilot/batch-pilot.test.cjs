@@ -7,39 +7,43 @@ const raw='https://dev.excp.sa:8002/GenerateDocument.aspx?id={'+row.id+'}&orglci
 const url=new URL(raw).href,sessionUrl=url.replace(/&Time=.*$/,''),workspaceUrl='https://safwahr-workspace.web.app/workspace',extension='chrome-extension://synthetic/',startUrl='https://dev.excp.sa:5555/Safwat/main.aspx#list';
 function event(){const listeners=[];return {addListener(fn){listeners.push(fn);},async fire(...a){await Promise.all(listeners.map(fn=>fn(...a)));}};}
 function makePort(name,sender){return {name,sender,messages:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.messages.push(m);},disconnect(){}};}
-function boot(shared,tab,links=[],failure=false,nativeSession=false,gridTabs=null){
+function boot(shared,tab,links=[],failure=false,nativeSession=false,gridTabs=null,gridResult={rows:[{...row,ignored:"unnecessary"}]},gridAfter=null){
   const external=event(),internal=event(),click=event(),updated=event(),removed=event();let bg,opens=0,badge='',calls=0,queries=0,gridInjection=[];
   const runner=job=>({async run(row,verified){calls++;verified('Native command');if(typeof failure==='function'){const error=failure(calls,row);if(error)throw error;}else if(failure)throw Error('Native link not returned');return (nativeSession?sessionUrl:url).replace('12345678-1234-4234-9234-123456789abc',row.id);},async recover(){return true;},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
   const chrome={
     runtime:{onConnectExternal:external,onConnect:internal,getURL:x=>extension+x,getManifest:()=>({version:'2.0.1'})},
     storage:{session:{async get(key){return {[key]:shared[key]};},async set(values){Object.assign(shared,values);},async remove(key){delete shared[key];}}},
     action:{onClicked:click,async setBadgeText({text}){badge=text;},async setBadgeBackgroundColor(){},async setTitle(){}},
-    tabs:{onRemoved:removed,onUpdated:updated,async get(id){assert.equal(id,99);return {...tab};},async query(filter){queries++;if(gridTabs&&filter.windowId===7)return gridTabs;assert.deepEqual(Array.from(filter.url),['https://dev.excp.sa/GenerateDocument.aspx*']);return links.map(url=>({url,status:'complete'}));}},
-    scripting:{async executeScript(spec){gridInjection.push(spec);}},
+    tabs:{onRemoved:removed,onUpdated:updated,async get(id){if(gridTabs&&id!==99)return gridAfter||gridTabs.find(t=>t.id===id);assert.equal(id,99);return {...tab};},async query(filter){queries++;if(gridTabs&&Object.keys(filter).length===0)return gridTabs;assert.deepEqual(Array.from(filter.url),['https://dev.excp.sa/GenerateDocument.aspx*']);return links.map(url=>({url,status:'complete'}));}},
+    scripting:{async executeScript(spec){gridInjection.push(spec);return [{frameId:0,result:gridResult}];}},
     offscreen:{hasDocument:async()=>false,async createDocument(){opens++;bg=makePort('nexus-background',{url:extension+'offscreen.html'});await internal.fire(bg);},async closeDocument(){}},downloads:{async download(){return 333;},async search(){return [{state:'complete',exists:true,filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'}];},async cancel(){}}
   };
-  vm.runInNewContext(source,{chrome,URL,Date,Promise,setTimeout:(fn,ms)=>setTimeout(fn,ms===5000?1:ms),clearTimeout,importScripts(){},SafwatNexus:core,SafwatNexusSignedPage:signedPage,SafwatNexusTabRunner:runner});
+  vm.runInNewContext(source,{chrome,URL,Date,Promise,setTimeout:(fn,ms)=>setTimeout(fn,ms===5000?1:ms),clearTimeout,importScripts(){},SafwatNexus:core,SafwatNexusSignedPage:signedPage,SafwatNexusTabRunner:runner,SafwatNexusReadGrid:()=>{}});
   const p=makePort('safwat-nexus-v1',{url:workspaceUrl,tab:{id:10,windowId:7}});
   return {p,async connect(){await external.fire(p);},click:()=>click.fire({...tab}),get badge(){return badge;},get opens(){return opens;},get bg(){return bg;},get calls(){return calls;},get queries(){return queries;},get injections(){return gridInjection;},connectInternal:port=>internal.fire(port)};
 }
 const tab={id:99,windowId:7,url:startUrl,active:true};
-test('direct import is restricted to the single authorized grid and returns only validated reduced rows to the requesting tab',async()=>{
+test('one-click direct import reads a unique CRM grid in another browser window, returns reduced rows and never arms native export',async()=>{
  const gridUrl='https://dev.excp.sa:5555/Safwat/WebResources/new_ExcelGridV3New?data=synthetic';
- const grid={id:55,windowId:7,status:'complete',url:gridUrl};
+ const grid={id:55,windowId:88,status:'complete',url:gridUrl};
  const b=boot({},tab,[],false,false,[grid]);await b.connect();
- await b.p.onMessage.fire({type:'grid-import-arm'});
- assert.equal(b.injections.length,1);assert.equal(b.injections[0].target.tabId,55);
- const wrong=makePort('nexus-grid-import',{url:gridUrl,frameId:0,tab:{id:56,windowId:7}});
- await b.connectInternal(wrong);assert.equal(wrong.messages.length,0);
- const receiver=makePort('nexus-grid-import',{url:gridUrl,frameId:0,tab:{id:55,windowId:7}});
- await b.connectInternal(receiver);assert.equal(receiver.messages[0].type,'arm');
- await receiver.onMessage.fire({type:'grid-ready'});assert.equal(b.p.messages.at(-1).type,'grid-import-ready');
- await receiver.onMessage.fire({type:'grid-rows',rows:[{...row,ignored:'unnecessary'}]});
- const msg=b.p.messages.at(-1);assert.equal(msg.type,'grid-imported');assert.deepEqual(JSON.parse(JSON.stringify(msg.rows)),[row]);
- await receiver.onMessage.fire({type:'grid-rows',rows:[{...row,ref:'JO99999'}]});
- assert.equal(b.p.messages.filter(m=>m.type==='grid-imported').length,1);
- const ambiguous=boot({},tab,[],false,false,[grid,{...grid,id:56}]);await ambiguous.connect();await ambiguous.p.onMessage.fire({type:'grid-import-arm'});
- assert.equal(ambiguous.injections.length,0);assert.equal(ambiguous.p.messages.at(-1).type,'grid-import-error');
+ await b.p.onMessage.fire({type:'grid-import-read',requestId:7});
+ assert.equal(b.injections.length,1);assert.equal(b.injections[0].target.tabId,55);assert.deepEqual(Array.from(b.injections[0].target.frameIds),[0]);
+ assert.equal(typeof b.injections[0].func,'function');assert.equal(b.injections[0].files,undefined);
+ const msg=b.p.messages.at(-1);assert.equal(msg.type,'grid-imported');assert.equal(msg.requestId,7);assert.deepEqual(JSON.parse(JSON.stringify(msg.rows)),[row]);assert.equal(b.opens,0);
+ // Old arming messages cannot install any listener.
+ await b.p.onMessage.fire({type:'grid-import-arm'});assert.equal(b.injections.length,1);
+ for(const tabs of [[],[grid,{...grid,id:56,windowId:7}],[{...grid,url:'https://other.invalid/Safwat/WebResources/new_ExcelGridV3New'}],[{...grid,status:'loading'}]]){
+   const fail=boot({},tab,[],false,false,tabs);await fail.connect();await fail.p.onMessage.fire({type:'grid-import-read',requestId:8});
+   assert.equal(fail.injections.length,0);assert.equal(fail.p.messages.at(-1).type,'grid-import-error');
+ }
+ const changed=boot({},tab,[],false,false,[grid],{rows:[row]},{...grid,url:gridUrl+'2'});
+ await changed.connect();await changed.p.onMessage.fire({type:'grid-import-read',requestId:9});
+ assert.equal(changed.p.messages.at(-1).type,'grid-import-error');
+ for(const rows of [[{...row,status:'unknown'}],[row,row]]){
+   const invalid=boot({},tab,[],false,false,[grid],{rows});await invalid.connect();await invalid.p.onMessage.fire({type:'grid-import-read',requestId:10});
+   assert.equal(invalid.p.messages.at(-1).type,'grid-import-error');
+ }
 });
 test('QUICK needs no toolbar designation; one fresh matching open link goes to trusted offscreen only',async()=>{
  const b=boot({},tab,[url,url]);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:true,rows:[row]});

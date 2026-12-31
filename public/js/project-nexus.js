@@ -3,10 +3,10 @@
   'use strict';
   const core=window.SafwatNexus,$=id=>document.getElementById(id);
   if(!core||!$('panel-nexus'))return;
-  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.2.0',legacyVersions=new Set(['2.0.1','2.1.0']);
+  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.2.1',legacyVersions=new Set(['2.0.1','2.1.0','2.2.0']);
   const auth=()=>document.body.classList.contains('ent-authenticated');
   const identity=()=>{try{return window.EntRbac?.myRecord?.uid||window.firebase?.auth?.()?.currentUser?.uid||null;}catch{return null;}};
-  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connectorVersion=null,connecting=false,active=false,paused=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null,jobWatchdog=null,importing=false,importTimer=null;
+  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connectorVersion=null,connecting=false,active=false,paused=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null,jobWatchdog=null,importing=false,importTimer=null,importRequestId=null;
   let lastAuth=auth(),lastIdentity=identity(),lastOpen=$('panel-nexus').classList.contains('active');
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
   function message(text){$('nexusConnection').textContent=text;}
@@ -54,8 +54,8 @@
   }
   function endImport(reason,notify=false){
     clearTimeout(importTimer);importTimer=null;
-    const was=importing;importing=false;
-    if(was&&notify)try{port?.postMessage({type:'grid-import-cancel'});}catch{}
+    const was=importing,requestId=importRequestId;importing=false;importRequestId=null;
+    if(was&&notify)try{port?.postMessage({type:'grid-import-cancel',requestId});}catch{}
     if(reason)$('nexusImportStatus').textContent=reason;
   }
   function disconnect(){
@@ -89,10 +89,10 @@
   });
   $('nexusDirectImport').onclick=()=>{
     if(!auth()||!open()||active||importing||!port||connectorBusy||connectorVersion!==requiredVersion)return;
-    epoch++;owner=identity();importing=true;
-    $('nexusImportStatus').textContent='Connecting to the open CRM Job Offers grid…';
-    importTimer=setTimeout(()=>{endImport('Direct import timed out. Try again or choose a CSV.',true);render();},95000);
-    try{port.postMessage({type:'grid-import-arm'});}catch{endImport('Could not start direct import. Reconnect the connector.');}
+    importRequestId=++epoch;owner=identity();importing=true;
+    $('nexusImportStatus').textContent='Reading the open CRM Job Offers grid directly… No export click needed.';
+    importTimer=setTimeout(()=>{endImport('Direct import timed out. Try again or choose a CSV.',true);render();},25000);
+    try{port.postMessage({type:'grid-import-read',requestId:importRequestId});}catch{endImport('Could not start direct import. Reconnect the connector.');}
     render();
   };
   $('nexusImportCancel').onclick=()=>{endImport('Direct import cancelled. Previous list retained.',true);render();};
@@ -110,16 +110,15 @@
       p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;if(interrupted)markUnfinished('Final download not confirmed','Cancelled');clearJobWatchdog();endImport(importing?'Direct import disconnected. Try again.':null);try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
       p.onMessage.addListener(msg=>{
         if(port!==p||!auth()||owner!==identity())return;
-        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion||legacyVersions.has(msg.version),changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent||msg.version!==connectorVersion;connectorVersion=msg.version;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has a running job. Wait or cancel it first.':msg.version===requiredVersion?'Connector v'+requiredVersion+' connected. AUTO designation required for batch export.':'Existing connector connected. Update to v'+requiredVersion+' for direct import and automatic recovery.');}
-        else if(msg?.type==='grid-import-ready'&&importing){$('nexusImportStatus').textContent='Ready: switch to the open CRM Job Offers Excel Grid, then click Export or the diskette beside Arial. No CSV will be downloaded.';}
-        else if(msg?.type==='grid-imported'&&importing){
+        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion||legacyVersions.has(msg.version),changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent||msg.version!==connectorVersion;connectorVersion=msg.version;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has a running job. Wait or cancel it first.':msg.version===requiredVersion?'Connector v'+requiredVersion+' connected. AUTO designation required for batch export.':'Existing connector connected. Update to v'+requiredVersion+' for one-click CRM import. Do not click CRM Export for direct import.');}
+        else if(msg?.type==='grid-imported'&&importing&&msg.requestId===importRequestId){
           try{
             const next=core.validate(msg.rows);if(next.some(r=>core.statusName(r.status)==='Other / unknown'))throw Error('Unrecognized contract status.');
             rows=next;selected=new Set(rows.filter(r=>core.statusName(r.status)==='Pending').map(r=>r.id));results.clear();sent=[];$('nexusCsv').value='';
             endImport(rows.length+' offers received directly from the CRM grid. Pending offers selected. No CSV file created.');
           }catch{endImport('Could not validate CRM grid rows. Previous list retained.');}
         }
-        else if(msg?.type==='grid-import-error'&&importing){endImport(msg.reason||'Direct import failed. Previous list retained.');}
+        else if(msg?.type==='grid-import-error'&&importing&&msg.requestId===importRequestId){endImport(msg.reason||'Direct import failed. Previous list retained.');}
         else if(msg?.type==='staged'&&active){watchJob(240000,'progress');message('Processing '+msg.count+' selected offer(s). Leave the reserved CRM tab untouched. No new export tabs will open.');}
         else if(msg?.type==='paused'&&active){paused=true;watchJob(240000,'progress');message(msg.reason||'Paused — verified PDFs retained. Designate AUTO on a signed-in CRM tab and return.');}
         else if(msg?.type==='resuming'&&active){paused=false;watchJob(240000,'progress');message('Resuming from offer '+(msg.count+1)+' of '+msg.total+'. Earlier PDFs retained.');}

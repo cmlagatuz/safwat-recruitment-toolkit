@@ -1,6 +1,6 @@
 /* Stage explicitly selected jobs from the two production Workspace origins.
    A Chrome/Edge-managed offscreen document processes them; no visible tabs. */
-importScripts('core.js','signed-page.js','tab-runner.js');
+importScripts('core.js','signed-page.js','tab-runner.js','grid-import.js');
 const allowed=new Set(['https://safwahr-workspace.web.app','https://safwat-recruitment-toolkit.web.app']);
 const offscreenUrl=chrome.runtime.getURL('offscreen.html');
 let active=null,creating=null,staging=false,gridImport=null;
@@ -177,23 +177,40 @@ function isOfferGrid(raw){
 function endGridImport(task,reason,rows){
   if(gridImport!==task)return;
   gridImport=null;clearTimeout(task.timer);
-  if(task.grid)try{task.grid.disconnect();}catch{}
-  if(rows)send(task.workspace,{type:'grid-imported',rows});
-  else if(reason)send(task.workspace,{type:'grid-import-error',reason});
+  if(rows)send(task.workspace,{type:'grid-imported',requestId:task.requestId,rows});
+  else if(reason)send(task.workspace,{type:'grid-import-error',requestId:task.requestId,reason});
 }
-async function armGridImport(workspace){
-  if(active||staging||creating||gridImport){send(workspace,{type:'grid-import-error',reason:'Finish the current export or import first.'});return;}
-  if(!Number.isInteger(workspace.sender.tab?.windowId)){send(workspace,{type:'grid-import-error',reason:'Open Nexus in a normal Workspace tab.'});return;}
-  const task={workspace,tabId:null,grid:null};
-  gridImport=task;task.timer=setTimeout(()=>endGridImport(task,'Direct import timed out. Click Import from CRM again.'),90000);
+async function readGridImport(workspace,requestId){
+  const reject=reason=>send(workspace,{type:'grid-import-error',requestId,reason});
+  if(!Number.isSafeInteger(requestId)||requestId<1)return;
+  if(active||staging||creating||gridImport){reject('Finish the current export or import first.');return;}
+  if(!Number.isInteger(workspace.sender.tab?.id)){reject('Open Nexus in a normal Workspace tab.');return;}
+  const task={workspace,requestId};
+  gridImport=task;task.timer=setTimeout(()=>endGridImport(task,'Could not read the CRM grid in time. Previous list retained.'),20000);
   try{
-    const tabs=await chrome.tabs.query({windowId:workspace.sender.tab?.windowId,url:['https://dev.excp.sa/*']});
+    // CRM opens its Excel Grid as a separate Edge popup window. Search
+    // across the current browser profile, then strictly filter the exact
+    // authorized CRM origin/path. Never select a random matching window.
+    const tabs=await chrome.tabs.query({});
     if(gridImport!==task)return;
-    const matches=tabs.filter(t=>isOfferGrid(t.url)&&!t.pendingUrl&&t.status==='complete');
-    if(matches.length!==1)throw Error(matches.length?'Keep only one Job Offers Excel Grid open in this window.':'Open the CRM Job Offers Excel Grid in this Edge window first.');
-    task.tabId=matches[0].id;task.windowId=matches[0].windowId;
-    await chrome.scripting.executeScript({target:{tabId:task.tabId},files:['core.js','grid-import.js']});
-  }catch(e){endGridImport(task,String(e.message||'Could not connect to the CRM grid.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180));}
+    const matches=tabs.filter(t=>isOfferGrid(t.url));
+    if(matches.length!==1){endGridImport(task,matches.length?'Keep only one Job Offers Excel Grid open in Edge.':'Open the CRM Job Offers Excel Grid first (a separate Edge window is fine).');return;}
+    const target=matches[0];
+    if(!Number.isInteger(target.id)||target.pendingUrl||target.status!=='complete'){endGridImport(task,'Wait for the CRM Job Offers grid to finish loading.');return;}
+    const [injection]=await chrome.scripting.executeScript({target:{tabId:target.id,frameIds:[0]},func:SafwatNexusReadGrid});
+    if(gridImport!==task)return;
+    // Even a completed script result is rejected if the tab navigated.
+    const after=await chrome.tabs.get(target.id);
+    if(gridImport!==task)return;
+    if(!after||after.url!==target.url||after.pendingUrl||after.status!=='complete'||injection?.frameId!==0){endGridImport(task,'The CRM grid changed while reading. Try again.');return;}
+    const result=injection.result;
+    if(result?.error){endGridImport(task,String(result.error).slice(0,150));return;}
+    try{
+      const rows=SafwatNexus.validate(result?.rows);
+      if(rows.some(r=>SafwatNexus.statusName(r.status)==='Other / unknown'))throw Error('Unknown status');
+      endGridImport(task,null,rows);
+    }catch{endGridImport(task,'CRM grid contains invalid or duplicate offers. Previous list retained.');}
+  }catch{endGridImport(task,'Could not read the open CRM grid. Check that it is loaded and the connector has CRM site access.');}
 }
 
 chrome.runtime.onConnectExternal.addListener(port=>{
@@ -204,8 +221,9 @@ chrome.runtime.onConnectExternal.addListener(port=>{
   port.onDisconnect.addListener(()=>{disconnected=true;if(gridImport?.workspace===port)endGridImport(gridImport);if(active?.workspace===port)cancel(active);});
   port.onMessage.addListener(async msg=>{
     if(msg?.type==='ping'){send(port,{type:'ready',version:chrome.runtime.getManifest().version,busy:!!active||!!creating||staging});return;}
-    if(msg?.type==='grid-import-arm'){await armGridImport(port);return;}
-    if(msg?.type==='grid-import-cancel'){if(gridImport?.workspace===port)endGridImport(gridImport);return;}
+    if(msg?.type==='grid-import-read'){await readGridImport(port,msg.requestId);return;}
+    if(msg?.type==='grid-import-arm'){send(port,{type:'grid-import-error',reason:'Refresh Workspace before direct import. Do not click CRM Export.'});return;}
+    if(msg?.type==='grid-import-cancel'){if(gridImport?.workspace===port&&gridImport.requestId===msg.requestId)endGridImport(gridImport);return;}
     if(msg?.type==='cancel'){stageCancelled=true;if(active?.workspace===port)await cancel(active);return;}
     if(msg?.type!=='stage')return;
     const count=Array.isArray(msg.rows)?msg.rows.length:0;
@@ -255,22 +273,6 @@ chrome.runtime.onConnectExternal.addListener(port=>{
   });
 });
 chrome.runtime.onConnect.addListener(port=>{
-  if(port.name==='nexus-grid-import'){
-    const task=gridImport,t=port.sender.tab;
-    if(!task||task.grid||port.sender.frameId!==0||t?.id!==task.tabId||t.windowId!==task.windowId||!isOfferGrid(port.sender.url)){port.disconnect();return;}
-    task.grid=port;
-    port.onDisconnect.addListener(()=>endGridImport(task,'CRM grid closed or refreshed. Start direct import again.'));
-    port.onMessage.addListener(msg=>{
-      if(gridImport!==task)return;
-      if(msg?.type==='grid-ready'){send(task.workspace,{type:'grid-import-ready'});return;}
-      if(msg?.type==='grid-error'){endGridImport(task,'CRM grid could not be imported safely. Check the loaded grid or use the CSV fallback.');return;}
-      if(msg?.type==='grid-rows'){
-        try{const rows=SafwatNexus.validate(msg.rows);if(rows.some(r=>SafwatNexus.statusName(r.status)==='Other / unknown'))throw Error('Unknown status');endGridImport(task,null,rows);}
-        catch{endGridImport(task,'CRM grid contains invalid or duplicate offers or unrecognized statuses. Use the original CSV or reload the grid.');}
-      }
-    });
-    send(port,{type:'arm'});return;
-  }
   if(port.name!=='nexus-background'||port.sender.url!==offscreenUrl||port.sender.tab){port.disconnect();return;}
   const job=active;
   if(!job||job.background||job.cancelled||job.finishing){port.disconnect();return;}
