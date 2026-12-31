@@ -81,7 +81,8 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     await until(()=>evalIn(page,"document.getElementById('report')?.textContent||''"),value=>value.includes('"type":"ready"'));
     const crmURL=require('../public/js/project-nexus-core.js').recordUrl(rows[0]);
     const setup=await evalIn(worker,`(async()=>{
-      const workspace=(await chrome.tabs.query({})).find(t=>t.url==='https://safwahr-workspace.web.app/workspace');
+      // Workspace URL is intentionally not exposed to the connector; the fixture starts with exactly one active tab.
+      const [workspace]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
       const tab=await chrome.tabs.create({windowId:workspace.windowId,url:${JSON.stringify(crmURL)},active:true});
       await chrome.storage.session.set({nexusPilotTab:{id:tab.id,windowId:tab.windowId,url:${JSON.stringify(crmURL)},at:Date.now()}});
       return {workspace:workspace.id,crm:tab.id};
