@@ -174,7 +174,11 @@ chrome.runtime.onConnect.addListener(port=>{
       if(job.auto){
         if(!job.runner)job.runner=SafwatNexusTabRunner(job);
         job.capturePromise=job.runner.run(job.rows[i],reason=>{
-          if(active===job&&!job.finishing){job.states[i]='printing';send(job.workspace,{type:'progress',index:i,state:'printing',reason:'AUTO: '+reason});}
+          if(active===job&&!job.finishing){
+            job.states[i]='printing';
+            send(job.workspace,{type:'progress',index:i,state:'printing',reason:'AUTO: '+reason});
+            send(port,{type:'signed-progress',index:i});
+          }
         }).then(url=>{
           const verified=SafwatNexusSignedPage.nativeForRow(url,job.rows[i]);
           if(!verified)throw Error('Native command did not return a valid signed document URL.');

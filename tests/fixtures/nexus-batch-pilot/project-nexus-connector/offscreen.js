@@ -13,10 +13,19 @@
     check();
     return new Promise((resolve,reject)=>{
       let done=false;
-      const timer=setTimeout(()=>finish(Error('CRM pilot did not return a signed link.')),90000);
+      // One recovery attempt can take longer than the old fixed 90s
+      // watchdog. The trusted runner signals progress before each retry and
+      // native click. Renew the deadline, with an absolute per-record cap.
+      const deadline=Date.now()+9*60*1000;
+      let timer;
+      function renew(){
+        clearTimeout(timer);
+        timer=setTimeout(()=>finish(Error('CRM native-link recovery timed out.')),Math.max(0,Math.min(150000,deadline-Date.now())));
+      }
+      renew();
       function finish(error,url){if(done)return;done=true;clearTimeout(timer);port.onMessage.removeListener(message);signal.removeEventListener('abort',cancel);if(error)reject(error);else resolve(url);}
       function cancel(){finish(Error('Pilot cancelled.'));}
-      function message(m){if(m?.type!=='signed'||m.index!==index)return;if(m.error)return finish(Error(m.error));const native=m.native===true,url=core.popupUrl(m.url,row,native);if(!url)return finish(Error('CRM did not return a verified native link.'));finish(null,{url,native});}
+      function message(m){if(m?.index!==index)return;if(m.type==='signed-progress'){renew();return;}if(m.type!=='signed')return;if(m.error)return finish(Error(m.error));const native=m.native===true,url=core.popupUrl(m.url,row,native);if(!url)return finish(Error('CRM did not return a verified native link.'));finish(null,{url,native});}
       port.onMessage.addListener(message);signal.addEventListener('abort',cancel,{once:true});send({type:'request-signed',index});
     });
   }

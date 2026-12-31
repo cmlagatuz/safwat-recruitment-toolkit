@@ -87,7 +87,7 @@ test('one idle CRM tab processes two records, never activates or creates tabs, t
  let current={id:99,windowId:7,active:false,status:'complete',url:core.recordUrl(row)},updates=[],prints=[],clock=0;
  const chrome={tabs:{onCreated:events(),onActivated:events(),async get(){return {...current};},async update(id,change){assert.equal(id,99);assert.deepEqual(Object.keys(change),['url']);updates.push(change.url);current.url=change.url;},async reload(){throw Error('unexpected reload');}},
  scripting:{async executeScript({args,world}){const [r,invoke]=args;assert.equal(new URL(current.url).searchParams.get('id').replace(/[{}]/g,''),r.id);if(invoke){assert.equal(world,'MAIN');prints.push(r.id);return [{result:{url:url.replace(row.id,r.id)}}];}return [{result:{ready:true}}];}}};
- const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){clock+=ms;queueMicrotask(fn);},SafwatNexus:core});
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){if(ms>=10000)return setTimeout(fn,ms);clock+=ms;queueMicrotask(fn);},clearTimeout,SafwatNexus:core});
  const job={target:{id:99,windowId:7,url:current.url}};const session=runner(job);
  assert.equal(await session.run(row,()=>{}),url);
  assert.equal(await session.run(r2,()=>{}),url.replace(row.id,r2.id));
@@ -100,7 +100,7 @@ test('stale same-ID outer shell is recovered once, then actual form identity is 
  let current={id:99,windowId:7,active:false,status:'complete',url:core.recordUrl(row)+'#stale'};
  const chrome={tabs:{onCreated:events(),onActivated:events(),async get(){return {...current};},async update(id,{url}){current.url=url;updates.push(url);},async reload(){reloads++;matched=true;}},
  scripting:{async executeScript({args}){assert.equal(args[0].id,row.id);if(args[1]){assert.equal(matched,true);prints++;return [{result:{url}}];}return [{result:matched?{ready:true}:{reason:'Offer No. differs from CSV'}}];}}};
- const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){clock+=ms;queueMicrotask(fn);},SafwatNexus:core});
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){if(ms>=10000)return setTimeout(fn,ms);clock+=ms;queueMicrotask(fn);},clearTimeout,SafwatNexus:core});
  const job={target:{id:99,windowId:7,url:current.url}};const session=runner(job);
  assert.equal(await session.run(row,()=>{}),url);assert.equal(prints,1);assert.equal(reloads,1);assert.deepEqual(updates,[core.recordUrl(row)]);
 });
@@ -112,7 +112,7 @@ test('new record cannot print until tab load has finished and the same document 
  scripting:{async executeScript({args,target}){assert.ok(clock>=2000,'no scripts run before tab is loaded');if(args[1]){printedAt=clock;assert.equal(target.documentIds[0],'document-b');return [{result:{url}}];}probeCount++;if(clock<3000)return [{result:{reason:'Waiting for CRM shell and form to complete loading'}}];
  if(clock<4500)return [{documentId:'document-a',result:{ready:true}}];
  if(firstReady<0)firstReady=clock;return [{documentId:'document-b',result:{ready:true}}];}}};
- const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){clock+=ms;queueMicrotask(fn);},SafwatNexus:core});
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){if(ms>=10000)return setTimeout(fn,ms);clock+=ms;queueMicrotask(fn);},clearTimeout,SafwatNexus:core});
  const session=runner({target:{id:99,windowId:7,url:current.url}});
  assert.equal(await session.run(row,()=>{}),url);assert.ok(probeCount>4);assert.ok(printedAt>=firstReady+4000);
 });
@@ -165,4 +165,95 @@ test('both exact native form variants preserve PDF bytes and ZIP filenames; unpr
  const archive=await zip([{name:core.filename(row),blob:a},{name:core.filename(r2),blob:bpdf}]),extracted=await JSZip.loadAsync(await archive.arrayBuffer(),{checkCRC32:true});
  assert.deepEqual(Object.keys(extracted.files),[core.filename(row),core.filename(r2)]);assert.equal(await extracted.file(core.filename(r2)).async('string'),await bpdf.text());
  wrongAction=true;await assert.rejects(print(next,r2,core,undefined,fake,true),/did not preserve/);assert.equal(posts,2);
+});
+
+function recoveryFixture({hangProbe=false,hangNative=false,badNative=false,allHang=false}={}){
+ const event=()=>({addListener(){},removeListener(){}});let clock=0,doc=1,reloads=0,prints=[],updates=[],hung=false,probeHangs=0;
+ let current={id:99,windowId:7,active:false,status:'complete',url:core.recordUrl(row)};
+ const chrome={tabs:{onCreated:event(),onActivated:event(),async get(){return {...current};},async update(id,{url}){updates.push(url);current.url=url;doc++;},async reload(){reloads++;doc++;}},
+ scripting:{async executeScript({args,target}){
+  const [r,invoke]=args;
+  assert.equal(new URL(current.url).searchParams.get('id').replace(/[{}]/g,''),r.id);
+  if(!invoke&&(allHang||hangProbe&&!hung)){hung=true;probeHangs++;return new Promise(()=>{});}
+  if(invoke){
+   assert.equal(target.documentIds[0],'doc-'+doc);prints.push(doc);
+   if(hangNative&&!hung){hung=true;return new Promise(()=>{});}
+   if(badNative)return [{documentId:'doc-'+doc,result:{url:sessionUrl.replace(row.id,other),retryable:true}}];
+   return [{documentId:'doc-'+doc,result:{url:sessionUrl.replace(row.id,r.id)}}];
+  }
+  return [{documentId:'doc-'+doc,result:{ready:true}}];
+ }}};
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date:{now:()=>clock},setTimeout(fn,ms){if(ms>=10000)return setTimeout(fn,1);clock+=ms;queueMicrotask(fn);},clearTimeout,SafwatNexus:core});
+ const job={target:{id:99,windowId:7,url:current.url}},session=runner(job),reasons=[];
+ return {session,job,reasons,prints,updates,get reloads(){return reloads;},get probeHangs(){return probeHangs;},run:r=>session.run(r,s=>reasons.push(s))};
+}
+test('a hanging read-only verification is time-bounded and recovers with a new record document',async()=>{
+ const f=recoveryFixture({hangProbe:true});assert.equal(await f.run(row),sessionUrl);
+ assert.equal(f.reloads,1);assert.equal(f.probeHangs,1);assert.deepEqual(f.prints,[2]);assert.match(f.reasons[0],/recovery attempt 2 of 3/);
+});
+test('a hanging MAIN print invocation cannot authorize a PDF; recovery requires a fresh document',async()=>{
+ const f=recoveryFixture({hangNative:true});assert.equal(await f.run(row),sessionUrl);
+ assert.equal(f.reloads,1);assert.deepEqual(f.prints,[1,2]);assert.match(f.reasons[1],/recovery attempt 2 of 3/);
+});
+test('transient recovery is capped at three attempts and mismatching links never retry',async()=>{
+ const f=recoveryFixture({allHang:true});await assert.rejects(f.run(row),/verification timed out/);
+ assert.equal(f.probeHangs,3);assert.equal(f.reloads,2);assert.equal(f.prints.length,0);
+ const bad=recoveryFixture({badNative:true});await assert.rejects(bad.run(row),/verified signed link/);
+ assert.equal(bad.reloads,0);assert.equal(bad.prints.length,1);
+});
+test('cancel during a recovery does not reload or print again',async()=>{
+ const f=recoveryFixture({hangProbe:true});
+ await assert.rejects(f.session.run(row,reason=>{if(reason.includes('recovery attempt'))f.job.cancelled=true;}),/cancelled/);
+ assert.equal(f.reloads,0);assert.equal(f.prints.length,0);
+});
+test('110-row offscreen ZIP retains the first 59 PDFs across a transient native-link timeout',async()=>{
+ const offscreenSource=fs.readFileSync(path.join(__dirname,'project-nexus-connector/offscreen.js'),'utf8');
+ const zip=require('./project-nexus-connector/zip.js'),JSZip=require('jszip');
+ const rows=Array.from({length:110},(_,i)=>({id:('00000000'+(i+1).toString(16)).slice(-8)+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0'),name:'Synthetic Candidate '+(i+1),status:'0'}));
+ const listeners=new Set(),disconnect=new Set(),states=[],requested=[],pdfs=[];let archive,finished,failed,recovery;
+ const done=new Promise(resolve=>{finished=resolve;});
+ // Exercise the actual runner with the same long-run failure position, and
+ // wire its redacted progress and final link to the actual offscreen job.
+ let clock=0,doc=1,failedProbe=false,reloads=0,cur={id:99,windowId:7,active:false,status:'complete',url:core.recordUrl(rows[0])};
+ const events=()=>({addListener(){},removeListener(){}});
+ const chromeRunner={tabs:{onCreated:events(),onActivated:events(),async get(){return {...cur};},async update(id,{url}){cur.url=url;doc++;},async reload(){reloads++;doc++;}},
+ scripting:{async executeScript({args,target}){const [r,invoke]=args;
+   assert.equal(new URL(cur.url).searchParams.get('id').replace(/[{}]/g,''),r.id);
+   if(!invoke&&r.id===rows[59].id&&!failedProbe){failedProbe=true;return new Promise(()=>{});}
+   if(invoke){assert.equal(target.documentIds[0],'doc-'+doc);return [{documentId:'doc-'+doc,result:{url:sessionUrl.replace(row.id,r.id)}}];}
+   return [{documentId:'doc-'+doc,result:{ready:true}}];
+ }}};
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome:chromeRunner,URL,Date:{now:()=>clock},setTimeout(fn,ms){if(ms>=10000)return setTimeout(fn,1);clock+=ms;queueMicrotask(fn);},clearTimeout,SafwatNexus:core});
+ const run=runner({target:{id:99,windowId:7,url:cur.url}});
+ const fire=m=>{for(const cb of [...listeners])cb(m);};
+ const port={onMessage:{addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn)},onDisconnect:{addListener:fn=>disconnect.add(fn)},
+ postMessage(m){
+   if(m.type==='request-signed'){
+     requested.push(m.index);
+     run.run(rows[m.index],reason=>{
+       if(reason.includes('recovery attempt')){recovery=m.index;assert.equal(pdfs.length,59);}
+       fire({type:'signed-progress',index:m.index});
+     }).then(url=>fire({type:'signed',index:m.index,url,native:true}),e=>fire({type:'signed',index:m.index,error:e.message}));
+   }else if(m.type==='progress')states.push(m);
+   else if(m.type==='archive'){assert.equal(m.count,110);finished();}
+   else if(m.type==='failed'){failed=m.reason;finished();}
+ }};
+ const timers=new Set(),makeTimer=(fn,ms)=>{const t=setTimeout(fn,ms);timers.add(t);return t;},clearTimer=t=>{clearTimeout(t);timers.delete(t);};
+ class LocalURL extends URL{static createObjectURL(blob){archive=blob;return 'blob:synthetic';}static revokeObjectURL(){}}
+ try{
+  vm.runInNewContext(offscreenSource,{SafwatNexus:core,SafwatNexusPrint:async(url,r,c,signal,fetcher,native)=>{
+    assert.equal(native,true);assert.ok(c.popupUrl(url,r,true));pdfs.push(r.id);
+    return new Blob(['%PDF-1.4\n'+r.ref+'\n%%EOF'],{type:'application/pdf'});
+  },SafwatNexusZip:zip,chrome:{runtime:{connect:()=>port}},AbortController,Date,URL:LocalURL,
+  setTimeout:makeTimer,clearTimeout:clearTimer,setInterval:()=>123,clearInterval(){}});
+  fire({type:'job',rows,pilot:false});
+  await done;
+  assert.equal(failed,undefined);assert.equal(recovery,59);assert.equal(reloads,1);
+  assert.equal(pdfs.length,110);assert.equal(new Set(pdfs).size,110);assert.deepEqual(requested,rows.map((_,i)=>i));
+  assert.equal(states.filter(s=>s.state==='collected').length,110);
+  assert.equal(states.filter(s=>s.state==='cancelled'||s.state==='failed').length,0);
+  const extracted=await JSZip.loadAsync(await archive.arrayBuffer(),{checkCRC32:true});
+  assert.equal(Object.keys(extracted.files).length,110);
+  for(const r of rows)assert.equal(await extracted.file(core.filename(r)).async('string'),'%PDF-1.4\n'+r.ref+'\n%%EOF');
+ }finally{fire({type:'release'});for(const t of timers)clearTimeout(t);}
 });

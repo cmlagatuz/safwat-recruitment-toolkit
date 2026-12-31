@@ -2,7 +2,10 @@ PROJECT NEXUS — BATCH ACCEPTANCE PILOT
 The existing QUICK EXPORT AUTO path successfully downloaded one official
 PDF from the live CRM without creating a visible tab. Native Print Templates
 capture, verified PDF fetching and ZIP byte handling are retained.
-This connector is still awaiting live two-offer and 110-offer acceptance.
+The live two-offer ZIP passed without opening tabs. One later 110-offer
+run prepared 59 PDFs before a transient native-link timeout; the affected
+record also succeeded in a separate live two-offer ZIP. Full acceptance
+is still pending.
 The diagnostic confirmed the CRM also emits a five-parameter native session
 link. Accept it only from the exact newly invoked native command, verify
 its original form/server response, and never construct or reuse it.
@@ -20,6 +23,12 @@ its original form/server response, and never construct or reuse it.
    the designation automatically if the initial tab is restored and idle;
    if not, designate again. Select pending and verify the count.
 5. Keep Workspace open. Do not interact with the designated CRM tab
-   during the run. If CRM navigation/identity/printing fails, stop with
-   a reason; incomplete ZIPs are not downloaded. No CRM records edited,
-   no candidate files uploaded, no credentials or signatures stored.
+   during the run. Transient record verification or native-link delays now
+   trigger up to three total attempts, with a bounded wait and controlled
+   reload of the same record. Already-verified PDFs remain in local memory
+   throughout recovery; only an exact new verified document can print.
+   Wrong identity, invalid/ambiguous links, unexpected navigation/popups,
+   cancellation, and exhausted retries stop the run. No repeat PDF POST
+   on an uncertain response; an incomplete ZIP is never downloaded.
+   No CRM records edited, no candidate files uploaded, no credentials or
+   signatures stored. No new browser permissions.
