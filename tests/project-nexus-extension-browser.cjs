@@ -50,7 +50,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;
     const profile=path.join(dir,'profile'),downloads=path.join(dir,'downloads');fs.mkdirSync(path.join(profile,'Default'),{recursive:true});fs.mkdirSync(downloads);
     fs.writeFileSync(path.join(profile,'Default','Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
-    context=await chromium.launchPersistentContext(profile,{executablePath:executable,headless:!process.env.DISPLAY,ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--host-resolver-rules=MAP dev.excp.sa 127.0.0.1:${port}, MAP safwahr-workspace.web.app 127.0.0.1:${port}, MAP * ~NOTFOUND`,'--no-proxy-server','--ignore-certificate-errors'],acceptDownloads:true,downloadsPath:downloads});
+    context=await chromium.launchPersistentContext(profile,{executablePath:executable,headless:!process.env.DISPLAY,ignoreDefaultArgs:['--disable-extensions','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--disable-background-timer-throttling'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--host-resolver-rules=MAP dev.excp.sa 127.0.0.1:${port}, MAP safwahr-workspace.web.app 127.0.0.1:${port}, MAP * ~NOTFOUND`,'--no-proxy-server','--ignore-certificate-errors'],acceptDownloads:true,downloadsPath:downloads});
     const page=context.pages()[0]||await context.newPage();
     page.on('pageerror',e=>console.error('Synthetic page error:',e.message));
     // Restore normal Chrome download handling after Playwright initializes its
@@ -61,6 +61,12 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     // in extension session storage (equivalent to the real toolbar AUTO click).
     // No real browser/user session is accessed. Activate Workspace before jobs.
     const crmPage=await context.newPage();
+    // Playwright's default per-page focus emulation obscures real tab
+    // visibility. Disable it and Chromium backgrounding overrides solely
+    // in the isolated browser fixture; do not modify the CRM DOM or guard.
+    const crmCDP=await context.newCDPSession(crmPage);
+    await crmCDP.send('Emulation.setFocusEmulationEnabled',{enabled:false});
+    await cdp.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await crmPage.goto(require('../public/js/project-nexus-core.js').recordUrl(rows[0]));
     const worker=context.serviceWorkers().find(w=>w.url().endsWith('/bridge.js'))||await context.waitForEvent('serviceworker',{timeout:15000});
     await worker.evaluate(async url=>{
@@ -71,6 +77,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     await page.bringToFront();
     await page.goto('https://safwahr-workspace.web.app/workspace');
     await page.bringToFront();
+    await crmCDP.send('Emulation.setFocusEmulationEnabled',{enabled:false});
     await crmPage.waitForFunction(()=>document.hidden===true,{},{timeout:10000});
     await page.waitForFunction(()=>document.getElementById('report').textContent.includes('"type":"ready"'),{},{timeout:15000});
     const opened=[];context.on('page',p=>opened.push(p));
