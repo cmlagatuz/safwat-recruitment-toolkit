@@ -141,6 +141,9 @@ const assert=require('node:assert/strict');
     formMode='word';await assert.rejects(direct.evaluate(({signed,row})=>window.SafwatNexusPrint(signed,row,window.SafwatNexus),{signed,row}),/template or download form changed/);assert.equal(postCount,1);
     await direct.close();console.log('PROJECT NEXUS: direct signed-form submission and original bytes verified; unsafe Word selection rejected without POST.');
   } finally {await browser.close();}
-  require('node:child_process').execFileSync(process.execPath,['tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
+  // Headless Chromium treats background tabs as visible. Test the real MV3
+  // reservation/visibility behavior in a virtual desktop in CI.
+  if(process.env.CI&&!process.env.DISPLAY)require('node:child_process').execFileSync('xvfb-run',['-a',process.execPath,'tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
+  else require('node:child_process').execFileSync(process.execPath,['tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
   require('node:child_process').execFileSync(process.execPath,['tests/fixtures/nexus-batch-pilot/native-link-browser.cjs'],{stdio:'inherit'});
 })().catch(e=>{console.error(e);process.exit(1);});

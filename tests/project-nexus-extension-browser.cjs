@@ -50,7 +50,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;
     const profile=path.join(dir,'profile'),downloads=path.join(dir,'downloads');fs.mkdirSync(path.join(profile,'Default'),{recursive:true});fs.mkdirSync(downloads);
     fs.writeFileSync(path.join(profile,'Default','Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
-    context=await chromium.launchPersistentContext(profile,{executablePath:executable,headless:true,ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--host-resolver-rules=MAP dev.excp.sa 127.0.0.1:${port}, MAP safwahr-workspace.web.app 127.0.0.1:${port}, MAP * ~NOTFOUND`,'--no-proxy-server','--ignore-certificate-errors'],acceptDownloads:true,downloadsPath:downloads});
+    context=await chromium.launchPersistentContext(profile,{executablePath:executable,headless:!process.env.DISPLAY,ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--host-resolver-rules=MAP dev.excp.sa 127.0.0.1:${port}, MAP safwahr-workspace.web.app 127.0.0.1:${port}, MAP * ~NOTFOUND`,'--no-proxy-server','--ignore-certificate-errors'],acceptDownloads:true,downloadsPath:downloads});
     const page=context.pages()[0]||await context.newPage();
     page.on('pageerror',e=>console.error('Synthetic page error:',e.message));
     // Restore normal Chrome download handling after Playwright initializes its
