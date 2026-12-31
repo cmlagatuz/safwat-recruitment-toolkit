@@ -13,7 +13,7 @@ This is an authenticated single-page application. A search-engine sitemap would 
 | HR-01 Deployment Handover | `panel-handover` | Read-only deployment-stage case aggregates by client, date gaps and Pipeline drill-through |
 | R-04 Toolkit Guide | `panel-guide` | Search by name, task or code and filter permission-aware tiles by category |
 | F-01 Offer Letter Creation | `panel-offer` | Template-driven offer letters |
-| F-14 PROJECT NEXUS | `panel-nexus` | Export official CRM PDF offer letters using the local connector |
+| F-14 PROJECT NEXUS | `panel-nexus` | Import the loaded CRM offer grid directly or from CSV; export official PDFs using the local connector |
 | F-10 Offer Signing | `panel-offer-signing` | Batch PDF signature/stamp placement and export |
 | F-02 Extract Files by Type | `panel-extract` | File extraction |
 | F-03 Sort Files into Folders | `panel-sort` | File organization |
