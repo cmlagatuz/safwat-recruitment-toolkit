@@ -24,7 +24,7 @@ The application shell loads classic scripts in the same order as before extracti
 | `public/js/executive-workspace.js`, `public/css/executive-workspace.css` | Scope-aware read-only PROJECT D distribution and client register |
 | `public/js/document-workspace.js`, `public/css/document-workspace.css` | F-01 merged-text review, F-10 preview layout and file utility guidance |
 | `public/js/appearance.js`, `public/css/appearance.css` | Shared Graphite, Midnight and Light appearance |
-| `public/js/project-nexus-core.js`, `public/js/project-nexus.js`, `public/css/project-nexus.css`, `public/nexus/connector/` | F-14 local CRM offer PDF batch export and connector |
+| `public/js/project-nexus-core.js`, `public/js/project-nexus.js`, `public/css/project-nexus.css`, `public/nexus/connector/` | F-14 local CRM offer-list import, PDF batch export and connector |
 | `public/js/offer-signing-core.js` | Local PDF placement geometry and image embedding |
 | `public/js/pdf-utilities-core.js`, `public/js/pdf-utilities.js`, `public/css/pdf-utilities.css` | F-11/F-12 client-only lossless PDF optimization and page-size conversion |
 | `public/js/applicant-package-core.js`, `public/js/applicant-package.js`, `public/css/applicant-package.css` | F-13 local ZIP packaging, SHA-256 verified splitting and reassembly |

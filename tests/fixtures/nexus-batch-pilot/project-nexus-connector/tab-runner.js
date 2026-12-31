@@ -42,7 +42,8 @@ const SafwatNexusTabRunner=(()=>{
     if(a.getAttribute('aria-disabled')==='true'||a.closest('[aria-disabled="true"],[disabled]'))return {reason:'Waiting for Print Templates to become enabled'};
     if(!invoke)return {ready:true};
     if(document.hidden!==true)return {reason:'Reserved CRM tab is now visible',needsUser:true};
-    const links=new Set(),hooks=[],seen=new Set();let invalid=false,opens=0,clicks=0,threw=false,rejection='';
+    const links=new Set(),hooks=[],seen=new Set();let invalid=false,opens=0,clicks=0,threw=false,rejection='',wake;
+    const observed=new Promise(resolve=>{wake=resolve;});
     const onClick=e=>{if(e.target===a||a.contains?.(e.target))clicks++;};
     function install(w){
       if(seen.has(w)||seen.size>=25)return;seen.add(w);
@@ -63,7 +64,7 @@ const SafwatNexusTabRunner=(()=>{
             else links.add(v.href);
             if(rejection)invalid=true;
           }catch{invalid=true;rejection='invalid navigation';}
-          return null;
+          wake();return null;
         }
         w.open=intercept;if(w.open===intercept)hooks.push({w,original,intercept});
         for(let i=0;i<w.frames.length;i++)install(w.frames[i]);
@@ -77,8 +78,9 @@ const SafwatNexusTabRunner=(()=>{
       // command remains responsible for generating Time/Sign.
       if(document.hidden!==true)return {reason:'Reserved CRM tab is now visible',needsUser:true};
       try{a.click();}catch{threw=true;}
-      const end=Date.now()+20000;
-      while(Date.now()<end&&!links.size&&!invalid)await new Promise(r=>setTimeout(r,100));
+      // Resolve directly when the native opener runs; avoid repeated
+      // timer wakeups in Chromium's throttled background pages.
+      if(!links.size&&!invalid){let timer;try{await Promise.race([observed,new Promise(r=>{timer=setTimeout(r,20000);})]);}finally{clearTimeout(timer);}}
       if(links.size)await new Promise(r=>setTimeout(r,200));
       if(invalid||links.size>1)return {reason:'CRM attempted unexpected/ambiguous print navigation ('+(invalid?rejection:'multiple links')+'); no PDF requested'};
       if(links.size===1)return {url:[...links][0]};
@@ -173,7 +175,7 @@ const SafwatNexusTabRunner=(()=>{
             }
           }
         }else{readySince=null;readyDocument=null;reason='Waiting for CRM tab to finish loading';}
-        await delay(500);
+        await delay(250);
       }
       if(!ready){
         const message='CRM record not verified: '+reason+'.';
@@ -202,6 +204,40 @@ const SafwatNexusTabRunner=(()=>{
       job.blockedDocument=blockedDocument=null;
       return url;
     }
+    // Restart a stalled renderer without releasing ownership, opening a tab,
+    // moving focus, or asking for a new AUTO designation. Only the known
+    // starting page and currently requested record are eligible destinations.
+    async function recover(row,onProgress){
+      const canonical=SafwatNexus.recordUrl(row);
+      const owns=t=>!t.pendingUrl&&(t.url===target.url||isRecord(t.url,row))||
+        t.pendingUrl===canonical&&(t.url===target.url||isRecord(t.url,row))||
+        t.pendingUrl===target.url&&(t.url===target.url||isRecord(t.url,row));
+      try{
+        if(!previous||previous.id!==row.id)return false;
+        const t=await verify();if(!owns(t))return false;
+        onProgress('Refreshing reserved CRM tab in the background');
+        if(t.url!==target.url||t.pendingUrl)await navigate(target.id,target.url);
+        const until=Date.now()+20000;
+        while(Date.now()<until){
+          const fresh=await verify();if(!owns(fresh))return false;
+          if(!fresh.pendingUrl&&fresh.url===target.url&&fresh.status==='complete')break;
+          await delay(250);
+        }
+        const base=await verify();
+        if(base.pendingUrl||base.url!==target.url)return false;
+        // Same-URL update alone can leave the old Dynamics document alive.
+        await bounded(()=>chrome.tabs.reload(target.id,{bypassCache:true}),12000,'CRM background reset did not acknowledge.',true);
+        const end=Date.now()+20000;
+        while(Date.now()<end){
+          const fresh=await verify();if(!owns(fresh))return false;
+          if(!fresh.pendingUrl&&fresh.url===target.url&&fresh.status==='complete'){
+            previous=null;expected=null;navigated=false;return true;
+          }
+          await delay(250);
+        }
+      }catch(e){if(e?.needsUser)throw e;}
+      return false;
+    }
     async function close(){
       if(closed)return false;closed=true;
       try{
@@ -225,7 +261,7 @@ const SafwatNexusTabRunner=(()=>{
       }
       return false;
     }
-    return {run,close};
+    return {run,close,recover};
   }
   session.isCRM=isCRM;session.inspectAndPrint=inspectAndPrint;return session;
 })();

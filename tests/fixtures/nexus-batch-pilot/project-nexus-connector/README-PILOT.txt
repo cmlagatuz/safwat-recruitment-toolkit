@@ -32,3 +32,5 @@ installation of a self-hosted CRX on unmanaged Windows.
    waiting; closing/reloading Workspace or Edge, cancellation or expiry
    releases them. No disk cache. No partial ZIP, no repeated uncertain PDF POST,
    no new windows, no CRM record changes, no credential/signature storage.
+
+v2.2.0 direct import: keep one Job Offers Excel Grid open in the same Edge window. In Nexus click Import from CRM, then in the grid click Export or the diskette beside Arial within 90 seconds. Only loaded grid rows and the four required columns are sent to the authenticated Workspace session. This replaces the native download click only while explicitly armed; Export All, CRM Save and ordinary unarmed downloads are unchanged. Manual CSV remains available. Transient native-link stalls automatically reset the reserved existing tab and resume the unfinished offer up to two additional recovery cycles. Sign-in loss, a changed/active/closed tab or exhausted recovery still requires user attention. The four-second verified CRM ribbon stability guard is unchanged.

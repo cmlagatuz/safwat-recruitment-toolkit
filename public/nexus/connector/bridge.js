@@ -3,7 +3,7 @@
 importScripts('core.js','signed-page.js','tab-runner.js');
 const allowed=new Set(['https://safwahr-workspace.web.app','https://safwat-recruitment-toolkit.web.app']);
 const offscreenUrl=chrome.runtime.getURL('offscreen.html');
-let active=null,creating=null,staging=false;
+let active=null,creating=null,staging=false,gridImport=null;
 const nominationKey='nexusPilotTab',batchGate='nexusTwoZipPassed';
 const maxBatch=110;
 const nominationLifetime=30*60*1000;
@@ -73,7 +73,7 @@ function pauseStatus(job,reason){
   send(job.workspace,{type:'paused',count:job.pauseIndex,total:job.rows.length,reason:reason.slice(0,180)});
   send(job.workspace,{type:'progress',index:job.pauseIndex,state:'printing',reason:reason.slice(0,180)});
 }
-async function resumePaused(job,target){
+async function resumePaused(job,target,reuseRunner=false){
   if(active!==job||!job.paused||job.finishing||job.cancelled||job.preparingPause||job.resuming)return false;
   job.resuming=true;
   try{
@@ -86,7 +86,7 @@ async function resumePaused(job,target){
     const oldTarget=job.target;
     if(oldTarget.id!==target.id)await chrome.action.setBadgeText({tabId:oldTarget.id,text:''}).catch(()=>{});
     if(active!==job||job.cancelled||job.finishing||!job.paused)return false;
-    job.target=target;job.runner=null;job.resumeFresh=true;job.nextIndex=job.pauseIndex;job.linkDeliveredIndex=job.pauseIndex-1;job.sourceLink=null;job.paused=false;job.awaitingUser=false;job.resumeTarget=null;
+    job.target=target;if(!reuseRunner)job.runner=null;job.resumeFresh=true;job.nextIndex=job.pauseIndex;job.linkDeliveredIndex=job.pauseIndex-1;job.sourceLink=null;job.paused=false;job.awaitingUser=false;job.resumeTarget=null;
     await chrome.action.setBadgeText({tabId:target.id,text:'BUSY'}).catch(()=>{});
     if(active!==job||job.cancelled||job.finishing)return false;
     send(job.workspace,{type:'resuming',count:job.pauseIndex,total:job.rows.length});
@@ -106,21 +106,25 @@ async function pause(job,msg){
   pauseStatus(job,(msg.needsUser?'Reserved CRM tab interrupted. ':'CRM temporarily stalled. ')+index+' PDFs retained; pausing safely.');
   try{
     if(job.capturePromise)await job.capturePromise.catch(()=>{});
-    const restored=job.runner?await job.runner.close():false;
-    job.runner=null;
-    if(active!==job||job.finishing||job.cancelled)return;
-    job.preparingPause=false;
-    // One fresh session after restoring the original page may recover a
-    // renderer which failed several reloads of the same selected record.
-    if(!msg.needsUser&&restored&&job.autoRecoveredIndex!==index){
-      job.autoRecoveredIndex=index;
-      pauseStatus(job,'Recovery reset: '+index+' PDFs retained. Retrying from the unfinished record.');
-      await sleep(5000);
-      if(await resumePaused(job,job.target))return;
+    // Keep the reservation and guard listeners alive through a bounded
+    // background reset. No AUTO re-arm is needed for a transient CRM stall.
+    // User intervention, a changed URL and expired sessions still fail closed.
+    if(!msg.needsUser&&job.runner){
+      if(job.recoveryIndex!==index){job.recoveryIndex=index;job.recoveryCycles=0;}
+      while(job.recoveryCycles<2&&active===job&&!job.cancelled&&!job.finishing){
+        job.recoveryCycles++;
+        pauseStatus(job,'Automatic recovery '+job.recoveryCycles+'/2: '+index+' PDFs retained. Refreshing the reserved CRM tab.');
+        let restored=false;
+        try{restored=await job.runner.recover(job.rows[index],reason=>pauseStatus(job,reason+'; '+index+' PDFs retained.'));}catch(e){if(e?.needsUser)break;}
+        if(active!==job||job.cancelled||job.finishing)return;
+        if(restored){job.preparingPause=false;if(await resumePaused(job,job.target,true))return;job.preparingPause=true;break;}
+      }
     }
+    if(job.runner)await job.runner.close();
+    job.runner=null;job.preparingPause=false;
     if(active!==job||!job.paused||job.cancelled||job.finishing)return;
     await chrome.action.setBadgeText({tabId:job.target.id,text:'PAUSE'}).catch(()=>{});
-    pauseStatus(job,'Paused: '+index+' PDFs retained. Refresh a signed-in CRM tab, click AUTO, return here to resume. Cancel to discard.');
+    pauseStatus(job,'Paused: '+index+' PDFs retained. Connection needs attention. Sign in or activate AUTO on an idle CRM tab and return to resume. Cancel to discard.');
     job.awaitingUser=true;
   }finally{job.preparingPause=false;}
 }
@@ -166,18 +170,46 @@ async function save(job,msg){
     if(active===job&&!job.finishing){if(job.cancelled)await chrome.downloads.cancel(id).catch(()=>{});throw Error(job.cancelled?'Cancelled.':'Browser did not confirm the final download. Check Downloads before retrying.');}
   }catch(e){await finish(job,false,String(e.message||'Final download failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]'));}
 }
+
+function isOfferGrid(raw){
+  try{const u=new URL(raw);return u.origin==='https://dev.excp.sa:5555'&&u.pathname.toLowerCase()==='/safwat/webresources/new_excelgridv3new'&&!u.username&&!u.password;}catch{return false;}
+}
+function endGridImport(task,reason,rows){
+  if(gridImport!==task)return;
+  gridImport=null;clearTimeout(task.timer);
+  if(task.grid)try{task.grid.disconnect();}catch{}
+  if(rows)send(task.workspace,{type:'grid-imported',rows});
+  else if(reason)send(task.workspace,{type:'grid-import-error',reason});
+}
+async function armGridImport(workspace){
+  if(active||staging||creating||gridImport){send(workspace,{type:'grid-import-error',reason:'Finish the current export or import first.'});return;}
+  if(!Number.isInteger(workspace.sender.tab?.windowId)){send(workspace,{type:'grid-import-error',reason:'Open Nexus in a normal Workspace tab.'});return;}
+  const task={workspace,tabId:null,grid:null};
+  gridImport=task;task.timer=setTimeout(()=>endGridImport(task,'Direct import timed out. Click Import from CRM again.'),90000);
+  try{
+    const tabs=await chrome.tabs.query({windowId:workspace.sender.tab?.windowId,url:['https://dev.excp.sa/*']});
+    if(gridImport!==task)return;
+    const matches=tabs.filter(t=>isOfferGrid(t.url)&&!t.pendingUrl&&t.status==='complete');
+    if(matches.length!==1)throw Error(matches.length?'Keep only one Job Offers Excel Grid open in this window.':'Open the CRM Job Offers Excel Grid in this Edge window first.');
+    task.tabId=matches[0].id;task.windowId=matches[0].windowId;
+    await chrome.scripting.executeScript({target:{tabId:task.tabId},files:['core.js','grid-import.js']});
+  }catch(e){endGridImport(task,String(e.message||'Could not connect to the CRM grid.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180));}
+}
+
 chrome.runtime.onConnectExternal.addListener(port=>{
   let origin;
   try{const u=new URL(port.sender.url);if(!['/workspace','/','/supabase-full.html'].includes(u.pathname))throw Error('Not a workspace page');origin=u.origin;}catch{}
   if(port.name!=='safwat-nexus-v1'||!allowed.has(origin)){port.disconnect();return;}
   let disconnected=false,stageCancelled=false;
-  port.onDisconnect.addListener(()=>{disconnected=true;if(active?.workspace===port)cancel(active);});
+  port.onDisconnect.addListener(()=>{disconnected=true;if(gridImport?.workspace===port)endGridImport(gridImport);if(active?.workspace===port)cancel(active);});
   port.onMessage.addListener(async msg=>{
     if(msg?.type==='ping'){send(port,{type:'ready',version:chrome.runtime.getManifest().version,busy:!!active||!!creating||staging});return;}
+    if(msg?.type==='grid-import-arm'){await armGridImport(port);return;}
+    if(msg?.type==='grid-import-cancel'){if(gridImport?.workspace===port)endGridImport(gridImport);return;}
     if(msg?.type==='cancel'){stageCancelled=true;if(active?.workspace===port)await cancel(active);return;}
     if(msg?.type!=='stage')return;
     const count=Array.isArray(msg.rows)?msg.rows.length:0;
-    if(active||creating||staging){rejectStage(port,count,'A connector job is already running. Cancel or wait before starting again.');return;}
+    if(active||creating||staging||gridImport){rejectStage(port,count,'A connector job is already running. Cancel or wait before starting again.');return;}
     let rows;
     try{
       rows=SafwatNexus.validate(msg.rows);
@@ -223,6 +255,22 @@ chrome.runtime.onConnectExternal.addListener(port=>{
   });
 });
 chrome.runtime.onConnect.addListener(port=>{
+  if(port.name==='nexus-grid-import'){
+    const task=gridImport,t=port.sender.tab;
+    if(!task||task.grid||port.sender.frameId!==0||t?.id!==task.tabId||t.windowId!==task.windowId||!isOfferGrid(port.sender.url)){port.disconnect();return;}
+    task.grid=port;
+    port.onDisconnect.addListener(()=>endGridImport(task,'CRM grid closed or refreshed. Start direct import again.'));
+    port.onMessage.addListener(msg=>{
+      if(gridImport!==task)return;
+      if(msg?.type==='grid-ready'){send(task.workspace,{type:'grid-import-ready'});return;}
+      if(msg?.type==='grid-error'){endGridImport(task,'CRM grid could not be imported safely. Check the loaded grid or use the CSV fallback.');return;}
+      if(msg?.type==='grid-rows'){
+        try{const rows=SafwatNexus.validate(msg.rows);if(rows.some(r=>SafwatNexus.statusName(r.status)==='Other / unknown'))throw Error('Unknown status');endGridImport(task,null,rows);}
+        catch{endGridImport(task,'CRM grid contains invalid or duplicate offers or unrecognized statuses. Use the original CSV or reload the grid.');}
+      }
+    });
+    send(port,{type:'arm'});return;
+  }
   if(port.name!=='nexus-background'||port.sender.url!==offscreenUrl||port.sender.tab){port.disconnect();return;}
   const job=active;
   if(!job||job.background||job.cancelled||job.finishing){port.disconnect();return;}

@@ -3,10 +3,10 @@
   'use strict';
   const core=window.SafwatNexus,$=id=>document.getElementById(id);
   if(!core||!$('panel-nexus'))return;
-  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.1.0',legacyVersion='2.0.1';
+  const connectorId='egligjmopdjfmnebpamlbfbnedacaekd',requiredVersion='2.2.0',legacyVersions=new Set(['2.0.1','2.1.0']);
   const auth=()=>document.body.classList.contains('ent-authenticated');
   const identity=()=>{try{return window.EntRbac?.myRecord?.uid||window.firebase?.auth?.()?.currentUser?.uid||null;}catch{return null;}};
-  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connectorVersion=null,connecting=false,active=false,paused=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null,jobWatchdog=null;
+  let rows=[],selected=new Set(),results=new Map(),port=null,connected=false,connectorBusy=false,connectorCurrent=false,connectorVersion=null,connecting=false,active=false,paused=false,epoch=0,owner=null,sent=[],heartbeat=null,handshake=null,jobWatchdog=null,importing=false,importTimer=null;
   let lastAuth=auth(),lastIdentity=identity(),lastOpen=$('panel-nexus').classList.contains('active');
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;return node;};
   function message(text){$('nexusConnection').textContent=text;}
@@ -18,16 +18,18 @@
     const filter=$('nexusFilter').value,query=$('nexusSearch').value.trim().toLowerCase();
     const visible=rows.filter(r=>(filter==='all'||core.statusName(r.status)===filter)&&(!query||[r.ref,r.name].some(v=>v.toLowerCase().includes(query))));
     const body=$('nexusRows');body.replaceChildren();
-    if(!visible.length){const tr=el('tr'),td=el('td',rows.length?'No matching offers.':'Import the CRM grid CSV to review offers.');td.colSpan=5;tr.append(td);body.append(tr);}
+    if(!visible.length){const tr=el('tr'),td=el('td',rows.length?'No matching offers.':'Import the CRM offer list to review offers.');td.colSpan=5;tr.append(td);body.append(tr);}
     for(const row of visible){
       const tr=el('tr'),td=el('td'),cb=el('input');cb.type='checkbox';cb.checked=selected.has(row.id);cb.disabled=active||!auth();cb.setAttribute('aria-label','Select '+row.ref);
       cb.addEventListener('change',()=>{if(active||!auth())return;if(cb.checked)selected.add(row.id);else selected.delete(row.id);render();});td.append(cb);tr.append(td,el('td',row.ref),el('td',row.name),el('td',core.statusName(row.status)),el('td',results.get(row.id)||'Not started'));body.append(tr);
     }
-    const picked=selection(),eligible=picked.length,canExport=auth()&&connected&&connectorCurrent&&!connectorBusy&&!active&&eligible>0;
-    $('nexusRun').disabled=!canExport||(connectorVersion===requiredVersion&&(eligible<2||eligible>110||picked.some(r=>core.statusName(r.status)!=='Pending')));$('nexusPilot').disabled=!canExport;
+    const picked=selection(),eligible=picked.length,canExport=auth()&&connected&&connectorCurrent&&!connectorBusy&&!active&&!importing&&eligible>0;
+    $('nexusRun').disabled=!canExport||(connectorVersion!=='2.0.1'&&(eligible<2||eligible>110||picked.some(r=>core.statusName(r.status)!=='Pending')));$('nexusPilot').disabled=!canExport;
     $('nexusRun').textContent=eligible?'Export '+eligible+' selected offer'+(eligible===1?'':'s')+' as ZIP':'Export selected offers as ZIP';
     $('nexusCancel').disabled=!active;
-    for(const id of ['nexusCsv','nexusSelectPending','nexusSelectNone','nexusClear'])$(id).disabled=!auth()||active;
+    for(const id of ['nexusCsv','nexusSelectPending','nexusSelectNone','nexusClear'])$(id).disabled=!auth()||active||importing;
+    $('nexusDirectImport').disabled=!auth()||active||importing||!connected||connectorBusy||connectorVersion!==requiredVersion;
+    $('nexusImportCancel').disabled=!importing;
     $('nexusConnect').disabled=!auth()||active||connecting;
     $('nexusProgress').max=Math.max(1,sent.length);$('nexusProgress').value=sent.filter(id=>/^(PDF ready|Completed)/.test(results.get(id)||'')).length;
     const saved=sent.filter(id=>results.get(id)==='Completed').length;
@@ -47,10 +49,17 @@
       if(!active||port!==currentPort)return;
       const reason=phase==='queue'?'Connector did not acknowledge the queue.':'Connector stopped reporting progress.';
       markUnfinished(reason);
-      disconnect();message(reason+' Check Downloads before reconnecting and retrying. Your CSV remains imported.');render();
+      disconnect();message(reason+' Check Downloads before reconnecting and retrying. Your offer list remains imported.');render();
     },ms);
   }
+  function endImport(reason,notify=false){
+    clearTimeout(importTimer);importTimer=null;
+    const was=importing;importing=false;
+    if(was&&notify)try{port?.postMessage({type:'grid-import-cancel'});}catch{}
+    if(reason)$('nexusImportStatus').textContent=reason;
+  }
   function disconnect(){
+    endImport(importing?'Direct import disconnected. Try again.':null,true);
     clearJobWatchdog();
     clearInterval(heartbeat);heartbeat=null;clearTimeout(handshake);handshake=null;
     const p=port;port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;paused=false;connectorVersion=null;
@@ -58,12 +67,12 @@
   }
   function reset(){
     epoch++;disconnect();rows=[];selected.clear();results.clear();sent=[];owner=null;
-    $('nexusCsv').value='';$('nexusSearch').value='';$('nexusFilter').value='all';$('nexusImportStatus').textContent='No CSV selected.';
+    $('nexusCsv').value='';$('nexusSearch').value='';$('nexusFilter').value='all';$('nexusImportStatus').textContent='No offers imported.';
     message('Connector not connected.');render();
   }
   function live(ticket){return auth()&&epoch===ticket&&owner===identity();}
   $('nexusCsv').addEventListener('change',async()=>{
-    if(!auth()||active)return;
+    if(!auth()||active||importing)return;
     const ticket=++epoch;owner=identity();rows=[];selected.clear();results.clear();sent=[];render();
     const file=$('nexusCsv').files[0];if(!file)return;
     $('nexusImportStatus').textContent='Reading the CSV locally…';
@@ -78,6 +87,15 @@
     }catch(e){if(live(ticket))$('nexusImportStatus').textContent=e.message;}
     if(live(ticket))render();
   });
+  $('nexusDirectImport').onclick=()=>{
+    if(!auth()||!open()||active||importing||!port||connectorBusy||connectorVersion!==requiredVersion)return;
+    epoch++;owner=identity();importing=true;
+    $('nexusImportStatus').textContent='Connecting to the open CRM Job Offers grid…';
+    importTimer=setTimeout(()=>{endImport('Direct import timed out. Try again or choose a CSV.',true);render();},95000);
+    try{port.postMessage({type:'grid-import-arm'});}catch{endImport('Could not start direct import. Reconnect the connector.');}
+    render();
+  };
+  $('nexusImportCancel').onclick=()=>{endImport('Direct import cancelled. Previous list retained.',true);render();};
   $('nexusSelectPending').onclick=()=>{if(auth()&&!active){selected=new Set(rows.filter(r=>core.statusName(r.status)==='Pending').map(r=>r.id));render();}};
   $('nexusSelectNone').onclick=()=>{if(auth()&&!active){selected.clear();render();}};
   $('nexusClear').onclick=()=>{if(auth()&&!active){reset();if(open())connect();}};
@@ -89,10 +107,19 @@
     try{
       const p=window.chrome.runtime.connect(connectorId,{name:'safwat-nexus-v1'});port=p;connecting=true;
       message('Automatically checking your local connector…');
-      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;if(interrupted)markUnfinished('Final download not confirmed','Cancelled');clearJobWatchdog();try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
+      p.onDisconnect.addListener(()=>{if(port!==p)return;const interrupted=active;if(interrupted)markUnfinished('Final download not confirmed','Cancelled');clearJobWatchdog();endImport(importing?'Direct import disconnected. Try again.':null);try{void window.chrome.runtime.lastError;}catch{}port=null;connected=false;connectorBusy=false;connectorCurrent=false;connecting=false;active=false;clearInterval(heartbeat);clearTimeout(handshake);message(interrupted?'Connector disconnected. Check Downloads before retrying.':'Connector not detected. Install it once, then reload or click Check connection. You can import your CSV now.');render();});
       p.onMessage.addListener(msg=>{
         if(port!==p||!auth()||owner!==identity())return;
-        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion||msg.version===legacyVersion,changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent||msg.version!==connectorVersion;connectorVersion=msg.version;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has a running job. Wait or cancel it first.':msg.version===requiredVersion?'Connector v'+requiredVersion+' connected. AUTO designation required for batch export.':'Existing connector connected. Update to v'+requiredVersion+' for faster export and the CRM tab guard.');}
+        if(msg?.type==='ready'){const busy=!!msg.busy&&!active,current=msg.version===requiredVersion||legacyVersions.has(msg.version),changed=!connected||connecting||busy!==connectorBusy||current!==connectorCurrent||msg.version!==connectorVersion;connectorVersion=msg.version;clearTimeout(handshake);handshake=null;connecting=false;connected=true;connectorCurrent=current;connectorBusy=busy;if(!changed)return;if(!active)message(!current?'Connector version needs an update to '+requiredVersion+'. Download the new ZIP, replace or reload the unpacked connector, then click Check connection. Your CSV can stay imported.':msg.busy?'Connector has a running job. Wait or cancel it first.':msg.version===requiredVersion?'Connector v'+requiredVersion+' connected. AUTO designation required for batch export.':'Existing connector connected. Update to v'+requiredVersion+' for direct import and automatic recovery.');}
+        else if(msg?.type==='grid-import-ready'&&importing){$('nexusImportStatus').textContent='Ready: switch to the open CRM Job Offers Excel Grid, then click Export or the diskette beside Arial. No CSV will be downloaded.';}
+        else if(msg?.type==='grid-imported'&&importing){
+          try{
+            const next=core.validate(msg.rows);if(next.some(r=>core.statusName(r.status)==='Other / unknown'))throw Error('Unrecognized contract status.');
+            rows=next;selected=new Set(rows.filter(r=>core.statusName(r.status)==='Pending').map(r=>r.id));results.clear();sent=[];$('nexusCsv').value='';
+            endImport(rows.length+' offers received directly from the CRM grid. Pending offers selected. No CSV file created.');
+          }catch{endImport('Could not validate CRM grid rows. Previous list retained.');}
+        }
+        else if(msg?.type==='grid-import-error'&&importing){endImport(msg.reason||'Direct import failed. Previous list retained.');}
         else if(msg?.type==='staged'&&active){watchJob(240000,'progress');message('Processing '+msg.count+' selected offer(s). Leave the reserved CRM tab untouched. No new export tabs will open.');}
         else if(msg?.type==='paused'&&active){paused=true;watchJob(240000,'progress');message(msg.reason||'Paused — verified PDFs retained. Designate AUTO on a signed-in CRM tab and return.');}
         else if(msg?.type==='resuming'&&active){paused=false;watchJob(240000,'progress');message('Resuming from offer '+(msg.count+1)+' of '+msg.total+'. Earlier PDFs retained.');}
@@ -111,9 +138,9 @@
   }
   $('nexusConnect').onclick=()=>{if(auth()&&!active&&!connecting){disconnect();connect();}};
   function stage(pilot){
-    if(!auth()||active||!connected||!connectorCurrent||connectorBusy||!port)return;
+    if(!auth()||active||importing||!connected||!connectorCurrent||connectorBusy||!port)return;
     const picked=selection(),queue=pilot?picked.slice(0,1):picked;if(!queue.length)return;
-    if(!pilot&&connectorVersion===requiredVersion&&(queue.length<2||queue.length>110||queue.some(r=>core.statusName(r.status)!=='Pending')))return;
+    if(!pilot&&connectorVersion!=='2.0.1'&&(queue.length<2||queue.length>110||queue.some(r=>core.statusName(r.status)!=='Pending')))return;
     paused=false;sent=queue.map(r=>r.id);for(const r of queue)results.set(r.id,'Queued');active=true;
     try{watchJob(15000,'queue');port.postMessage({type:'stage',pilot,rows:core.validate(queue)});message('Sending selected offer queue to local connector…');}
     catch{clearJobWatchdog();active=false;markUnfinished('Unable to send the queue. Reconnect the connector.');message('Unable to send the queue. Reconnect the connector.');}
@@ -127,6 +154,7 @@
     const approved=auth(),actor=identity(),visible=open();
     const changed=approved!==lastAuth||actor!==lastIdentity;
     const entered=visible&&!lastOpen;
+    if(!visible&&importing){endImport('Direct import cancelled when leaving Nexus.',true);render();}
     lastAuth=approved;lastIdentity=actor;lastOpen=visible;
     if(!approved){if(changed||rows.length||port)reset();return;}
     if(changed){if(owner!==null&&owner!==actor)reset();else render();}

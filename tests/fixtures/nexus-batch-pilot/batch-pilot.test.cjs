@@ -7,21 +7,40 @@ const raw='https://dev.excp.sa:8002/GenerateDocument.aspx?id={'+row.id+'}&orglci
 const url=new URL(raw).href,sessionUrl=url.replace(/&Time=.*$/,''),workspaceUrl='https://safwahr-workspace.web.app/workspace',extension='chrome-extension://synthetic/',startUrl='https://dev.excp.sa:5555/Safwat/main.aspx#list';
 function event(){const listeners=[];return {addListener(fn){listeners.push(fn);},async fire(...a){await Promise.all(listeners.map(fn=>fn(...a)));}};}
 function makePort(name,sender){return {name,sender,messages:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.messages.push(m);},disconnect(){}};}
-function boot(shared,tab,links=[],failure=false,nativeSession=false){
-  const external=event(),internal=event(),click=event(),updated=event(),removed=event();let bg,opens=0,badge='',calls=0,queries=0;
-  const runner=job=>({async run(row,verified){calls++;verified('Native command');if(typeof failure==='function'){const error=failure(calls,row);if(error)throw error;}else if(failure)throw Error('Native link not returned');return (nativeSession?sessionUrl:url).replace('12345678-1234-4234-9234-123456789abc',row.id);},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
+function boot(shared,tab,links=[],failure=false,nativeSession=false,gridTabs=null){
+  const external=event(),internal=event(),click=event(),updated=event(),removed=event();let bg,opens=0,badge='',calls=0,queries=0,gridInjection=[];
+  const runner=job=>({async run(row,verified){calls++;verified('Native command');if(typeof failure==='function'){const error=failure(calls,row);if(error)throw error;}else if(failure)throw Error('Native link not returned');return (nativeSession?sessionUrl:url).replace('12345678-1234-4234-9234-123456789abc',row.id);},async recover(){return true;},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
   const chrome={
     runtime:{onConnectExternal:external,onConnect:internal,getURL:x=>extension+x,getManifest:()=>({version:'2.0.1'})},
     storage:{session:{async get(key){return {[key]:shared[key]};},async set(values){Object.assign(shared,values);},async remove(key){delete shared[key];}}},
     action:{onClicked:click,async setBadgeText({text}){badge=text;},async setBadgeBackgroundColor(){},async setTitle(){}},
-    tabs:{onRemoved:removed,onUpdated:updated,async get(id){assert.equal(id,99);return {...tab};},async query(filter){queries++;assert.deepEqual(Array.from(filter.url),['https://dev.excp.sa/GenerateDocument.aspx*']);return links.map(url=>({url,status:'complete'}));}},
+    tabs:{onRemoved:removed,onUpdated:updated,async get(id){assert.equal(id,99);return {...tab};},async query(filter){queries++;if(gridTabs&&filter.windowId===7)return gridTabs;assert.deepEqual(Array.from(filter.url),['https://dev.excp.sa/GenerateDocument.aspx*']);return links.map(url=>({url,status:'complete'}));}},
+    scripting:{async executeScript(spec){gridInjection.push(spec);}},
     offscreen:{hasDocument:async()=>false,async createDocument(){opens++;bg=makePort('nexus-background',{url:extension+'offscreen.html'});await internal.fire(bg);},async closeDocument(){}},downloads:{async download(){return 333;},async search(){return [{state:'complete',exists:true,filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'}];},async cancel(){}}
   };
   vm.runInNewContext(source,{chrome,URL,Date,Promise,setTimeout:(fn,ms)=>setTimeout(fn,ms===5000?1:ms),clearTimeout,importScripts(){},SafwatNexus:core,SafwatNexusSignedPage:signedPage,SafwatNexusTabRunner:runner});
   const p=makePort('safwat-nexus-v1',{url:workspaceUrl,tab:{id:10,windowId:7}});
-  return {p,async connect(){await external.fire(p);},click:()=>click.fire({...tab}),get badge(){return badge;},get opens(){return opens;},get bg(){return bg;},get calls(){return calls;},get queries(){return queries;}};
+  return {p,async connect(){await external.fire(p);},click:()=>click.fire({...tab}),get badge(){return badge;},get opens(){return opens;},get bg(){return bg;},get calls(){return calls;},get queries(){return queries;},get injections(){return gridInjection;},connectInternal:port=>internal.fire(port)};
 }
 const tab={id:99,windowId:7,url:startUrl,active:true};
+test('direct import is restricted to the single authorized grid and returns only validated reduced rows to the requesting tab',async()=>{
+ const gridUrl='https://dev.excp.sa:5555/Safwat/WebResources/new_ExcelGridV3New?data=synthetic';
+ const grid={id:55,windowId:7,status:'complete',url:gridUrl};
+ const b=boot({},tab,[],false,false,[grid]);await b.connect();
+ await b.p.onMessage.fire({type:'grid-import-arm'});
+ assert.equal(b.injections.length,1);assert.equal(b.injections[0].target.tabId,55);
+ const wrong=makePort('nexus-grid-import',{url:gridUrl,frameId:0,tab:{id:56,windowId:7}});
+ await b.connectInternal(wrong);assert.equal(wrong.messages.length,0);
+ const receiver=makePort('nexus-grid-import',{url:gridUrl,frameId:0,tab:{id:55,windowId:7}});
+ await b.connectInternal(receiver);assert.equal(receiver.messages[0].type,'arm');
+ await receiver.onMessage.fire({type:'grid-ready'});assert.equal(b.p.messages.at(-1).type,'grid-import-ready');
+ await receiver.onMessage.fire({type:'grid-rows',rows:[{...row,ignored:'unnecessary'}]});
+ const msg=b.p.messages.at(-1);assert.equal(msg.type,'grid-imported');assert.deepEqual(JSON.parse(JSON.stringify(msg.rows)),[row]);
+ await receiver.onMessage.fire({type:'grid-rows',rows:[{...row,ref:'JO99999'}]});
+ assert.equal(b.p.messages.filter(m=>m.type==='grid-imported').length,1);
+ const ambiguous=boot({},tab,[],false,false,[grid,{...grid,id:56}]);await ambiguous.connect();await ambiguous.p.onMessage.fire({type:'grid-import-arm'});
+ assert.equal(ambiguous.injections.length,0);assert.equal(ambiguous.p.messages.at(-1).type,'grid-import-error');
+});
 test('QUICK needs no toolbar designation; one fresh matching open link goes to trusted offscreen only',async()=>{
  const b=boot({},tab,[url,url]);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:true,rows:[row]});
  assert.ok(b.p.messages.some(m=>m.reason?.startsWith('QUICK:')));assert.equal(b.opens,1);assert.equal(b.queries,1);assert.equal(b.calls,0);
@@ -201,6 +220,12 @@ test('transient recovery is capped at three attempts and mismatching links never
  const bad=recoveryFixture({badNative:true});await assert.rejects(bad.run(row),/verified signed link/);
  assert.equal(bad.reloads,0);assert.equal(bad.prints.length,1);
 });
+test('background recovery refreshes only the owned original CRM tab after exhausted attempts',async()=>{
+ const f=recoveryFixture({allHang:true});await assert.rejects(f.run(row),/verification timed out/);
+ assert.equal(await f.session.recover(row,()=>{}),true);
+ assert.equal(f.reloads,3);assert.equal(f.prints.length,0);
+ assert.equal(await f.session.close(),true);
+});
 test('cancel during a recovery does not reload or print again',async()=>{
  const f=recoveryFixture({hangProbe:true});
  await assert.rejects(f.session.run(row,reason=>{if(reason.includes('recovery attempt'))f.job.cancelled=true;}),/cancelled/);
@@ -258,31 +283,41 @@ test('110-row offscreen ZIP retains the first 59 PDFs across a transient native-
  }finally{fire({type:'release'});for(const t of timers)clearTimeout(t);}
 });
 
-test('bridge pauses after exhausted transient attempts, restores then resumes exact unfinished index; user can re-arm without losing prepared rows',async()=>{
+test('bridge automatically resets twice after transient stalls, then resumes the exact unfinished row without AUTO',async()=>{
  const shared={},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
  const b=boot(shared,idle,[],n=>{if([2,3].includes(n)){const e=Error('CRM verification timed out');e.retryable=true;return e;}},true);
  await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2]});
  const tick=()=>new Promise(r=>setTimeout(r,5));
  await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();
  await b.bg.onMessage.fire({type:'progress',index:0,state:'collected'});
- await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();
- assert.equal(b.bg.messages.filter(m=>m.type==='signed').at(-1).retryable,true);
- await b.bg.onMessage.fire({type:'paused',index:1,count:1,reason:'CRM verification timed out'});await tick();
- assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,1);
- assert.equal(b.bg.messages.filter(m=>m.type==='resume').at(-1).index,1);
- await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();assert.equal(b.calls,2);
- await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();assert.equal(b.calls,3);
- await b.bg.onMessage.fire({type:'paused',index:1,count:1,reason:'CRM verification timed out'});await tick();
- assert.equal(b.badge,'PAUSE');assert.ok(b.p.messages.some(m=>m.reason?.startsWith('Paused: 1 PDFs retained')));
- assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,1);
- assert.equal(b.p.messages.filter(m=>m.state==='cancelled').length,0);
- await b.bg.onMessage.fire({type:'keepalive'});assert.ok(b.p.messages.at(-1).reason.startsWith('Paused:'));
- idle.active=true;await b.click();await b.bg.onMessage.fire({type:'keepalive'});await tick();assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,1);
- idle.active=false;await b.bg.onMessage.fire({type:'keepalive'});await tick();assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,2);
+ for(let attempt=1;attempt<=2;attempt++){
+   await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();
+   assert.equal(b.bg.messages.filter(m=>m.type==='signed').at(-1).retryable,true);
+   await b.bg.onMessage.fire({type:'paused',index:1,count:1,reason:'CRM verification timed out'});await tick();
+   assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,attempt);
+   assert.equal(b.bg.messages.filter(m=>m.type==='resume').at(-1).index,1);
+   assert.equal(b.badge,'BUSY');
+ }
+ await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();assert.equal(b.calls,3);
  await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();assert.equal(b.calls,4);
  await b.bg.onMessage.fire({type:'progress',index:1,state:'collected'});
  await b.bg.onMessage.fire({type:'archive',count:2,url:'blob:'+extension+'zip',filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'});
  await tick();assert.equal(b.p.messages.filter(m=>m.state==='completed').length,2);assert.equal(shared.nexusTwoZipPassed,true);
+});
+test('per-record recovery is bounded when CRM remains unresponsive',async()=>{
+ const shared={},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
+ const b=boot(shared,idle,[],n=>{if(n>1){const e=Error('CRM verification timed out');e.retryable=true;return e;}},true);
+ await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2]});
+ const tick=()=>new Promise(r=>setTimeout(r,5));
+ await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();
+ await b.bg.onMessage.fire({type:'progress',index:0,state:'collected'});
+ for(let attempt=1;attempt<=3;attempt++){
+   await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();
+   await b.bg.onMessage.fire({type:'paused',index:1,count:1,reason:'CRM verification timed out'});await tick();
+ }
+ assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,2);assert.equal(b.badge,'PAUSE');
+ assert.ok(b.p.messages.some(m=>m.reason?.startsWith('Paused: 1 PDFs retained')));
+ assert.equal(b.p.messages.filter(m=>m.state==='cancelled').length,0);
 });
 
 test('offscreen pause at 72/110 preserves original bytes; resume only the unfinished index, with no partial ZIP or duplicate PDF request',async()=>{
