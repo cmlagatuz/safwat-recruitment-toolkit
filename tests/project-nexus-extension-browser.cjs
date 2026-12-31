@@ -14,7 +14,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
   }
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-mv3-')),extension=path.resolve('public/nexus/connector');let browserProcess,socket,server;
   try{
-    const rows=[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic One',status:'0'},{id:'22345678-1234-4234-9234-123456789abc',ref:'JO00002',name:'Synthetic ليلى',status:'0'}];
+    const rows=[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic One',status:'0'},{id:'22345678-1234-4234-9234-123456789abc',ref:'JO00002',name:'Synthetic ليلى',status:'0'},{id:'42345678-1234-4234-9234-123456789abc',ref:'JO00003',name:'Synthetic Three',status:'0'}];
     const gridRows=Array.from({length:112},(_,i)=>({id:(i+1).toString(16).padStart(8,'0')+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0'),name:'Synthetic Grid '+i,status:i<110?'0':'1'}));
     const gridURL='https://dev.excp.sa:5555/Safwat/WebResources/new_ExcelGridV3New?data=synthetic';
     const docs='https://dev.excp.sa:8002',pdfs=new Map(),posts=[],records=[],signedGets=[],requests=[];
@@ -26,7 +26,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     server=https.createServer({key:fs.readFileSync(path.join(dir,'key.pem')),cert:fs.readFileSync(path.join(dir,'cert.pem'))},async(req,res)=>{
       const url=new URL(req.url,'https://'+req.headers.host),host=url.hostname;requests.push([host,url.pathname,req.method]);
       if(host==='safwahr-workspace.web.app'&&url.pathname==='/workspace'){
-        return send(res,200,'text/html; charset=utf-8',`<meta charset="utf-8"><button id="import">Import from CRM</button><button id="pilot">Pilot</button><button id="stage">Batch</button><pre id="report"></pre><script>const p=chrome.runtime.connect('egligjmopdjfmnebpamlbfbnedacaekd',{name:'safwat-nexus-v1'});p.onMessage.addListener(m=>{document.getElementById('report').textContent+=JSON.stringify(m)+'\\n';});p.postMessage({type:'ping'});document.getElementById('import').onclick=()=>p.postMessage({type:'grid-import-read',requestId:1});document.getElementById('pilot').onclick=()=>p.postMessage({type:'stage',pilot:true,rows:[${JSON.stringify(rows[0])}]});document.getElementById('stage').onclick=()=>p.postMessage({type:'stage',pilot:false,rows:${JSON.stringify(rows)}});</script>`);
+        return send(res,200,'text/html; charset=utf-8',`<meta charset="utf-8"><button id="import">Import from CRM</button><button id="test">Test export</button><button id="pilot">Pilot</button><button id="stage">Batch</button><pre id="report"></pre><script>const p=chrome.runtime.connect('egligjmopdjfmnebpamlbfbnedacaekd',{name:'safwat-nexus-v1'});p.onMessage.addListener(m=>{document.getElementById('report').textContent+=JSON.stringify(m)+'\\n';});p.postMessage({type:'ping'});document.getElementById('import').onclick=()=>p.postMessage({type:'grid-import-read',requestId:1});document.getElementById('test').onclick=()=>p.postMessage({type:'stage',pilot:true,checkOnly:true,rows:[${JSON.stringify(rows[0])}]});document.getElementById('pilot').onclick=()=>p.postMessage({type:'stage',pilot:true,rows:[${JSON.stringify(rows[0])}]});document.getElementById('stage').onclick=()=>p.postMessage({type:'stage',pilot:false,rows:${JSON.stringify(rows)}});</script>`);
       }
       if(host!=='dev.excp.sa')return send(res,404,'text/plain','blocked');
       if(url.pathname==='/Safwat/WebResources/new_ExcelGridV3New'){
@@ -124,7 +124,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     await evalIn(worker,`chrome.tabs.update(${setup.workspace},{active:true})`);
     await until(()=>evalIn(worker,`(async()=>{const t=await chrome.tabs.get(${setup.crm});const [probe]=await chrome.scripting.executeScript({target:{tabId:t.id},func:()=>document.hidden});return {active:t.active,hidden:probe.result};})()`),value=>!value.active&&value.hidden===true);
     const baseline=(await getTargets()).filter(t=>t.type==='page').map(t=>t.targetId).sort();
-    async function run(button,expected){
+    async function run(button,expected,checkOnly=false){
       await evalIn(page,`document.getElementById('report').textContent='';document.querySelector(${JSON.stringify(button)}).click();true`);
       const reportText=await until(()=>evalIn(page,"document.getElementById('report').textContent"),value=>value.includes('"type":"done"'),100000);
       const report=reportText.trim().split('\n').map(JSON.parse);
@@ -135,11 +135,19 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
         console.error('Synthetic download metadata:',await evalIn(worker,"chrome.downloads.search({}).then(items=>items.map(d=>({state:d.state,exists:d.exists,filename:d.filename,fileSize:d.fileSize})))"));
       }
       assert.equal(report.find(x=>x.type==='done').ok,true,'Connector did not confirm actual local download');
-      assert.equal(report.filter(x=>x.state==='completed').length,expected);
+      assert.equal(report.filter(x=>x.state===(checkOnly?'verified':'completed')).length,expected);
+      if(checkOnly){assert.ok(!report.some(x=>x.state==='completed'||x.type==='saving'||x.type==='packaging'));assert.match(report.find(x=>x.type==='done').reason,/No file downloaded/);}
       assert.deepEqual((await getTargets()).filter(t=>t.type==='page').map(t=>t.targetId).sort(),baseline,'No additional visible CRM/connector/PDF tabs permitted');
     }
-    await run('#pilot',1);await run('#stage',2);
-    assert.ok(records.includes('JO00002'));assert.deepEqual(signedGets,['JO00001','JO00001','JO00002']);assert.deepEqual(posts,signedGets);
+    // First job in a fresh session is a three-offer ZIP, without any prior test.
+    await run('#stage',3);
+    const beforeCheck=await evalIn(worker,"chrome.downloads.search({}).then(items=>items.length)");
+    assert.equal(beforeCheck,downloadsBefore+1);
+    await run('#test',1,true);
+    assert.equal(await evalIn(worker,"chrome.downloads.search({}).then(items=>items.length)"),beforeCheck);
+    console.log('Actual MV3 direct 3-offer ZIP in fresh session; optional readiness verifies one official PDF with zero extra downloads.');
+    await run('#pilot',1);
+    assert.ok(records.includes('JO00003'));assert.deepEqual(signedGets,['JO00001','JO00002','JO00003','JO00001','JO00001']);assert.deepEqual(posts,signedGets);
     const list=fs.readdirSync(downloads,{recursive:true}).map(String);console.log('Synthetic Downloads:',list);
     const pilot=list.find(n=>n.endsWith('JO00001 - Synthetic One.pdf')),zipPath=list.find(n=>n.endsWith('.zip'));
     assert.ok(pilot&&zipPath,'Pilot and complete ZIP must be saved');

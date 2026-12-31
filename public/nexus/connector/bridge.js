@@ -4,7 +4,7 @@ importScripts('core.js','signed-page.js','tab-runner.js','grid-import.js');
 const allowed=new Set(['https://safwahr-workspace.web.app','https://safwat-recruitment-toolkit.web.app']);
 const offscreenUrl=chrome.runtime.getURL('offscreen.html');
 let active=null,creating=null,staging=false,gridImport=null;
-const nominationKey='nexusPilotTab',batchGate='nexusTwoZipPassed';
+const nominationKey='nexusPilotTab';
 const maxBatch=110;
 const nominationLifetime=30*60*1000;
 const pauseLifetime=30*60*1000;
@@ -46,9 +46,7 @@ async function finish(job,ok,reason=''){
       }catch{}
     }
   }
-  if(ok&&!job.pilot&&job.rows.length===2){
-    try{await chrome.storage.session.set({[batchGate]:true});}catch{reason+=' Small ZIP gate could not be recorded; repeat two-offer test.';}
-  }
+  if(ok&&job.checkOnly&&!rearmed)reason='Export readiness passed: official PDF verified; no file downloaded. Designate AUTO again before exporting.';
   if(job.background)send(job.background,{type:'release'});
   if(job.resumeTarget&&job.resumeTarget.id!==job.target?.id)await chrome.action.setBadgeText({tabId:job.resumeTarget.id,text:''}).catch(()=>{});
   if(job.target){await chrome.action.setBadgeText({tabId:job.target.id,text:rearmed?'AUTO':''}).catch(()=>{});}
@@ -142,6 +140,7 @@ async function openBackground(job){
 }
 async function save(job,msg){
   if(job.saving||job.cancelled||job.finishing)return;
+  if(job.checkOnly){await finish(job,false,'Unexpected download request during readiness test. No file saved.');return;}
   const expected=job.pilot?SafwatNexus.filename(job.rows[0]):/^PROJECT NEXUS - \d+ Offer Letters - [0-9TZ-]+\.zip$/;
   if(job.states.some(s=>s!=='collected')||msg.count!==job.rows.length||typeof msg.url!=='string'||!msg.url.startsWith('blob:'+chrome.runtime.getURL(''))||!(typeof expected==='string'?msg.filename===expected:expected.test(msg.filename)&&msg.filename.startsWith('PROJECT NEXUS - '+job.rows.length+' Offer Letters - '))){
     await finish(job,false,'Invalid final archive. No download was started.');return;
@@ -232,12 +231,12 @@ chrome.runtime.onConnectExternal.addListener(port=>{
     try{
       rows=SafwatNexus.validate(msg.rows);
       if(msg.pilot===true?rows.length!==1:msg.pilot!==false||rows.length<2||rows.length>maxBatch)throw Error('Select one PDF for the pilot, or 2–110 offers for ZIP.');
-      if(msg.pilot===false&&rows.some(row=>SafwatNexus.statusName(row.status)!=='Pending'))throw Error('Batch pilot accepts pending offers only.');
+      if((msg.checkOnly!==undefined&&typeof msg.checkOnly!=='boolean')||(msg.checkOnly===true&&msg.pilot!==true))throw Error('Invalid readiness test selection.');
+      if(msg.pilot===false&&rows.some(row=>SafwatNexus.statusName(row.status)!=='Pending'))throw Error('Batch export accepts pending offers only.');
     }catch(e){rejectStage(port,count,e.message);return;}
     staging=true;stageCancelled=false;
     let job=null;
     try{
-      if(msg.pilot===false&&rows.length>2&&!(await chrome.storage.session.get(batchGate))[batchGate])throw Error('First successfully save a two-offer ZIP in this connector session.');
       const target=await nominatedTab();
       let sourceLink=null,auto=false;
       if(target){
@@ -247,7 +246,7 @@ chrome.runtime.onConnectExternal.addListener(port=>{
         if(tab.active||tab.url!==target.url||tab.pendingUrl||tab.windowId!==target.windowId||port.sender.tab?.windowId!==target.windowId||port.sender.tab?.id===target.id)throw Error('AUTO CRM tab changed or is active. Designate an idle CRM main page in the same Edge window, then return to Workspace.');
         await chrome.storage.session.remove(nominationKey);auto=true;
       }else{
-        if(msg.pilot===false)throw Error('Designate one idle signed-in CRM tab with AUTO before exporting a ZIP.');
+        if(msg.pilot===false||msg.checkOnly===true)throw Error('Designate one idle signed-in CRM tab with AUTO before testing readiness or exporting a ZIP.');
         // User selected this exact offer. Look only at currently open, fresh,
         // matching native System Documents links. No further toolbar action.
         const tabs=await chrome.tabs.query({url:['https://dev.excp.sa/GenerateDocument.aspx*']});
@@ -256,7 +255,7 @@ chrome.runtime.onConnectExternal.addListener(port=>{
         sourceLink=[...links][0];
       }
       if(disconnected||stageCancelled){rejectStage(port,count,'Pilot cancelled before requesting the PDF.');return;}
-      job={workspace:port,rows,pilot:msg.pilot===true,target:auto?target:null,auto,sourceLink,background:null,states:rows.map(()=> 'queued'),cancelled:false,finishing:false,saving:false};
+      job={workspace:port,rows,pilot:msg.pilot===true,checkOnly:msg.checkOnly===true,target:auto?target:null,auto,sourceLink,background:null,states:rows.map(()=> 'queued'),cancelled:false,finishing:false,saving:false};
       active=job;
       if(job.target){
         await chrome.action.setBadgeText({tabId:job.target.id,text:'BUSY'}).catch(()=>{});
@@ -315,6 +314,12 @@ chrome.runtime.onConnect.addListener(port=>{
       }
     }else if(msg?.type==='packaging'){send(job.workspace,{type:'packaging',count:job.rows.length});}
     else if(msg?.type==='archive'){save(job,msg);}
+    else if(msg?.type==='verified'){
+      if(job.cancelled)return;
+      if(!job.checkOnly||!job.pilot||!job.auto||job.rows.length!==1||job.states[0]!=='collected'||msg.count!==1||job.linkDeliveredIndex!==0){finish(job,false,'Invalid readiness result. No file saved.');return;}
+      job.states[0]='verified';send(job.workspace,{type:'progress',index:0,state:'verified'});
+      finish(job,true,'Export readiness passed: official PDF retrieved and verified. No file downloaded. You can start the batch.');
+    }
     else if(msg?.type==='failed'){finish(job,false,String(msg.reason||'Background export failed.'));}
     else if(msg?.type==='paused'){pause(job,msg);}
     else if(msg?.type==='keepalive'){
@@ -327,7 +332,7 @@ chrome.runtime.onConnect.addListener(port=>{
       }
     }
   });
-  send(port,{type:'job',rows:job.rows,pilot:job.pilot});
+  send(port,{type:'job',rows:job.rows,pilot:job.pilot,checkOnly:job.checkOnly});
 });
 // Clicking the extension icon is an explicit user action, not batch behavior.
 chrome.action.onClicked.addListener(async tab=>{
@@ -354,7 +359,7 @@ chrome.action.onClicked.addListener(async tab=>{
     await chrome.storage.session.set({[nominationKey]:{id:tab.id,windowId:tab.windowId,url:tab.url,at:Date.now()}});
     await chrome.action.setBadgeBackgroundColor({tabId:tab.id,color:'#137e7a'});
     await chrome.action.setBadgeText({tabId:tab.id,text:'AUTO'});
-    await chrome.action.setTitle({tabId:tab.id,title:'AUTO designated. Return to Workspace. Two pending offers for the first ZIP; larger batch unlocks after confirmation.'});
+    await chrome.action.setTitle({tabId:tab.id,title:'AUTO designated. Return to Workspace to test readiness or export selected pending offers.'});
   }catch{
     await chrome.action.setBadgeText({tabId:tab.id,text:'ERR'}).catch(()=>{});
   }

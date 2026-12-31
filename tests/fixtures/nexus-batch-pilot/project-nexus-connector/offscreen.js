@@ -36,7 +36,7 @@
     discard();send({type:'failed',reason:why});
   }
   async function run(b){
-    const {rows,pilot,entries}=b;let phase='link',prefetched=null;
+    const {rows,pilot,checkOnly,entries}=b;let phase='link',prefetched=null;
     // Exactly one native link can be prepared ahead of the PDF currently
     // transferring. Only one PDF generation/download runs at a time.
     // Hold errors as values until their row is reached to avoid unhandled
@@ -57,9 +57,11 @@
         });
         const blob=await pdf;check();b.total+=blob.size;
         if(b.total>SafwatNexusZip.MAX_BYTES)throw Error('Selected PDFs exceed the 180 MB local ZIP limit. Select a smaller batch.');
-        entries.push({name:core.filename(row),blob});status(b.index,'collected','Verified PDF; waiting for final download');
+        entries.push({name:core.filename(row),blob});status(b.index,'collected',checkOnly?'Verified official PDF; discarding test bytes':'Verified PDF; waiting for final download');
       }
-      check();send({type:'packaging',count:entries.length});
+      check();
+      if(checkOnly){discard();send({type:'verified',count:rows.length});return;}
+      send({type:'packaging',count:entries.length});
       const file=pilot?entries[0].blob:await SafwatNexusZip(entries,check);
       const filename=pilot?entries[0].name:'PROJECT NEXUS - '+rows.length+' Offer Letters - '+new Date().toISOString().replace(/[:.]/g,'-')+'.zip';
       check();archiveUrl=URL.createObjectURL(file);discard();
@@ -77,7 +79,7 @@
     }
   }
   port.onMessage.addListener(m=>{
-    if(m?.type==='job'&&!active){active=true;try{const rows=core.validate(m.rows);if(m.pilot===true?rows.length!==1:m.pilot!==false||rows.length<2||rows.length>110||rows.some(row=>core.statusName(row.status)!=='Pending'))throw Error('Invalid export selection.');batch={rows,pilot:!!m.pilot,index:0,total:0,entries:[],paused:false};run(batch);}catch(e){send({type:'failed',reason:e.message});}}
+    if(m?.type==='job'&&!active){active=true;try{const rows=core.validate(m.rows);if(m.pilot===true?rows.length!==1:m.pilot!==false||rows.length<2||rows.length>110||rows.some(row=>core.statusName(row.status)!=='Pending'))throw Error('Invalid export selection.');if((m.checkOnly!==undefined&&typeof m.checkOnly!=='boolean')||(m.checkOnly===true&&m.pilot!==true))throw Error('Invalid readiness test.');batch={rows,pilot:!!m.pilot,checkOnly:m.checkOnly===true,index:0,total:0,entries:[],paused:false};run(batch);}catch(e){send({type:'failed',reason:e.message});}}
     if(m?.type==='resume'&&batch?.paused&&m.index===batch.index&&!signal.aborted){batch.paused=false;run(batch);}
     if(m?.type==='cancel'){
       abort.abort();
