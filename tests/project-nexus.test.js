@@ -30,7 +30,7 @@ test('safe filename supports Arabic, Windows invalid names and traversal',()=>{
 test('record navigation uses only a validated record ID; popup must be freshly signed for the same record',()=>{
   const r=new URL(core.recordUrl(a));
   assert.equal(r.origin,'https://dev.excp.sa:5555');assert.equal(r.searchParams.get('id'),'{'+a.id+'}');assert.equal(r.searchParams.get('etc'),'10108');
-  const correct='https://dev.excp.sa:8002/GenerateDocument.aspx?id='+encodeURIComponent('{'+a.id+'}')+'&typename=new_joboffer&Time=synthetic&Sign=synthetic';
+  const correct='https://dev.excp.sa:8002/GenerateDocument.aspx?id='+encodeURIComponent('{'+a.id+'}')+'&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=22345678-1234-4234-9234-123456789abc&Time=synthetic&Sign=synthetic';
   assert.equal(core.popupUrl(correct,a),correct);
   assert.equal(core.popupUrl(correct,b),null);
   assert.equal(core.popupUrl(correct.replace('dev.excp.sa','evil.example'),a),null);
@@ -51,7 +51,7 @@ test('connector identity is stable and permissions limited to existing CRM and t
   assert.ok(fs.readFileSync('public/js/project-nexus.js','utf8').includes(id));
   assert.deepEqual(manifest.host_permissions,['https://dev.excp.sa/*']);
   assert.deepEqual(manifest.externally_connectable.matches,['https://safwahr-workspace.web.app/*','https://safwat-recruitment-toolkit.web.app/*']);
-  assert.ok(!manifest.permissions.includes('cookies')&&!manifest.permissions.includes('storage')&&!manifest.permissions.includes('tabs'));
+  assert.deepEqual(manifest.permissions,['offscreen','downloads','storage','scripting']);
   assert.equal(fs.readFileSync('public/nexus/connector/core.js','utf8'),fs.readFileSync('public/js/project-nexus-core.js','utf8'));
   assert.ok(fs.statSync('public/nexus/project-nexus-connector.zip').size>0);
   for(const file of ['public/index.html','public/supabase-full.html']){

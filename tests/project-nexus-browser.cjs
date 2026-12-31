@@ -15,9 +15,9 @@ const assert=require('node:assert/strict');
       document.documentElement.removeAttribute('data-sf-start');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
-      window.__connectorMessages=[];window.__connectorConnections=0;
-      window.__installMockConnector=(version='2.0.1')=>{
-        window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
+      window.__connectorMessages=[];window.__connectorConnections=0;window.__nexusStageMode='accept';
+      window.__installMockConnector=(version='2.1.0')=>{
+        window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage'&&window.__nexusStageMode==='accept')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));if(m.type==='stage'&&window.__nexusStageMode==='reject')queueMicrotask(()=>window.__nexusEmit({type:'error',reason:'Designate a CRM tab for the pilot.'}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
     await page.addScriptTag({path:require.resolve('papaparse/papaparse.js')});
@@ -52,16 +52,40 @@ const assert=require('node:assert/strict');
     await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'done'});});
     assert.equal(await page.locator('#nexusProgress').getAttribute('value'),'1');assert.match(await page.locator('#nexusProgressText').innerText(),/1 \/ 1 saved in final download/);
     assert.match(await page.locator('#nexusRun').innerText(),/Export 2 selected offers as ZIP/);
+    // Rejected stages must not remain Queued. The imported CSV remains intact.
+    await page.evaluate(()=>window.__nexusStageMode='reject');
+    await page.locator('#nexusPilot').click();
+    await page.waitForFunction(()=>document.getElementById('nexusRows').textContent.includes('Failed — Designate a CRM tab for the pilot.'));
+    assert.ok(await page.locator('#nexusPilot').isEnabled());
+    assert.equal(await page.locator('#nexusTotal').innerText(),'3');
+    // A missing acknowledgement cannot strand the queue indefinitely.
+    await page.clock.install();
+    await page.evaluate(()=>window.__nexusStageMode='silent');
+    await page.locator('#nexusPilot').click();
+    await page.clock.fastForward(16000);
+    await page.waitForFunction(()=>document.getElementById('nexusRows').textContent.includes('Failed — Connector did not acknowledge the queue.'));
+    assert.ok(await page.locator('#nexusPilot').isDisabled());
+    assert.equal(await page.locator('#nexusTotal').innerText(),'3');
+    await page.evaluate(()=>window.__nexusStageMode='accept');
+    await page.locator('#nexusConnect').click();
+    await page.waitForFunction(()=>!document.getElementById('nexusPilot').disabled);
     await page.locator('#nexusRun').click();
     const remaining=await page.evaluate(()=>window.__connectorMessages.filter(m=>m.type==='stage').at(-1));
     assert.equal(remaining.pilot,false);assert.deepEqual(remaining.rows.map(r=>r.ref),['JO00001','JO00003']);
-    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'collected'});window.__nexusEmit({type:'progress',index:1,state:'collected'});});
+    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'collected'});window.__nexusEmit({type:'paused',count:1,total:2,reason:'Paused: 1 PDF retained. Designate AUTO.'});});
+    assert.match(await page.locator('#nexusProgressText').innerText(),/1 \/ 2 PDFs prepared; 0 \/ 2 saved.*Paused/);
+    assert.match(await page.locator('#nexusConnection').innerText(),/1 PDF retained/);
+    assert.ok(await page.locator('#nexusRun').isDisabled());
+    await page.evaluate(()=>{window.__nexusEmit({type:'resuming',count:1,total:2});window.__nexusEmit({type:'progress',index:1,state:'collected'});});
+    assert.match(await page.locator('#nexusConnection').innerText(),/Resuming from offer 2 of 2/);
     assert.match(await page.locator('#nexusProgressText').innerText(),/2 \/ 2 PDFs prepared; 0 \/ 2 saved/);
     await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'progress',index:1,state:'completed'});window.__nexusEmit({type:'done',ok:true});});
     assert.match(await page.locator('#nexusProgressText').innerText(),/2 \/ 2 saved in final download/);
     assert.ok(await page.locator('#nexusRun').isEnabled());
-    // Explicitly selected rejected rows remain possible, and cancellation works.
+    // Workspace enforces the current connector's pending-only ZIP gate.
     await page.locator('#nexusRows input[aria-label="Select JO00002"]').check();
+    assert.ok(await page.locator('#nexusRun').isDisabled());
+    await page.locator('#nexusRows input[aria-label="Select JO00002"]').uncheck();
     await page.locator('#nexusRun').click();await page.locator('#nexusCancel').click();
     assert.equal(await page.evaluate(()=>window.__connectorMessages.some(m=>m.type==='cancel')),true);
     await page.evaluate(()=>document.body.classList.remove('ent-authenticated'));
@@ -80,7 +104,7 @@ const assert=require('node:assert/strict');
     // Chromium validates the actual generated-PDF fetch, including rejection of
     // an HTML login/error page or truncated file. No live CRM requests.
     const popup=await browser.newPage();
-    const signed='https://dev.excp.sa:8002/GenerateDocument.aspx?id=%7B12345678-1234-4234-9234-123456789abc%7D&typename=new_joboffer&Time=synthetic&Sign=synthetic';
+    const signed='https://dev.excp.sa:8002/GenerateDocument.aspx?id=%7B12345678-1234-4234-9234-123456789abc%7D&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=22345678-1234-4234-9234-123456789abc&Time=synthetic&Sign=synthetic';
     const viewer='https://dev.excp.sa:8002/PDFFiles/PDFFileSynthetic.pdf';
     let gets=0,response='pdf';
     await popup.route('**/*',async route=>{
@@ -117,5 +141,9 @@ const assert=require('node:assert/strict');
     formMode='word';await assert.rejects(direct.evaluate(({signed,row})=>window.SafwatNexusPrint(signed,row,window.SafwatNexus),{signed,row}),/template or download form changed/);assert.equal(postCount,1);
     await direct.close();console.log('PROJECT NEXUS: direct signed-form submission and original bytes verified; unsafe Word selection rejected without POST.');
   } finally {await browser.close();}
-  require('node:child_process').execFileSync(process.execPath,['tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
+  // Headless Chromium treats background tabs as visible. Test the real MV3
+  // reservation/visibility behavior in a virtual desktop in CI.
+  if(process.env.CI&&!process.env.DISPLAY)require('node:child_process').execFileSync('xvfb-run',['-a',process.execPath,'tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
+  else require('node:child_process').execFileSync(process.execPath,['tests/project-nexus-extension-browser.cjs'],{stdio:'inherit'});
+  require('node:child_process').execFileSync(process.execPath,['tests/fixtures/nexus-batch-pilot/native-link-browser.cjs'],{stdio:'inherit'});
 })().catch(e=>{console.error(e);process.exit(1);});

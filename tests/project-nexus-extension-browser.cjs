@@ -12,12 +12,12 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     if(process.env.CI)throw Error('Full Chromium is required for the actual MV3 connector test.');
     console.log('Full Chromium not present locally; MV3 acceptance runs in GitHub CI.');return;
   }
-  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-mv3-')),extension=path.resolve('public/nexus/connector');let context,server;
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nexus-mv3-')),extension=path.resolve('public/nexus/connector');let browserProcess,socket,server;
   try{
     const rows=[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic One',status:'0'},{id:'22345678-1234-4234-9234-123456789abc',ref:'JO00002',name:'Synthetic ليلى',status:'0'}];
     const docs='https://dev.excp.sa:8002',pdfs=new Map(),posts=[],records=[],signedGets=[],requests=[];
     for(const row of rows){const pdf=await PDFDocument.create();pdf.addPage().drawText('Synthetic offer '+row.ref);pdfs.set(row.ref,Buffer.from(await pdf.save()));}
-    const signed=row=>docs+'/GenerateDocument.aspx?id='+encodeURIComponent('{'+row.id+'}')+'&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=synthetic&Time=synthetic&Sign=synthetic-'+row.ref;
+    const signed=row=>docs+'/GenerateDocument.aspx?id='+encodeURIComponent('{'+row.id+'}')+'&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=32345678-1234-4234-9234-123456789abc&Time=1798630323900&Sign=synthetic-'+row.ref;
     const viewer=row=>docs+'/PDFFiles/PDFFileSynthetic'+row.ref+'.pdf';
     cp.execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',path.join(dir,'key.pem'),'-out',path.join(dir,'cert.pem'),'-days','1','-subj','/CN=synthetic-nexus'],{stdio:'ignore'});
     const send=(res,status,type,body,headers={})=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store',...headers});res.end(body);};
@@ -50,34 +50,63 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;
     const profile=path.join(dir,'profile'),downloads=path.join(dir,'downloads');fs.mkdirSync(path.join(profile,'Default'),{recursive:true});fs.mkdirSync(downloads);
     fs.writeFileSync(path.join(profile,'Default','Preferences'),JSON.stringify({download:{default_directory:downloads,prompt_for_download:false}}));
-    context=await chromium.launchPersistentContext(profile,{executablePath:executable,headless:true,ignoreDefaultArgs:['--disable-extensions'],args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--host-resolver-rules=MAP dev.excp.sa 127.0.0.1:${port}, MAP safwahr-workspace.web.app 127.0.0.1:${port}, MAP * ~NOTFOUND`,'--no-proxy-server','--ignore-certificate-errors'],acceptDownloads:true,downloadsPath:downloads});
-    const page=context.pages()[0]||await context.newPage();
-    page.on('pageerror',e=>console.error('Synthetic page error:',e.message));
-    // Restore normal Chrome download handling after Playwright initializes its
-    // synthetic GUID-based download storage; the profile already selects a
-    // local download directory. Extension filenames must be honored normally.
-    const cdp=await context.newCDPSession(page);await cdp.send('Browser.setDownloadBehavior',{behavior:'default'});
-    await page.goto('https://safwahr-workspace.web.app/workspace');
-    await page.waitForFunction(()=>document.getElementById('report').textContent.includes('"type":"ready"'),{},{timeout:15000});
-    const opened=[];context.on('page',p=>opened.push(p));
+    // Launch full Chromium natively. Playwright's managed pages emulate
+    // focus even in inactive tabs; a real MV3 visibility gate must instead
+    // see the browser's genuine visibility state. CDP here controls only
+    // the local synthetic fixture (never the user's Edge).
+    const args=[`--user-data-dir=${profile}`,'--remote-debugging-port=0','--no-sandbox','--no-first-run','--no-default-browser-check','--disable-dev-shm-usage',
+      `--disable-extensions-except=${extension}`,`--load-extension=${extension}`,`--host-resolver-rules=MAP dev.excp.sa 127.0.0.1:${port}, MAP safwahr-workspace.web.app 127.0.0.1:${port}, MAP * ~NOTFOUND`,'--no-proxy-server','--ignore-certificate-errors','about:blank'];
+    if(!process.env.DISPLAY)args.unshift('--headless=new');
+    browserProcess=cp.spawn(executable,args,{stdio:['ignore','ignore','ignore']});
+    const delay=ms=>new Promise(r=>setTimeout(r,ms));
+    async function until(read,accept,timeout=15000){const end=Date.now()+timeout;let value;while(Date.now()<end){value=await read();if(accept(value))return value;await delay(150);}throw Error('Synthetic browser condition timed out: '+JSON.stringify(value).slice(0,900));}
+    const debugFile=path.join(profile,'DevToolsActivePort');
+    await until(()=>fs.existsSync(debugFile),Boolean);
+    const [debugPort,debugPath]=fs.readFileSync(debugFile,'utf8').trim().split('\n');
+    socket=new WebSocket('ws://127.0.0.1:'+debugPort+debugPath);
+    await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true});});
+    let seq=0;const pending=new Map();
+    socket.addEventListener('message',event=>{const reply=JSON.parse(event.data),task=pending.get(reply.id);if(!task)return;pending.delete(reply.id);clearTimeout(task.timer);if(reply.error)task.reject(Error(reply.error.message));else task.resolve(reply.result);});
+    function cdp(method,params={},sessionId){return new Promise((resolve,reject)=>{const id=++seq,timer=setTimeout(()=>{pending.delete(id);reject(Error('CDP timeout: '+method));},15000);pending.set(id,{resolve,reject,timer});socket.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});}
+    const getTargets=async()=>(await cdp('Target.getTargets')).targetInfos;
+    const attach=async target=>(await cdp('Target.attachToTarget',{targetId:target,flatten:true})).sessionId;
+    async function evalIn(session,expression){const r=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},session);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;}
+    await cdp('Browser.setDownloadBehavior',{behavior:'default'});
+    const workerTarget=await until(async()=>(await getTargets()).find(t=>t.type==='service_worker'&&t.url.endsWith('/bridge.js')),Boolean);
+    const worker=await attach(workerTarget.targetId);
+    const initial=(await getTargets()).find(t=>t.type==='page'&&t.url==='about:blank');
+    assert.ok(initial,'Synthetic Workspace tab exists');
+    const page=await attach(initial.targetId);
+    await cdp('Page.navigate',{url:'https://safwahr-workspace.web.app/workspace'},page);
+    await until(()=>evalIn(page,"document.getElementById('report')?.textContent||''"),value=>value.includes('"type":"ready"'));
+    const crmURL=require('../public/js/project-nexus-core.js').recordUrl(rows[0]);
+    const setup=await evalIn(worker,`(async()=>{
+      // Workspace URL is intentionally not exposed to the connector; the fixture starts with exactly one active tab.
+      const [workspace]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
+      const tab=await chrome.tabs.create({windowId:workspace.windowId,url:${JSON.stringify(crmURL)},active:true});
+      await chrome.storage.session.set({nexusPilotTab:{id:tab.id,windowId:tab.windowId,url:${JSON.stringify(crmURL)},at:Date.now()}});
+      return {workspace:workspace.id,crm:tab.id};
+    })()`);
+    await until(()=>evalIn(worker,`chrome.tabs.get(${setup.crm})`),t=>t.status==='complete'&&t.url===crmURL);
+    await evalIn(worker,`chrome.tabs.update(${setup.workspace},{active:true})`);
+    await until(()=>evalIn(worker,`(async()=>{const t=await chrome.tabs.get(${setup.crm});const [probe]=await chrome.scripting.executeScript({target:{tabId:t.id},func:()=>document.hidden});return {active:t.active,hidden:probe.result};})()`),value=>!value.active&&value.hidden===true);
+    const baseline=(await getTargets()).filter(t=>t.type==='page').map(t=>t.targetId).sort();
     async function run(button,expected){
-      await page.locator('#report').evaluate(e=>e.textContent='');
-      await page.locator(button).click();
-      await page.waitForFunction(()=>document.getElementById('report').textContent.includes('"type":"done"'),{},{timeout:100000});
-      const report=(await page.locator('#report').innerText()).trim().split('\n').map(JSON.parse);
+      await evalIn(page,`document.getElementById('report').textContent='';document.querySelector(${JSON.stringify(button)}).click();true`);
+      const reportText=await until(()=>evalIn(page,"document.getElementById('report').textContent"),value=>value.includes('"type":"done"'),100000);
+      const report=reportText.trim().split('\n').map(JSON.parse);
       console.log('Actual MV3 progress:',report.filter(x=>x.type==='progress'||x.type==='done').map(x=>[x.state||x.type,x.reason]));
       if(!report.find(x=>x.type==='done').ok){
         console.error('Synthetic requests:',requests);
         console.error('Synthetic download files:',fs.readdirSync(downloads,{recursive:true}));
-        const worker=context.serviceWorkers().find(w=>w.url().endsWith('/bridge.js'));
-        if(worker)console.error('Synthetic download metadata:',await worker.evaluate(async()=> (await chrome.downloads.search({})).map(d=>({state:d.state,exists:d.exists,filename:d.filename,fileSize:d.fileSize}))));
+        console.error('Synthetic download metadata:',await evalIn(worker,"chrome.downloads.search({}).then(items=>items.map(d=>({state:d.state,exists:d.exists,filename:d.filename,fileSize:d.fileSize})))"));
       }
       assert.equal(report.find(x=>x.type==='done').ok,true,'Connector did not confirm actual local download');
       assert.equal(report.filter(x=>x.state==='completed').length,expected);
-      assert.equal(opened.length,0,'No additional visible CRM/connector/PDF tabs permitted');
+      assert.deepEqual((await getTargets()).filter(t=>t.type==='page').map(t=>t.targetId).sort(),baseline,'No additional visible CRM/connector/PDF tabs permitted');
     }
     await run('#pilot',1);await run('#stage',2);
-    assert.deepEqual(records,['JO00001','JO00001','JO00002']);assert.deepEqual(signedGets,records);assert.deepEqual(posts,records);
+    assert.ok(records.includes('JO00002'));assert.deepEqual(signedGets,['JO00001','JO00001','JO00002']);assert.deepEqual(posts,signedGets);
     const list=fs.readdirSync(downloads,{recursive:true}).map(String);console.log('Synthetic Downloads:',list);
     const pilot=list.find(n=>n.endsWith('JO00001 - Synthetic One.pdf')),zipPath=list.find(n=>n.endsWith('.zip'));
     assert.ok(pilot&&zipPath,'Pilot and complete ZIP must be saved');
@@ -85,5 +114,5 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     const zip=await JSZip.loadAsync(fs.readFileSync(path.join(downloads,zipPath)),{checkCRC32:true});
     assert.deepEqual(Object.keys(zip.files).sort(),rows.map(r=>r.ref+' - '+r.name+'.pdf').sort());for(const row of rows)assert.deepEqual(await zip.file(row.ref+' - '+row.name+'.pdf').async('nodebuffer'),pdfs.get(row.ref));
     console.log('Actual MV3 offscreen record → signed form POST → official PDF bytes → single verified ZIP, zero visible extra tabs.');
-  } finally {if(context)await context.close();if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}
+  } finally {if(socket)socket.close();if(browserProcess){browserProcess.kill('SIGTERM');await Promise.race([new Promise(r=>browserProcess.once('exit',r)),new Promise(r=>setTimeout(r,1500))]);}if(server)await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true});}
 })().catch(e=>{console.error(e);process.exit(1);});
