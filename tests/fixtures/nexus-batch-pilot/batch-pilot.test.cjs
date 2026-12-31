@@ -9,7 +9,7 @@ function event(){const listeners=[];return {addListener(fn){listeners.push(fn);}
 function makePort(name,sender){return {name,sender,messages:[],onMessage:event(),onDisconnect:event(),postMessage(m){this.messages.push(m);},disconnect(){}};}
 function boot(shared,tab,links=[],failure=false,nativeSession=false){
   const external=event(),internal=event(),click=event(),updated=event(),removed=event();let bg,opens=0,badge='',calls=0,queries=0;
-  const runner=job=>({async run(row,verified){calls++;verified('Native command');if(failure)throw Error('Native link not returned');return (nativeSession?sessionUrl:url).replace('12345678-1234-4234-9234-123456789abc',row.id);},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
+  const runner=job=>({async run(row,verified){calls++;verified('Native command');if(typeof failure==='function'){const error=failure(calls,row);if(error)throw error;}else if(failure)throw Error('Native link not returned');return (nativeSession?sessionUrl:url).replace('12345678-1234-4234-9234-123456789abc',row.id);},async close(){return true;}});runner.isCRM=raw=>raw===startUrl;
   const chrome={
     runtime:{onConnectExternal:external,onConnect:internal,getURL:x=>extension+x,getManifest:()=>({version:'2.0.1'})},
     storage:{session:{async get(key){return {[key]:shared[key]};},async set(values){Object.assign(shared,values);},async remove(key){delete shared[key];}}},
@@ -17,7 +17,7 @@ function boot(shared,tab,links=[],failure=false,nativeSession=false){
     tabs:{onRemoved:removed,onUpdated:updated,async get(id){assert.equal(id,99);return {...tab};},async query(filter){queries++;assert.deepEqual(Array.from(filter.url),['https://dev.excp.sa/GenerateDocument.aspx*']);return links.map(url=>({url,status:'complete'}));}},
     offscreen:{hasDocument:async()=>false,async createDocument(){opens++;bg=makePort('nexus-background',{url:extension+'offscreen.html'});await internal.fire(bg);},async closeDocument(){}},downloads:{async download(){return 333;},async search(){return [{state:'complete',exists:true,filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'}];},async cancel(){}}
   };
-  vm.runInNewContext(source,{chrome,URL,Date,Promise,setTimeout,importScripts(){},SafwatNexus:core,SafwatNexusSignedPage:signedPage,SafwatNexusTabRunner:runner});
+  vm.runInNewContext(source,{chrome,URL,Date,Promise,setTimeout:(fn,ms)=>setTimeout(fn,ms===5000?1:ms),clearTimeout,importScripts(){},SafwatNexus:core,SafwatNexusSignedPage:signedPage,SafwatNexusTabRunner:runner});
   const p=makePort('safwat-nexus-v1',{url:workspaceUrl,tab:{id:10,windowId:7}});
   return {p,async connect(){await external.fire(p);},click:()=>click.fire({...tab}),get badge(){return badge;},get opens(){return opens;},get bg(){return bg;},get calls(){return calls;},get queries(){return queries;}};
 }
@@ -256,4 +256,63 @@ test('110-row offscreen ZIP retains the first 59 PDFs across a transient native-
   assert.equal(Object.keys(extracted.files).length,110);
   for(const r of rows)assert.equal(await extracted.file(core.filename(r)).async('string'),'%PDF-1.4\n'+r.ref+'\n%%EOF');
  }finally{fire({type:'release'});for(const t of timers)clearTimeout(t);}
+});
+
+test('bridge pauses after exhausted transient attempts, restores then resumes exact unfinished index; user can re-arm without losing prepared rows',async()=>{
+ const shared={},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
+ const b=boot(shared,idle,[],n=>{if([2,3].includes(n)){const e=Error('CRM verification timed out');e.retryable=true;return e;}},true);
+ await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2]});
+ const tick=()=>new Promise(r=>setTimeout(r,5));
+ await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();
+ await b.bg.onMessage.fire({type:'progress',index:0,state:'collected'});
+ await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();
+ assert.equal(b.bg.messages.filter(m=>m.type==='signed').at(-1).retryable,true);
+ await b.bg.onMessage.fire({type:'paused',index:1,count:1,reason:'CRM verification timed out'});await tick();
+ assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,1);
+ assert.equal(b.bg.messages.filter(m=>m.type==='resume').at(-1).index,1);
+ await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();assert.equal(b.calls,2);
+ await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();assert.equal(b.calls,3);
+ await b.bg.onMessage.fire({type:'paused',index:1,count:1,reason:'CRM verification timed out'});await tick();
+ assert.equal(b.badge,'PAUSE');assert.ok(b.p.messages.some(m=>m.reason?.startsWith('Paused: 1 PDFs retained')));
+ assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,1);
+ assert.equal(b.p.messages.filter(m=>m.state==='cancelled').length,0);
+ await b.bg.onMessage.fire({type:'keepalive'});assert.ok(b.p.messages.at(-1).reason.startsWith('Paused:'));
+ idle.active=true;await b.click();await b.bg.onMessage.fire({type:'keepalive'});await tick();assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,1);
+ idle.active=false;await b.bg.onMessage.fire({type:'keepalive'});await tick();assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,2);
+ await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();assert.equal(b.calls,4);
+ await b.bg.onMessage.fire({type:'progress',index:1,state:'collected'});
+ await b.bg.onMessage.fire({type:'archive',count:2,url:'blob:'+extension+'zip',filename:'PROJECT NEXUS - 2 Offer Letters - 2026-12-30T12-00-00-000Z.zip'});
+ await tick();assert.equal(b.p.messages.filter(m=>m.state==='completed').length,2);assert.equal(shared.nexusTwoZipPassed,true);
+});
+
+test('offscreen pause at 72/110 preserves original bytes; resume only the unfinished index, with no partial ZIP or duplicate PDF request',async()=>{
+ const offscreenSource=fs.readFileSync(path.join(__dirname,'project-nexus-connector/offscreen.js'),'utf8');
+ const zip=require('./project-nexus-connector/zip.js'),JSZip=require('jszip');
+ const rows=Array.from({length:110},(_,i)=>({id:('00000000'+(i+1).toString(16)).slice(-8)+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0'),name:'Synthetic Candidate '+(i+1),status:'0'}));
+ let archive,failed,paused=0,finished;const requested=[],pdfs=[],states=[],listeners=new Set();
+ const done=new Promise(resolve=>finished=resolve),fire=m=>{for(const cb of [...listeners])cb(m);};
+ const port={onMessage:{addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn)},onDisconnect:{addListener(){}},
+ postMessage(m){
+   if(m.type==='request-signed'){
+     const i=m.index;requested.push(i);
+     if(i===72&&paused<2)queueMicrotask(()=>fire({type:'signed',index:i,error:'CRM record verification timed out.',retryable:true}));
+     else queueMicrotask(()=>fire({type:'signed',index:i,url:sessionUrl.replace(row.id,rows[i].id),native:true}));
+   }else if(m.type==='progress')states.push(m);
+   else if(m.type==='paused'){
+     assert.equal(m.index,72);assert.equal(m.count,72);assert.equal(pdfs.length,72);assert.equal(archive,undefined);
+     paused++;queueMicrotask(()=>{fire({type:'resume',index:71});fire({type:'resume',index:72});});
+   }else if(m.type==='archive'){assert.equal(m.count,110);finished();}
+   else if(m.type==='failed'){failed=m.reason;finished();}
+ }};
+ class LocalURL extends URL{static createObjectURL(blob){archive=blob;return 'blob:synthetic';}static revokeObjectURL(){}}
+ vm.runInNewContext(offscreenSource,{SafwatNexus:core,SafwatNexusPrint:async(url,r,c,signal,fetcher,native)=>{
+   assert.ok(c.popupUrl(url,r,native));pdfs.push(r.id);return new Blob(['%PDF-1.4\n'+r.ref+'\n%%EOF']);
+ },SafwatNexusZip:zip,chrome:{runtime:{connect:()=>port}},AbortController,Date,URL:LocalURL,setTimeout,clearTimeout,setInterval:()=>123,clearInterval(){}});
+ fire({type:'job',rows,pilot:false});await done;fire({type:'release'});
+ assert.equal(failed,undefined);assert.equal(paused,2);assert.equal(pdfs.length,110);
+ assert.equal(new Set(pdfs).size,110);assert.equal(requested.filter(i=>i===72).length,3);assert.equal(requested.length,112);
+ assert.equal(states.filter(s=>s.state==='collected').length,110);assert.ok(!states.some(s=>s.state==='cancelled'||s.state==='failed'));
+ const extracted=await JSZip.loadAsync(await archive.arrayBuffer(),{checkCRC32:true});
+ assert.equal(Object.keys(extracted.files).length,110);
+ for(const r of rows)assert.equal(await extracted.file(core.filename(r)).async('string'),'%PDF-1.4\n'+r.ref+'\n%%EOF');
 });

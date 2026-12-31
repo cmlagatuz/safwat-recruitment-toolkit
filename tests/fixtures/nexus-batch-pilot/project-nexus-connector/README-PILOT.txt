@@ -4,7 +4,10 @@ PDF from the live CRM without creating a visible tab. Native Print Templates
 capture, verified PDF fetching and ZIP byte handling are retained.
 The live two-offer ZIP passed without opening tabs. One later 110-offer
 run prepared 59 PDFs before a transient native-link timeout; the affected
-record also succeeded in a separate live two-offer ZIP. Full acceptance
+record also succeeded in a separate live two-offer ZIP. The automatic
+recovery update passed live standalone PDF and two-offer ZIP tests, passed
+the former failure position, and prepared 72 PDFs before a different
+CRM renderer stopped responding through three attempts. Full acceptance
 is still pending.
 The diagnostic confirmed the CRM also emits a five-parameter native session
 link. Accept it only from the exact newly invoked native command, verify
@@ -27,8 +30,16 @@ its original form/server response, and never construct or reuse it.
    trigger up to three total attempts, with a bounded wait and controlled
    reload of the same record. Already-verified PDFs remain in local memory
    throughout recovery; only an exact new verified document can print.
-   Wrong identity, invalid/ambiguous links, unexpected navigation/popups,
-   cancellation, and exhausted retries stop the run. No repeat PDF POST
+   If all three transient attempts fail, the job now pauses rather than
+   discarding any verified PDFs. It restores the original CRM page and
+   tries a fresh runner once. If still stalled, refresh an already-open
+   signed-in CRM tab, click the connector icon (AUTO), and return to the
+   same Workspace. The active batch resumes at the first unfinished offer
+   with earlier bytes intact. Do not close/reload Workspace, Edge or the
+   connector while paused. Local memory is released after 30 minutes of
+   pause, explicit cancellation, disconnect or completion. No disk cache.
+   Wrong identity, invalid/ambiguous links and unexpected navigation/popups
+   stop the run. No repeat PDF POST
    on an uncertain response; an incomplete ZIP is never downloaded.
    No CRM records edited, no candidate files uploaded, no credentials or
    signatures stored. No new browser permissions.

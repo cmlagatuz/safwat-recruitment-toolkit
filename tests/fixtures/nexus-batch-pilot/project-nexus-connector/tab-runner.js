@@ -85,7 +85,7 @@ const SafwatNexusTabRunner=(()=>{
   }
   function session(job){
     const target=job.target;
-    let previous=null, expected=null, navigated=false, unexpectedPopup=false,userIntervened=false,closed=false,blockedDocument=null;
+    let previous=null, expected=null, navigated=false, unexpectedPopup=false,userIntervened=false,closed=false,blockedDocument=job.blockedDocument||null;
     const onCreated=t=>{if(t.openerTabId===target.id)unexpectedPopup=true;};
     const onActivated=info=>{if(info.tabId===target.id)userIntervened=true;};
     chrome.tabs.onCreated.addListener(onCreated);chrome.tabs.onActivated.addListener(onActivated);
@@ -100,8 +100,10 @@ const SafwatNexusTabRunner=(()=>{
     };
     async function run(row,onVerified){
       for(let attempt=1;attempt<=MAX_ATTEMPTS;attempt++){
-        try{return await runOnce(row,onVerified,attempt>1);}
+        try{const force=attempt>1||job.resumeFresh===true;job.resumeFresh=false;return await runOnce(row,onVerified,force);}
         catch(e){
+          if(unexpectedPopup)throw Error('CRM opened an unexpected popup. No automatic PDF request was made.');
+          if(userIntervened)throw Error('CRM tab was activated or moved. Export stopped.');
           if(job.cancelled||job.finishing||closed||!e?.retryable||attempt===MAX_ATTEMPTS)throw e;
           // Only retry pre-PDF transient failures. Revalidate ownership before
           // resetting the exact requested record; never reuse a captured URL.
@@ -178,7 +180,7 @@ const SafwatNexusTabRunner=(()=>{
       catch(e){
         // Invalidate the previous document before retrying a timed-out MAIN
         // invocation. Without a known document ID, fail closed.
-        if(e?.retryable&&readyDocument)blockedDocument=readyDocument;
+        if(e?.retryable&&readyDocument)job.blockedDocument=blockedDocument=readyDocument;
         else if(e?.retryable)e.retryable=false;
         throw e;
       }
@@ -189,7 +191,7 @@ const SafwatNexusTabRunner=(()=>{
         if(r?.result?.retryable===true&&!r?.result?.url)throw transient(message);
         throw Error(message);
       }
-      blockedDocument=null;
+      job.blockedDocument=blockedDocument=null;
       return url;
     }
     async function close(){

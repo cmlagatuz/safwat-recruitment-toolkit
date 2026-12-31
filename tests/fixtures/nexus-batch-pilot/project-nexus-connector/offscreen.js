@@ -3,11 +3,11 @@
 (()=>{
   'use strict';
   const core=SafwatNexus,port=chrome.runtime.connect({name:'nexus-background'}),abort=new AbortController(),signal=abort.signal;
-  let active=false,archiveUrl=null;
+  let active=false,archiveUrl=null,batch=null;
   const send=m=>{try{port.postMessage(m);}catch{abort.abort();}};
   const check=()=>signal.throwIfAborted();
   const keep=setInterval(()=>send({type:'keepalive'}),10000);
-  port.onDisconnect.addListener(()=>{abort.abort();clearInterval(keep);if(archiveUrl)URL.revokeObjectURL(archiveUrl);});
+  port.onDisconnect.addListener(()=>{abort.abort();discard();clearInterval(keep);if(archiveUrl)URL.revokeObjectURL(archiveUrl);});
   function status(index,state,reason=''){send({type:'progress',index,state,reason});}
   function getSigned(row,index){
     check();
@@ -25,35 +25,51 @@
       renew();
       function finish(error,url){if(done)return;done=true;clearTimeout(timer);port.onMessage.removeListener(message);signal.removeEventListener('abort',cancel);if(error)reject(error);else resolve(url);}
       function cancel(){finish(Error('Pilot cancelled.'));}
-      function message(m){if(m?.index!==index)return;if(m.type==='signed-progress'){renew();return;}if(m.type!=='signed')return;if(m.error)return finish(Error(m.error));const native=m.native===true,url=core.popupUrl(m.url,row,native);if(!url)return finish(Error('CRM did not return a verified native link.'));finish(null,{url,native});}
+      function message(m){if(m?.index!==index)return;if(m.type==='signed-progress'){renew();return;}if(m.type!=='signed')return;if(m.error){const error=Error(m.error);error.retryable=m.retryable===true;return finish(error);}const native=m.native===true,url=core.popupUrl(m.url,row,native);if(!url)return finish(Error('CRM did not return a verified native link.'));finish(null,{url,native});}
       port.onMessage.addListener(message);signal.addEventListener('abort',cancel,{once:true});send({type:'request-signed',index});
     });
   }
-  async function run(rows,pilot){
-    let index=0,total=0;const entries=[];
+  function discard(){if(batch){batch.entries.length=0;batch=null;}}
+  function fail(b,error){
+    const why=signal.aborted?'Batch cancelled.':String(error?.message||'CRM background export failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180);
+    for(let j=0;j<b.rows.length;j++)status(j,j===b.index&&!signal.aborted?'failed':'cancelled',j===b.index?why:j<b.index?'PDF not saved; batch not completed.':'Not attempted');
+    discard();send({type:'failed',reason:why});
+  }
+  async function run(b){
+    const {rows,pilot,entries}=b;let phase='link';
     try{
-      for(;index<rows.length;index++){
-        check();const row=rows[index];status(index,'opening','Verifying authorized CRM link source');
-        const link=await getSigned(row,index);check();
-        status(index,'downloading','Requesting official PDF directly');
-        const blob=await SafwatNexusPrint(link.url,row,core,signal,undefined,link.native);check();total+=blob.size;
-        if(total>SafwatNexusZip.MAX_BYTES)throw Error('Selected PDFs exceed the 180 MB local ZIP limit. Select a smaller batch.');
-        entries.push({name:core.filename(row),blob});status(index,'collected','Verified PDF; waiting for final download');
+      for(;b.index<rows.length;b.index++){
+        check();phase='link';const row=rows[b.index];status(b.index,'opening','Verifying authorized CRM link source');
+        const link=await getSigned(row,b.index);check();phase='pdf';
+        status(b.index,'downloading','Requesting official PDF directly');
+        const blob=await SafwatNexusPrint(link.url,row,core,signal,undefined,link.native);check();b.total+=blob.size;
+        if(b.total>SafwatNexusZip.MAX_BYTES)throw Error('Selected PDFs exceed the 180 MB local ZIP limit. Select a smaller batch.');
+        entries.push({name:core.filename(row),blob});status(b.index,'collected','Verified PDF; waiting for final download');
       }
       check();send({type:'packaging',count:entries.length});
       const file=pilot?entries[0].blob:await SafwatNexusZip(entries,check);
       const filename=pilot?entries[0].name:'PROJECT NEXUS - '+rows.length+' Offer Letters - '+new Date().toISOString().replace(/[:.]/g,'-')+'.zip';
-      check();archiveUrl=URL.createObjectURL(file);
+      check();archiveUrl=URL.createObjectURL(file);discard();
       send({type:'archive',url:archiveUrl,filename,count:rows.length});
     }catch(error){
-      const why=signal.aborted?'Batch cancelled.':String(error?.message||'CRM background export failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180);
-      for(let j=0;j<rows.length;j++)status(j,j===index&&!signal.aborted?'failed':'cancelled',j===index?why:j<index?'PDF not saved; batch not completed.':'Not attempted');
-      send({type:'failed',reason:why});
-    }finally{entries.length=0;}
+      // Only a positively classified pre-PDF native-link timeout may pause.
+      // No ambiguous POST or mismatched identity is ever retried. A pause
+      // retains already verified bytes in this offscreen document, not disk.
+      if(!signal.aborted&&!pilot&&phase==='link'&&error?.retryable===true&&entries.length===b.index&&b.index<rows.length){
+        b.paused=true;
+        send({type:'paused',index:b.index,count:entries.length,reason:String(error.message).slice(0,180)});
+        return;
+      }
+      fail(b,error);
+    }
   }
   port.onMessage.addListener(m=>{
-    if(m?.type==='job'&&!active){active=true;try{const rows=core.validate(m.rows);if(m.pilot===true?rows.length!==1:m.pilot!==false||rows.length<2||rows.length>110||rows.some(row=>core.statusName(row.status)!=='Pending'))throw Error('Invalid export selection.');run(rows,!!m.pilot);}catch(e){send({type:'failed',reason:e.message});}}
-    if(m?.type==='cancel')abort.abort();
-    if(m?.type==='release'){abort.abort();if(archiveUrl){URL.revokeObjectURL(archiveUrl);archiveUrl=null;}clearInterval(keep);}
+    if(m?.type==='job'&&!active){active=true;try{const rows=core.validate(m.rows);if(m.pilot===true?rows.length!==1:m.pilot!==false||rows.length<2||rows.length>110||rows.some(row=>core.statusName(row.status)!=='Pending'))throw Error('Invalid export selection.');batch={rows,pilot:!!m.pilot,index:0,total:0,entries:[],paused:false};run(batch);}catch(e){send({type:'failed',reason:e.message});}}
+    if(m?.type==='resume'&&batch?.paused&&m.index===batch.index&&!signal.aborted){batch.paused=false;run(batch);}
+    if(m?.type==='cancel'){
+      abort.abort();
+      if(batch?.paused)fail(batch,Error('Batch cancelled.'));
+    }
+    if(m?.type==='release'){abort.abort();discard();if(archiveUrl){URL.revokeObjectURL(archiveUrl);archiveUrl=null;}clearInterval(keep);}
   });
 })();

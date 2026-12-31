@@ -7,6 +7,7 @@ let active=null,creating=null,staging=false;
 const nominationKey='nexusPilotTab',batchGate='nexusTwoZipPassed';
 const maxBatch=110;
 const nominationLifetime=30*60*1000;
+const pauseLifetime=30*60*1000;
 const send=(port,msg)=>{try{port.postMessage(msg);}catch{}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Extension-session data only. A service-worker restart must not forget an
@@ -49,6 +50,7 @@ async function finish(job,ok,reason=''){
     try{await chrome.storage.session.set({[batchGate]:true});}catch{reason+=' Small ZIP gate could not be recorded; repeat two-offer test.';}
   }
   if(job.background)send(job.background,{type:'release'});
+  if(job.resumeTarget&&job.resumeTarget.id!==job.target?.id)await chrome.action.setBadgeText({tabId:job.resumeTarget.id,text:''}).catch(()=>{});
   if(job.target){await chrome.action.setBadgeText({tabId:job.target.id,text:rearmed?'AUTO':''}).catch(()=>{});}
   // Finish cleanup before re-enabling Workspace controls or accepting a job.
   await closeBackground();
@@ -65,6 +67,58 @@ async function cancel(job){
   if(job.background)send(job.background,{type:'cancel'});
   if(job.downloadId!=null){await chrome.downloads.cancel(job.downloadId).catch(()=>{});await finish(job,false,'Cancelled. Check Downloads for any archive already saved.');}
   else if(!job.background)await finish(job,false,'Cancelled.');
+}
+function pauseStatus(job,reason){
+  job.pauseReason=reason;
+  send(job.workspace,{type:'progress',index:job.pauseIndex,state:'printing',reason:reason.slice(0,180)});
+}
+async function resumePaused(job,target){
+  if(active!==job||!job.paused||job.finishing||job.cancelled||job.preparingPause||job.resuming)return false;
+  job.resuming=true;
+  try{
+    // The CRM tab must still be the exact user-designated, inactive tab.
+    // Never activate or open a new tab, and don't attach to an arbitrary URL.
+    let timer;
+    let t;
+    try{t=await Promise.race([chrome.tabs.get(target.id),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('CRM tab did not respond.')),10000);})]);}finally{clearTimeout(timer);}
+    if(active!==job||job.cancelled||job.finishing||!job.paused||t.active||t.pendingUrl||t.status!=='complete'||t.url!==target.url||t.windowId!==job.workspace.sender.tab?.windowId||t.windowId!==target.windowId||!SafwatNexusTabRunner.isCRM(t.url))return false;
+    const oldTarget=job.target;
+    if(oldTarget.id!==target.id)await chrome.action.setBadgeText({tabId:oldTarget.id,text:''}).catch(()=>{});
+    if(active!==job||job.cancelled||job.finishing||!job.paused)return false;
+    job.target=target;job.runner=null;job.resumeFresh=true;job.nextIndex=job.pauseIndex;job.sourceLink=null;job.paused=false;job.awaitingUser=false;job.resumeTarget=null;
+    send(job.workspace,{type:'progress',index:job.nextIndex,state:'printing',reason:'Resuming at first unfinished offer; earlier PDFs retained.'});
+    send(job.background,{type:'resume',index:job.nextIndex});
+    return true;
+  }catch{return false;}finally{job.resuming=false;}
+}
+async function pause(job,msg){
+  const index=msg.index;
+  if(active!==job||job.finishing||job.cancelled||job.pilot||job.paused||!Number.isInteger(index)||index<0||index>=job.rows.length||msg.count!==index||job.nextIndex!==index+1||job.states.slice(0,index).some(s=>s!=='collected')||job.states.slice(index).some(s=>s==='collected')){
+    if(active===job&&!job.finishing&&!job.cancelled)await finish(job,false,'Invalid recovery checkpoint. No archive was saved.');
+    return;
+  }
+  job.paused=true;job.pauseIndex=index;job.pauseDeadline=Date.now()+pauseLifetime;job.preparingPause=true;
+  job.resumeTarget=null;job.awaitingUser=false;
+  pauseStatus(job,'CRM temporarily stalled. '+index+' PDFs retained; safely restoring CRM tab.');
+  try{
+    if(job.capturePromise)await job.capturePromise.catch(()=>{});
+    const restored=job.runner?await job.runner.close():false;
+    job.runner=null;
+    if(active!==job||job.finishing||job.cancelled)return;
+    job.preparingPause=false;
+    // One fresh session after restoring the original page may recover a
+    // renderer which failed several reloads of the same selected record.
+    if(restored&&job.autoRecoveredIndex!==index){
+      job.autoRecoveredIndex=index;
+      pauseStatus(job,'Recovery reset: '+index+' PDFs retained. Retrying from the unfinished record.');
+      await sleep(5000);
+      if(await resumePaused(job,job.target))return;
+    }
+    if(active!==job||!job.paused||job.cancelled||job.finishing)return;
+    await chrome.action.setBadgeText({tabId:job.target.id,text:'PAUSE'}).catch(()=>{});
+    pauseStatus(job,'Paused: '+index+' PDFs retained. Refresh a signed-in CRM tab, click AUTO, return here to resume. Cancel to discard.');
+    job.awaitingUser=true;
+  }finally{job.preparingPause=false;}
 }
 async function openBackground(job){
   if(!chrome.offscreen?.createDocument)throw Error('This browser does not support background extension processing.');
@@ -169,7 +223,7 @@ chrome.runtime.onConnect.addListener(port=>{
     if(active!==job||job.finishing)return;
     if(msg?.type==='request-signed'){
       const i=msg.index;
-      if(!Number.isInteger(i)||i<0||i>=job.rows.length||job.cancelled||job.capturePromise||i!==(job.nextIndex||0)||(i>0&&job.states[i-1]!=='collected'))return;
+      if(!Number.isInteger(i)||i<0||i>=job.rows.length||job.paused||job.cancelled||job.capturePromise||i!==(job.nextIndex||0)||(i>0&&job.states[i-1]!=='collected'))return;
       job.nextIndex=i+1;
       if(job.auto){
         if(!job.runner)job.runner=SafwatNexusTabRunner(job);
@@ -183,7 +237,7 @@ chrome.runtime.onConnect.addListener(port=>{
           const verified=SafwatNexusSignedPage.nativeForRow(url,job.rows[i]);
           if(!verified)throw Error('Native command did not return a valid signed document URL.');
           if(!job.cancelled&&!job.finishing)send(port,{type:'signed',index:i,url:verified,native:true});
-        }).catch(error=>send(port,{type:'signed',index:i,error:String(error.message||'AUTO native link test failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180)})).finally(()=>{job.capturePromise=null;});
+        }).catch(error=>send(port,{type:'signed',index:i,retryable:error?.retryable===true,error:String(error.message||'AUTO native link test failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180)})).finally(()=>{job.capturePromise=null;});
       }else if(job.sourceLink){
         const url=job.sourceLink;job.sourceLink=null;
         job.states[0]='printing';
@@ -198,13 +252,33 @@ chrome.runtime.onConnect.addListener(port=>{
     }else if(msg?.type==='packaging'){send(job.workspace,{type:'packaging',count:job.rows.length});}
     else if(msg?.type==='archive'){save(job,msg);}
     else if(msg?.type==='failed'){finish(job,false,String(msg.reason||'Background export failed.'));}
-    else if(msg?.type==='keepalive'){send(port,{type:'alive'});}
+    else if(msg?.type==='paused'){pause(job,msg);}
+    else if(msg?.type==='keepalive'){
+      send(port,{type:'alive'});
+      if(job.paused&&!job.finishing&&!job.cancelled){
+        if(Date.now()>job.pauseDeadline){cancel(job);return;}
+        // Renew Workspace watchdog while the local-only checkpoint is held.
+        pauseStatus(job,job.pauseReason||'Paused; verified PDFs retained.');
+        if(!job.preparingPause&&job.awaitingUser&&job.resumeTarget)resumePaused(job,job.resumeTarget);
+      }
+    }
   });
   send(port,{type:'job',rows:job.rows,pilot:job.pilot});
 });
 // Clicking the extension icon is an explicit user action, not batch behavior.
 chrome.action.onClicked.addListener(async tab=>{
-  if(active||staging)return;
+  if(active){
+    const job=active;
+    if(!job.paused||!job.awaitingUser||job.preparingPause||job.finishing||job.cancelled)return;
+    if(tab.active&&SafwatNexusTabRunner.isCRM(tab.url)&&!tab.pendingUrl&&tab.windowId===job.workspace.sender.tab?.windowId&&tab.id!==job.workspace.sender.tab?.id){
+      if(job.resumeTarget&&job.resumeTarget.id!==tab.id)await chrome.action.setBadgeText({tabId:job.resumeTarget.id,text:''}).catch(()=>{});
+      job.resumeTarget={id:tab.id,windowId:tab.windowId,url:tab.url,at:Date.now()};
+      await chrome.action.setBadgeText({tabId:tab.id,text:'AUTO'}).catch(()=>{});
+      pauseStatus(job,'Resume ready: '+job.pauseIndex+' PDFs retained. Return to Workspace to continue.');
+    }
+    return;
+  }
+  if(staging)return;
   try{
     if(!tab.active||!SafwatNexusTabRunner.isCRM(tab.url)||tab.pendingUrl){
       await chrome.action.setBadgeText({tabId:tab.id,text:'PAGE'});
