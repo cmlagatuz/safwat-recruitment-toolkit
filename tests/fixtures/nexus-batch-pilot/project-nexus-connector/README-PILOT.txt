@@ -1,45 +1,34 @@
-PROJECT NEXUS — BATCH ACCEPTANCE PILOT
-The existing QUICK EXPORT AUTO path successfully downloaded one official
-PDF from the live CRM without creating a visible tab. Native Print Templates
-capture, verified PDF fetching and ZIP byte handling are retained.
-The live two-offer ZIP passed without opening tabs. One later 110-offer
-run prepared 59 PDFs before a transient native-link timeout; the affected
-record also succeeded in a separate live two-offer ZIP. The automatic
-recovery update passed live standalone PDF and two-offer ZIP tests, passed
-the former failure position, and prepared 72 PDFs before a different
-CRM renderer stopped responding through three attempts. Full acceptance
-is still pending.
-The diagnostic confirmed the CRM also emits a five-parameter native session
-link. Accept it only from the exact newly invoked native command, verify
-its original form/server response, and never construct or reuse it.
+PROJECT NEXUS — 2.1.0 FAST EXPORT / CRM GUARD
 
-1. Replace the previously unpacked pilot with this extracted folder; Edge
-   Extensions > Reload. Use the same extension ID; no new permissions.
-2. In the already-open, signed-in idle CRM main tab (no unsaved form),
-   click the connector icon so AUTO appears, then return to Workspace.
-3. Select exactly two pending offers and choose Export 2 selected offers
-   as ZIP. The connector uses one existing inactive tab, verifies each
-   actual record and requests a new native signed document. It restores
-   the starting page after the run when safe.
-4. Only after Edge confirms both PDFs packed and saved in one ZIP, the
-   connector unlocks larger batches (up to 110 pending offers). It reuses
-   the designation automatically if the initial tab is restored and idle;
-   if not, designate again. Select pending and verify the count.
-5. Keep Workspace open. Do not interact with the designated CRM tab
-   during the run. Transient record verification or native-link delays now
-   trigger up to three total attempts, with a bounded wait and controlled
-   reload of the same record. Already-verified PDFs remain in local memory
-   throughout recovery; only an exact new verified document can print.
-   If all three transient attempts fail, the job now pauses rather than
-   discarding any verified PDFs. It restores the original CRM page and
-   tries a fresh runner once. If still stalled, refresh an already-open
-   signed-in CRM tab, click the connector icon (AUTO), and return to the
-   same Workspace. The active batch resumes at the first unfinished offer
-   with earlier bytes intact. Do not close/reload Workspace, Edge or the
-   connector while paused. Local memory is released after 30 minutes of
-   pause, explicit cancellation, disconnect or completion. No disk cache.
-   Wrong identity, invalid/ambiguous links and unexpected navigation/popups
-   stop the run. No repeat PDF POST
-   on an uncertain response; an incomplete ZIP is never downloaded.
-   No CRM records edited, no candidate files uploaded, no credentials or
-   signatures stored. No new browser permissions.
+The owner reported a complete live export of all 110 selected offers
+using the preceding 2.0.6 pause/resume pilot. This update overlaps the
+next exact-record native link capture with the current PDF transfer.
+Only one native link capture and one PDF transfer are active at a time.
+Earlier verified bytes are retained during a pause; no extra visible tabs.
+
+UPDATE: Download the ZIP, close/cancel any current Nexus batch, extract
+the folder, and replace the files in your existing unpacked connector
+folder. Edge Extensions > Reload. The existing ID and permissions are
+unchanged. For first installation, use Edge Extensions > Developer mode
+> Load unpacked (only if permitted by company IT) and choose the extracted
+folder containing manifest.json. Edge does not provide a general one-click
+installation of a self-hosted CRX on unmanaged Windows.
+
+1. Click the extension icon in one signed-in idle CRM main tab so AUTO
+   appears, then return to Workspace (same Edge window).
+2. Select two pending offers and export a ZIP. Confirm the original PDFs
+   and expected filenames. This unlocks up to 110 pending offers in the
+   connector session; the gate is retained for acceptance of this update.
+3. Select the pending offers, click Export as ZIP, leave Workspace open.
+   BUSY indicates the tab is reserved. Do not close, move or activate it.
+   Other tabs remain usable. The extension cannot lock browser tabs.
+4. If the reserved CRM tab is activated or closed, the interrupted work
+   pauses. Keep the existing Workspace page and Edge open. Open/refresh a
+   signed-in idle CRM tab, click AUTO, then return here. Resume continues
+   at the first unfinished offer. No additional ZIP is created.
+5. Three bounded attempts handle transient CRM loading/link failures, followed
+   by a safe fresh-session retry when possible. If recovery is exhausted,
+   the batch pauses. Completed PDFs stay in memory up to 30 minutes while
+   waiting; closing/reloading Workspace or Edge, cancellation or expiry
+   releases them. No disk cache. No partial ZIP, no repeated uncertain PDF POST,
+   no new windows, no CRM record changes, no credential/signature storage.

@@ -38,8 +38,17 @@
     u.searchParams.set('etc','10108');u.searchParams.set('extraqs','');u.searchParams.set('id','{'+r.id+'}');u.searchParams.set('newWindow','true');u.searchParams.set('pagetype','entityrecord');
     return u.href;
   }
-  function popupUrl(url,row){
-    try{const u=new URL(url);return u.origin==='https://dev.excp.sa:8002'&&u.pathname.toLowerCase()==='/generatedocument.aspx'&&!u.username&&!u.password&&!u.hash&&['id','typename','Time','Sign'].every(k=>u.searchParams.getAll(k).length===1)&&u.searchParams.get('typename')==='new_joboffer'&&idOf(u.searchParams.get('id'))===row.id&&u.searchParams.get('Time')&&u.searchParams.get('Sign')?u.href:null;}catch{return null;}
+  // The CRM itself currently emits both a seven-field signed link and a
+  // five-field session link. The latter is allowed ONLY after capture of the
+  // native Print Templates command, never from a CSV, workspace or old tab.
+  function popupUrl(url,row,allowNativeSession=false){
+    try{
+      const u=new URL(url),p=u.searchParams,keys=['id','orglcid','orgname','typename','UID'];
+      const signed=p.has('Time')||p.has('Sign');
+      if(signed)keys.push('Time','Sign');else if(!allowNativeSession)return null;
+      if(u.origin!=='https://dev.excp.sa:8002'||u.pathname.toLowerCase()!=='/generatedocument.aspx'||u.username||u.password||u.hash||[...p].length!==keys.length||keys.some(k=>p.getAll(k).length!==1||!p.get(k))||!GUID.test(idOf(p.get('id')))||!GUID.test(idOf(p.get('UID')))||idOf(p.get('id'))!==row.id||p.get('orgname')!=='Safwat'||p.get('orglcid')!=='1033'||p.get('typename')!=='new_joboffer')return null;
+      return u.href;
+    }catch{return null;}
   }
   function viewerUrl(url){
     try{const u=new URL(url);return u.origin==='https://dev.excp.sa:8002'&&/^\/PDFFiles\/PDFFile[A-Za-z0-9_-]{1,200}\.pdf$/i.test(u.pathname)&&!u.search&&!u.username&&!u.password?(u.hash='',u.href):null;}catch{return null;}

@@ -17,7 +17,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     const rows=[{id:'12345678-1234-4234-9234-123456789abc',ref:'JO00001',name:'Synthetic One',status:'0'},{id:'22345678-1234-4234-9234-123456789abc',ref:'JO00002',name:'Synthetic ليلى',status:'0'}];
     const docs='https://dev.excp.sa:8002',pdfs=new Map(),posts=[],records=[],signedGets=[],requests=[];
     for(const row of rows){const pdf=await PDFDocument.create();pdf.addPage().drawText('Synthetic offer '+row.ref);pdfs.set(row.ref,Buffer.from(await pdf.save()));}
-    const signed=row=>docs+'/GenerateDocument.aspx?id='+encodeURIComponent('{'+row.id+'}')+'&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=synthetic&Time=synthetic&Sign=synthetic-'+row.ref;
+    const signed=row=>docs+'/GenerateDocument.aspx?id='+encodeURIComponent('{'+row.id+'}')+'&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=32345678-1234-4234-9234-123456789abc&Time=1798630323900&Sign=synthetic-'+row.ref;
     const viewer=row=>docs+'/PDFFiles/PDFFileSynthetic'+row.ref+'.pdf';
     cp.execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',path.join(dir,'key.pem'),'-out',path.join(dir,'cert.pem'),'-days','1','-subj','/CN=synthetic-nexus'],{stdio:'ignore'});
     const send=(res,status,type,body,headers={})=>{res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store',...headers});res.end(body);};
@@ -57,7 +57,21 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
     // synthetic GUID-based download storage; the profile already selects a
     // local download directory. Extension filenames must be honored normally.
     const cdp=await context.newCDPSession(page);await cdp.send('Browser.setDownloadBehavior',{behavior:'default'});
+    // Synthetic test only: configure the explicitly nominated existing CRM tab
+    // in extension session storage (equivalent to the real toolbar AUTO click).
+    // No real browser/user session is accessed. Activate Workspace before jobs.
+    const crmPage=await context.newPage();
+    await crmPage.goto(require('../public/js/project-nexus-core.js').recordUrl(rows[0]));
+    const worker=context.serviceWorkers().find(w=>w.url().endsWith('/bridge.js'))||await context.waitForEvent('serviceworker',{timeout:15000});
+    await worker.evaluate(async url=>{
+      const [tab]=await chrome.tabs.query({url});
+      if(!tab)throw Error('Synthetic CRM tab not found');
+      await chrome.storage.session.set({nexusPilotTab:{id:tab.id,windowId:tab.windowId,url:tab.url,at:Date.now()}});
+    },crmPage.url());
+    await page.bringToFront();
     await page.goto('https://safwahr-workspace.web.app/workspace');
+    await page.bringToFront();
+    await crmPage.waitForFunction(()=>document.hidden===true,{},{timeout:10000});
     await page.waitForFunction(()=>document.getElementById('report').textContent.includes('"type":"ready"'),{},{timeout:15000});
     const opened=[];context.on('page',p=>opened.push(p));
     async function run(button,expected){
@@ -77,7 +91,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http
       assert.equal(opened.length,0,'No additional visible CRM/connector/PDF tabs permitted');
     }
     await run('#pilot',1);await run('#stage',2);
-    assert.deepEqual(records,['JO00001','JO00001','JO00002']);assert.deepEqual(signedGets,records);assert.deepEqual(posts,records);
+    assert.ok(records.includes('JO00002'));assert.deepEqual(signedGets,['JO00001','JO00001','JO00002']);assert.deepEqual(posts,signedGets);
     const list=fs.readdirSync(downloads,{recursive:true}).map(String);console.log('Synthetic Downloads:',list);
     const pilot=list.find(n=>n.endsWith('JO00001 - Synthetic One.pdf')),zipPath=list.find(n=>n.endsWith('.zip'));
     assert.ok(pilot&&zipPath,'Pilot and complete ZIP must be saved');

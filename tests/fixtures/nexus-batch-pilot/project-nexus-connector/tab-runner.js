@@ -7,6 +7,9 @@ const SafwatNexusTabRunner=(()=>{
   // Chrome can leave an injection promise pending indefinitely when an idle
   // CRM renderer stalls. A late result must never authorize a download.
   function transient(message){const e=Error(message);e.retryable=true;return e;}
+  // An explicit user interaction must never be mistaken for a CRM delay.
+  // Retain verified bytes, but stop touching the tab until re-designated.
+  function interrupted(){const e=Error('Reserved CRM tab was activated, moved or closed.');e.needsUser=true;return e;}
   async function bounded(call,ms,message,retryable=false){
     let timer;
     try{return await Promise.race([
@@ -38,6 +41,7 @@ const SafwatNexusTabRunner=(()=>{
     if(document.readyState!=='complete'||form.readyState!=='complete')return {reason:'Waiting for CRM shell and form to complete loading'};
     if(a.getAttribute('aria-disabled')==='true'||a.closest('[aria-disabled="true"],[disabled]'))return {reason:'Waiting for Print Templates to become enabled'};
     if(!invoke)return {ready:true};
+    if(document.hidden!==true)return {reason:'Reserved CRM tab is now visible',needsUser:true};
     const links=new Set(),hooks=[],seen=new Set();let invalid=false,opens=0,clicks=0,threw=false,rejection='';
     const onClick=e=>{if(e.target===a||a.contains?.(e.target))clicks++;};
     function install(w){
@@ -71,6 +75,7 @@ const SafwatNexusTabRunner=(()=>{
       // R2 clicked the first descendant span. Instead activate the actual
       // verified ribbon anchor once, as an ordinary DOM click. The native
       // command remains responsible for generating Time/Sign.
+      if(document.hidden!==true)return {reason:'Reserved CRM tab is now visible',needsUser:true};
       try{a.click();}catch{threw=true;}
       const end=Date.now()+20000;
       while(Date.now()<end&&!links.size&&!invalid)await new Promise(r=>setTimeout(r,100));
@@ -88,14 +93,16 @@ const SafwatNexusTabRunner=(()=>{
     let previous=null, expected=null, navigated=false, unexpectedPopup=false,userIntervened=false,closed=false,blockedDocument=job.blockedDocument||null;
     const onCreated=t=>{if(t.openerTabId===target.id)unexpectedPopup=true;};
     const onActivated=info=>{if(info.tabId===target.id)userIntervened=true;};
-    chrome.tabs.onCreated.addListener(onCreated);chrome.tabs.onActivated.addListener(onActivated);
+    const onRemoved=id=>{if(id===target.id)userIntervened=true;};
+    chrome.tabs.onCreated.addListener(onCreated);chrome.tabs.onActivated.addListener(onActivated);chrome.tabs.onRemoved?.addListener(onRemoved);
     const verify=async ()=>{
       if(job.cancelled||job.finishing||closed)throw Error('Export cancelled.');
       if(unexpectedPopup)throw Error('CRM opened an unexpected popup. No automatic PDF request was made.');
+      if(userIntervened)throw interrupted();
       const t=await readTab(target.id);
       if(job.cancelled||job.finishing||closed)throw Error('Export cancelled.');
       if(unexpectedPopup)throw Error('CRM opened an unexpected popup. No automatic PDF request was made.');
-      if(userIntervened||t.active||t.windowId!==target.windowId)throw Error('CRM tab was activated or moved. Export stopped.');
+      if(userIntervened||t.active||t.windowId!==target.windowId){userIntervened=true;throw interrupted();}
       return t;
     };
     async function run(row,onVerified){
@@ -103,7 +110,7 @@ const SafwatNexusTabRunner=(()=>{
         try{const force=attempt>1||job.resumeFresh===true;job.resumeFresh=false;return await runOnce(row,onVerified,force);}
         catch(e){
           if(unexpectedPopup)throw Error('CRM opened an unexpected popup. No automatic PDF request was made.');
-          if(userIntervened)throw Error('CRM tab was activated or moved. Export stopped.');
+          if(userIntervened)throw interrupted();
           if(job.cancelled||job.finishing||closed||!e?.retryable||attempt===MAX_ATTEMPTS)throw e;
           // Only retry pre-PDF transient failures. Revalidate ownership before
           // resetting the exact requested record; never reuse a captured URL.
@@ -185,6 +192,7 @@ const SafwatNexusTabRunner=(()=>{
         throw e;
       }
       await verify();
+      if(r?.result?.needsUser===true){userIntervened=true;throw interrupted();}
       const url=SafwatNexus.popupUrl(r?.result?.url,row,true);
       if(!url){
         const message=r?.result?.reason||'CRM did not return a verified signed link.';
@@ -213,7 +221,7 @@ const SafwatNexusTabRunner=(()=>{
           await delay(250);
         }
       }catch{}finally{
-        chrome.tabs.onCreated.removeListener(onCreated);chrome.tabs.onActivated.removeListener(onActivated);
+        chrome.tabs.onCreated.removeListener(onCreated);chrome.tabs.onActivated.removeListener(onActivated);chrome.tabs.onRemoved?.removeListener(onRemoved);
       }
       return false;
     }

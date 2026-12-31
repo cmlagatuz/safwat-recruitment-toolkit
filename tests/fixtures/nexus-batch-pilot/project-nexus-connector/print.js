@@ -15,7 +15,7 @@
     const p=new URL(x).searchParams,q=new URL(y).searchParams;
     return [...p].length===[...q].length&&[...p].every(([k,v])=>q.getAll(k).length===1&&q.get(k)===v);
   }
-  async function requestPdf(signed,row,core,signal,fetcher=fetch,native=false){
+  async function requestPdf(signed,row,core,signal,fetcher=fetch,native=false,onTransferReady){
     const requestSignal=()=>signal?AbortSignal.any([signal,AbortSignal.timeout(60000)]):AbortSignal.timeout(60000);
     const options=()=>({credentials:'include',cache:'no-store',signal:requestSignal()});
     if(!core.popupUrl(signed,row,native))throw Error('CRM print link is not valid for this offer.');
@@ -54,6 +54,9 @@
       const url=[...urls][0];pdf=await fetcher(url,{...options(),redirect:'error'});if(pdf.url!==url||!pdf.ok)throw Error('CRM rejected the generated PDF.');
     }
     if(!core.viewerUrl(pdf.url)||!['application/pdf','application/octet-stream','application/x-pdf'].includes(mime(pdf)))throw Error('CRM returned a page instead of a PDF.');
+    // Generation is complete and the exact generated PDF response verified.
+    // Only now may the next CRM record begin navigation.
+    onTransferReady?.();
     const blob=await readBody(pdf,MAX,signal);
     const prefix=await blob.slice(0,5).text(),tail=await blob.slice(Math.max(0,blob.size-1024)).text();
     if(prefix!=='%PDF-'||!tail.includes('%%EOF'))throw Error('CRM viewer response is not a complete PDF.');

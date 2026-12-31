@@ -70,6 +70,7 @@ async function cancel(job){
 }
 function pauseStatus(job,reason){
   job.pauseReason=reason;
+  send(job.workspace,{type:'paused',count:job.pauseIndex,total:job.rows.length,reason:reason.slice(0,180)});
   send(job.workspace,{type:'progress',index:job.pauseIndex,state:'printing',reason:reason.slice(0,180)});
 }
 async function resumePaused(job,target){
@@ -85,7 +86,10 @@ async function resumePaused(job,target){
     const oldTarget=job.target;
     if(oldTarget.id!==target.id)await chrome.action.setBadgeText({tabId:oldTarget.id,text:''}).catch(()=>{});
     if(active!==job||job.cancelled||job.finishing||!job.paused)return false;
-    job.target=target;job.runner=null;job.resumeFresh=true;job.nextIndex=job.pauseIndex;job.sourceLink=null;job.paused=false;job.awaitingUser=false;job.resumeTarget=null;
+    job.target=target;job.runner=null;job.resumeFresh=true;job.nextIndex=job.pauseIndex;job.linkDeliveredIndex=job.pauseIndex-1;job.sourceLink=null;job.paused=false;job.awaitingUser=false;job.resumeTarget=null;
+    await chrome.action.setBadgeText({tabId:target.id,text:'BUSY'}).catch(()=>{});
+    if(active!==job||job.cancelled||job.finishing)return false;
+    send(job.workspace,{type:'resuming',count:job.pauseIndex,total:job.rows.length});
     send(job.workspace,{type:'progress',index:job.nextIndex,state:'printing',reason:'Resuming at first unfinished offer; earlier PDFs retained.'});
     send(job.background,{type:'resume',index:job.nextIndex});
     return true;
@@ -99,7 +103,7 @@ async function pause(job,msg){
   }
   job.paused=true;job.pauseIndex=index;job.pauseDeadline=Date.now()+pauseLifetime;job.preparingPause=true;
   job.resumeTarget=null;job.awaitingUser=false;
-  pauseStatus(job,'CRM temporarily stalled. '+index+' PDFs retained; safely restoring CRM tab.');
+  pauseStatus(job,(msg.needsUser?'Reserved CRM tab interrupted. ':'CRM temporarily stalled. ')+index+' PDFs retained; pausing safely.');
   try{
     if(job.capturePromise)await job.capturePromise.catch(()=>{});
     const restored=job.runner?await job.runner.close():false;
@@ -108,7 +112,7 @@ async function pause(job,msg){
     job.preparingPause=false;
     // One fresh session after restoring the original page may recover a
     // renderer which failed several reloads of the same selected record.
-    if(restored&&job.autoRecoveredIndex!==index){
+    if(!msg.needsUser&&restored&&job.autoRecoveredIndex!==index){
       job.autoRecoveredIndex=index;
       pauseStatus(job,'Recovery reset: '+index+' PDFs retained. Retrying from the unfinished record.');
       await sleep(5000);
@@ -204,6 +208,11 @@ chrome.runtime.onConnectExternal.addListener(port=>{
       if(disconnected||stageCancelled){rejectStage(port,count,'Pilot cancelled before requesting the PDF.');return;}
       job={workspace:port,rows,pilot:msg.pilot===true,target:auto?target:null,auto,sourceLink,background:null,states:rows.map(()=> 'queued'),cancelled:false,finishing:false,saving:false};
       active=job;
+      if(job.target){
+        await chrome.action.setBadgeText({tabId:job.target.id,text:'BUSY'}).catch(()=>{});
+        await chrome.action.setTitle({tabId:job.target.id,title:'PROJECT NEXUS: reserved for export. Activating this tab pauses the batch; do not close or move it.'}).catch(()=>{});
+      }
+      if(active!==job||job.cancelled||job.finishing)return;
       send(port,{type:'staged',count:rows.length});
       send(port,{type:'progress',index:0,state:'opening',reason:auto?'AUTO: preparing a new signed link in designated CRM tab':'QUICK: matched one fresh open System Documents page'});
       await openBackground(job);
@@ -223,11 +232,11 @@ chrome.runtime.onConnect.addListener(port=>{
     if(active!==job||job.finishing)return;
     if(msg?.type==='request-signed'){
       const i=msg.index;
-      if(!Number.isInteger(i)||i<0||i>=job.rows.length||job.paused||job.cancelled||job.capturePromise||i!==(job.nextIndex||0)||(i>0&&job.states[i-1]!=='collected'))return;
+      if(!Number.isInteger(i)||i<0||i>=job.rows.length||job.paused||job.cancelled||job.capturePromise||i!==(job.nextIndex||0)||(i>0&&(!['downloading','collected'].includes(job.states[i-1])||job.states.slice(0,i-1).some(s=>s!=='collected')||job.linkDeliveredIndex!==i-1)))return;
       job.nextIndex=i+1;
       if(job.auto){
         if(!job.runner)job.runner=SafwatNexusTabRunner(job);
-        job.capturePromise=job.runner.run(job.rows[i],reason=>{
+        const capture=job.runner.run(job.rows[i],reason=>{
           if(active===job&&!job.finishing){
             job.states[i]='printing';
             send(job.workspace,{type:'progress',index:i,state:'printing',reason:'AUTO: '+reason});
@@ -236,8 +245,13 @@ chrome.runtime.onConnect.addListener(port=>{
         }).then(url=>{
           const verified=SafwatNexusSignedPage.nativeForRow(url,job.rows[i]);
           if(!verified)throw Error('Native command did not return a valid signed document URL.');
-          if(!job.cancelled&&!job.finishing)send(port,{type:'signed',index:i,url:verified,native:true});
-        }).catch(error=>send(port,{type:'signed',index:i,retryable:error?.retryable===true,error:String(error.message||'AUTO native link test failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180)})).finally(()=>{job.capturePromise=null;});
+          if(job.capturePromise===capture)job.capturePromise=null;
+          if(!job.cancelled&&!job.finishing){job.linkDeliveredIndex=i;send(port,{type:'signed',index:i,url:verified,native:true});}
+        }).catch(error=>{
+          if(job.capturePromise===capture)job.capturePromise=null;
+          if(!job.cancelled&&!job.finishing)send(port,{type:'signed',index:i,retryable:error?.retryable===true,needsUser:error?.needsUser===true,error:String(error.message||'AUTO native link test failed.').replace(/https?:\/\/[^\s]+/gi,'[CRM URL]').slice(0,180)});
+        });
+        job.capturePromise=capture;
       }else if(job.sourceLink){
         const url=job.sourceLink;job.sourceLink=null;
         job.states[0]='printing';

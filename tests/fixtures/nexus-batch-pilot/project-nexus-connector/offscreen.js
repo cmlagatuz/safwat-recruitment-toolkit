@@ -25,7 +25,7 @@
       renew();
       function finish(error,url){if(done)return;done=true;clearTimeout(timer);port.onMessage.removeListener(message);signal.removeEventListener('abort',cancel);if(error)reject(error);else resolve(url);}
       function cancel(){finish(Error('Pilot cancelled.'));}
-      function message(m){if(m?.index!==index)return;if(m.type==='signed-progress'){renew();return;}if(m.type!=='signed')return;if(m.error){const error=Error(m.error);error.retryable=m.retryable===true;return finish(error);}const native=m.native===true,url=core.popupUrl(m.url,row,native);if(!url)return finish(Error('CRM did not return a verified native link.'));finish(null,{url,native});}
+      function message(m){if(m?.index!==index)return;if(m.type==='signed-progress'){renew();return;}if(m.type!=='signed')return;if(m.error){const error=Error(m.error);error.retryable=m.retryable===true;error.needsUser=m.needsUser===true;return finish(error);}const native=m.native===true,url=core.popupUrl(m.url,row,native);if(!url)return finish(Error('CRM did not return a verified native link.'));finish(null,{url,native});}
       port.onMessage.addListener(message);signal.addEventListener('abort',cancel,{once:true});send({type:'request-signed',index});
     });
   }
@@ -36,13 +36,26 @@
     discard();send({type:'failed',reason:why});
   }
   async function run(b){
-    const {rows,pilot,entries}=b;let phase='link';
+    const {rows,pilot,entries}=b;let phase='link',prefetched=null;
+    // Exactly one native link can be prepared ahead of the PDF currently
+    // transferring. Only one PDF generation/download runs at a time.
+    // Hold errors as values until their row is reached to avoid unhandled
+    // rejections or discarding the earlier PDF while it is still in flight.
+    const startLink=index=>{
+      status(index,'opening','Verifying authorized CRM link source');
+      return getSigned(rows[index],index).then(value=>({value}),error=>({error}));
+    };
     try{
       for(;b.index<rows.length;b.index++){
-        check();phase='link';const row=rows[b.index];status(b.index,'opening','Verifying authorized CRM link source');
-        const link=await getSigned(row,b.index);check();phase='pdf';
+        check();phase='link';const row=rows[b.index];
+        const settled=await (prefetched||startLink(b.index));prefetched=null;
+        if(settled.error)throw settled.error;
+        const link=settled.value;check();phase='pdf';
         status(b.index,'downloading','Requesting official PDF directly');
-        const blob=await SafwatNexusPrint(link.url,row,core,signal,undefined,link.native);check();b.total+=blob.size;
+        const pdf=SafwatNexusPrint(link.url,row,core,signal,undefined,link.native,()=>{
+          if(!pilot&&b.index+1<rows.length&&!prefetched&&!signal.aborted)prefetched=startLink(b.index+1);
+        });
+        const blob=await pdf;check();b.total+=blob.size;
         if(b.total>SafwatNexusZip.MAX_BYTES)throw Error('Selected PDFs exceed the 180 MB local ZIP limit. Select a smaller batch.');
         entries.push({name:core.filename(row),blob});status(b.index,'collected','Verified PDF; waiting for final download');
       }
@@ -55,9 +68,9 @@
       // Only a positively classified pre-PDF native-link timeout may pause.
       // No ambiguous POST or mismatched identity is ever retried. A pause
       // retains already verified bytes in this offscreen document, not disk.
-      if(!signal.aborted&&!pilot&&phase==='link'&&error?.retryable===true&&entries.length===b.index&&b.index<rows.length){
+      if(!signal.aborted&&!pilot&&phase==='link'&&(error?.retryable===true||error?.needsUser===true)&&entries.length===b.index&&b.index<rows.length){
         b.paused=true;
-        send({type:'paused',index:b.index,count:entries.length,reason:String(error.message).slice(0,180)});
+        send({type:'paused',index:b.index,count:entries.length,reason:String(error.message).slice(0,180),needsUser:error.needsUser===true});
         return;
       }
       fail(b,error);

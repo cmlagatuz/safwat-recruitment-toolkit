@@ -150,7 +150,7 @@ test('native Print Templates captures the observed five-field link and rejects i
  assert.equal(window.open,original);assert.equal(clicks,3);assert.equal(listeners.size,0);
 });
 test('both exact native form variants preserve PDF bytes and ZIP filenames; unproved links and wrong forms fail before POST',async()=>{
- const printSource=fs.readFileSync(path.join(__dirname,'project-nexus-connector/print.js'),'utf8'),zip=require('./project-nexus-connector/zip.js'),JSZip=require('jszip');
+ const printSource=fs.readFileSync(path.join(__dirname,'project-nexus-connector/print.js'),'utf8'),zip=require('./project-nexus-connector/zip.js'),JSZip=require('./stored-zip-reader.cjs');
  let formUrl='',wrongAction=false,requests=[],posts=0;
  const f={method:'post',enctype:'application/x-www-form-urlencoded',getAttribute:n=>n==='action'?(wrongAction?formUrl.replace(uid,other):formUrl):null};
  const s={form:f,name:'template',value:'job',selectedOptions:[{text:'Job Offer Template'}],options:[{text:'Job Offer Template'}]},w={form:f,checked:false},b={form:f,name:'download',type:'submit',hasAttribute(){return false;}};
@@ -160,11 +160,11 @@ test('both exact native form variants preserve PDF bytes and ZIP filenames; unpr
  const response=(url,body,mime)=>({url,ok:true,headers:new Headers({'content-type':mime}),body:new Blob([body]).stream()});
  const fake=async(raw,opts)=>{requests.push(raw);if(opts.method==='POST'){posts++;assert.equal(opts.body.get('__VIEWSTATE'),'state');assert.equal(opts.body.get('template'),'job');return response('https://dev.excp.sa:8002/PDFFiles/PDFFileSynthetic'+posts+'.pdf','%PDF-1.4\nSynthetic '+posts+'\n%%EOF','application/pdf');}formUrl=raw;return response(raw,'form','text/html');};
  await assert.rejects(print(sessionUrl,row,core,undefined,fake),/not valid/);assert.equal(requests.length,0);
- const a=await print(url,row,core,undefined,fake),next=sessionUrl.replace(row.id,r2.id),bpdf=await print(next,r2,core,undefined,fake,true);
+ let transferReady=0;const a=await print(url,row,core,undefined,fake,false,()=>{assert.equal(posts,1);transferReady++;}),next=sessionUrl.replace(row.id,r2.id),bpdf=await print(next,r2,core,undefined,fake,true,()=>{assert.equal(posts,2);transferReady++;});assert.equal(transferReady,2);
  assert.equal(posts,2);assert.equal(await a.text(),'%PDF-1.4\nSynthetic 1\n%%EOF');assert.equal(await bpdf.text(),'%PDF-1.4\nSynthetic 2\n%%EOF');
  const archive=await zip([{name:core.filename(row),blob:a},{name:core.filename(r2),blob:bpdf}]),extracted=await JSZip.loadAsync(await archive.arrayBuffer(),{checkCRC32:true});
  assert.deepEqual(Object.keys(extracted.files),[core.filename(row),core.filename(r2)]);assert.equal(await extracted.file(core.filename(r2)).async('string'),await bpdf.text());
- wrongAction=true;await assert.rejects(print(next,r2,core,undefined,fake,true),/did not preserve/);assert.equal(posts,2);
+ wrongAction=true;await assert.rejects(print(next,r2,core,undefined,fake,true,()=>{throw Error('Prefetch must not start for an unverified form');}),/did not preserve/);assert.equal(posts,2);
 });
 
 function recoveryFixture({hangProbe=false,hangNative=false,badNative=false,allHang=false}={}){
@@ -208,7 +208,7 @@ test('cancel during a recovery does not reload or print again',async()=>{
 });
 test('110-row offscreen ZIP retains the first 59 PDFs across a transient native-link timeout',async()=>{
  const offscreenSource=fs.readFileSync(path.join(__dirname,'project-nexus-connector/offscreen.js'),'utf8');
- const zip=require('./project-nexus-connector/zip.js'),JSZip=require('jszip');
+ const zip=require('./project-nexus-connector/zip.js'),JSZip=require('./stored-zip-reader.cjs');
  const rows=Array.from({length:110},(_,i)=>({id:('00000000'+(i+1).toString(16)).slice(-8)+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0'),name:'Synthetic Candidate '+(i+1),status:'0'}));
  const listeners=new Set(),disconnect=new Set(),states=[],requested=[],pdfs=[];let archive,finished,failed,recovery;
  const done=new Promise(resolve=>{finished=resolve;});
@@ -287,7 +287,7 @@ test('bridge pauses after exhausted transient attempts, restores then resumes ex
 
 test('offscreen pause at 72/110 preserves original bytes; resume only the unfinished index, with no partial ZIP or duplicate PDF request',async()=>{
  const offscreenSource=fs.readFileSync(path.join(__dirname,'project-nexus-connector/offscreen.js'),'utf8');
- const zip=require('./project-nexus-connector/zip.js'),JSZip=require('jszip');
+ const zip=require('./project-nexus-connector/zip.js'),JSZip=require('./stored-zip-reader.cjs');
  const rows=Array.from({length:110},(_,i)=>({id:('00000000'+(i+1).toString(16)).slice(-8)+'-1234-4234-9234-123456789abc',ref:'JO'+String(i+1).padStart(5,'0'),name:'Synthetic Candidate '+(i+1),status:'0'}));
  let archive,failed,paused=0,finished;const requested=[],pdfs=[],states=[],listeners=new Set();
  const done=new Promise(resolve=>finished=resolve),fire=m=>{for(const cb of [...listeners])cb(m);};
@@ -315,4 +315,74 @@ test('offscreen pause at 72/110 preserves original bytes; resume only the unfini
  const extracted=await JSZip.loadAsync(await archive.arrayBuffer(),{checkCRC32:true});
  assert.equal(Object.keys(extracted.files).length,110);
  for(const r of rows)assert.equal(await extracted.file(core.filename(r)).async('string'),'%PDF-1.4\n'+r.ref+'\n%%EOF');
+});
+
+test('pipeline authorizes only one link ahead of currently transferring PDF, never two ahead',async()=>{
+ const shared={nexusTwoZipPassed:true},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
+ const b=boot(shared,idle);await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2,r3]});
+ const tick=()=>new Promise(r=>setTimeout(r,1));
+ await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();
+ await b.bg.onMessage.fire({type:'progress',index:0,state:'downloading'});
+ await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();assert.equal(b.calls,2);
+ await b.bg.onMessage.fire({type:'progress',index:1,state:'downloading'});
+ await b.bg.onMessage.fire({type:'request-signed',index:2});await tick();assert.equal(b.calls,2);
+ await b.bg.onMessage.fire({type:'progress',index:0,state:'collected'});
+ await b.bg.onMessage.fire({type:'request-signed',index:2});await tick();assert.equal(b.calls,3);
+});
+test('visible CRM cannot invoke native print even when identity matches',async()=>{
+ const current=new URL(core.recordUrl(row));let clicks=0;
+ const anchor={getAttribute(){return null;},closest(){return null;},click(){clicks++;}};
+ const doc={hidden:false,readyState:'complete',getElementById:id=>id==='contentIFrame0'?{contentDocument:{readyState:'complete',getElementById:id=>({value:id==='new_number_i'?row.ref:row.name})}}:{querySelector:()=>anchor}};
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{document:doc,location:current,URL});
+ const result=await runner.inspectAndPrint(row,true);assert.equal(result.needsUser,true);assert.equal(clicks,0);
+});
+test('activation or closure pauses ownership without navigating, reloading or printing',async()=>{
+ const events=()=>{const ls=new Set();return {addListener:fn=>ls.add(fn),removeListener:fn=>ls.delete(fn),fire:value=>{for(const fn of ls)fn(value);}};};
+ const onActivated=events(),onRemoved=events();let touches=0;
+ const chrome={tabs:{onCreated:events(),onActivated,onRemoved,async get(){return {id:99,windowId:7,active:false,status:'complete',url:core.recordUrl(row)};},async update(){touches++;},async reload(){touches++;}},scripting:{async executeScript(){touches++;}}};
+ const runner=vm.runInNewContext(runnerSource+'\nSafwatNexusTabRunner',{chrome,URL,Date,setTimeout,clearTimeout,SafwatNexus:core});
+ for(const fire of [()=>onActivated.fire({tabId:99}),()=>onRemoved.fire(99)]){
+   const s=runner({target:{id:99,windowId:7,url:core.recordUrl(row)}});fire();
+   await assert.rejects(s.run(row,()=>{}),e=>e.needsUser===true&&!e.retryable);assert.equal(await s.close(),false);
+ }
+ assert.equal(touches,0);
+});
+test('user interruption pauses exact unfinished row and cannot auto-resume before explicit AUTO designation',async()=>{
+ const shared={},idle={...tab,status:'complete'},a=boot(shared,idle);await a.click();idle.active=false;
+ const b=boot(shared,idle,[],n=>{if(n===2){const e=Error('Reserved CRM tab was activated');e.needsUser=true;return e;}});
+ await b.connect();await b.p.onMessage.fire({type:'stage',pilot:false,rows:[row,r2]});
+ const tick=()=>new Promise(r=>setTimeout(r,5));
+ await b.bg.onMessage.fire({type:'request-signed',index:0});await tick();
+ await b.bg.onMessage.fire({type:'progress',index:0,state:'collected'});
+ await b.bg.onMessage.fire({type:'request-signed',index:1});await tick();assert.equal(b.bg.messages.filter(m=>m.type==='signed').at(-1).needsUser,true);
+ await b.bg.onMessage.fire({type:'paused',index:1,count:1,reason:'Reserved CRM tab was activated',needsUser:true});await tick();
+ assert.equal(b.bg.messages.filter(m=>m.type==='resume').length,0);assert.equal(b.badge,'PAUSE');
+ assert.ok(b.p.messages.some(m=>m.type==='paused'&&m.count===1));
+ idle.active=true;await b.click();idle.active=false;await b.bg.onMessage.fire({type:'keepalive'});await tick();
+ assert.equal(b.bg.messages.filter(m=>m.type==='resume').at(-1).index,1);assert.equal(b.badge,'BUSY');
+});
+test('offscreen overlaps next native link with one PDF transfer (no concurrent PDF POSTs) and pause retains completed bytes',async()=>{
+ const script=fs.readFileSync(path.join(__dirname,'project-nexus-connector/offscreen.js'),'utf8'),zip=require('./project-nexus-connector/zip.js');
+ const rows=[row,r2,r3],listeners=new Set(),requested=[],calls=[],paused=[],states=[];let inFlight=0,max=0,releaseFirst,firstRequest,archive,finished,fail;
+ const firstPdf=new Promise(r=>releaseFirst=r),nextRequested=new Promise(r=>firstRequest=r),done=new Promise(r=>finished=r);
+ const fire=m=>{for(const cb of [...listeners])cb(m);};
+ let interrupted=false;
+ const port={onMessage:{addListener:fn=>listeners.add(fn),removeListener:fn=>listeners.delete(fn)},onDisconnect:{addListener(){}},postMessage(m){
+   if(m.type==='request-signed'){
+     const i=m.index;requested.push(i);
+     if(i===1&&!interrupted){interrupted=true;firstRequest();queueMicrotask(()=>fire({type:'signed',index:i,error:'CRM tab activated',needsUser:true}));}
+     else queueMicrotask(()=>fire({type:'signed',index:i,url:sessionUrl.replace(row.id,rows[i].id),native:true}));
+   }else if(m.type==='progress')states.push(m);
+   else if(m.type==='paused'){paused.push(m);assert.equal(m.count,1);assert.equal(m.needsUser,true);queueMicrotask(()=>fire({type:'resume',index:1}));}
+   else if(m.type==='archive')finished();
+   else if(m.type==='failed'){fail=m.reason;finished();}
+ }};
+ class LocalURL extends URL{static createObjectURL(blob){archive=blob;return 'blob:synthetic';}static revokeObjectURL(){}}
+ vm.runInNewContext(script,{SafwatNexus:core,SafwatNexusPrint:async(url,r,c,signal,fetcher,native,transferReady)=>{calls.push(r.ref);inFlight++;max=Math.max(max,inFlight);transferReady();if(r===row||r.id===row.id)await firstPdf;inFlight--;return new Blob(['%PDF-1.4\n'+r.ref+'\n%%EOF']);},SafwatNexusZip:zip,chrome:{runtime:{connect:()=>port}},AbortController,Date,URL:LocalURL,setTimeout,clearTimeout,setInterval:()=>123,clearInterval(){}});
+ fire({type:'job',rows,pilot:false});await nextRequested;
+ // Row 2's link is requested while row 1 is still transferring.
+ assert.equal(inFlight,1);assert.deepEqual(calls,[row.ref]);assert.deepEqual(requested,[0,1]);
+ releaseFirst();await done;fire({type:'release'});
+ assert.equal(fail,undefined);assert.equal(max,1);assert.equal(paused.length,1);assert.deepEqual(calls,rows.map(r=>r.ref));assert.deepEqual(requested,[0,1,1,2]);
+ assert.equal(states.filter(s=>s.state==='collected').length,3);assert.ok(archive.size>0);
 });

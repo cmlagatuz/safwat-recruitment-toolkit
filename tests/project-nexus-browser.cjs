@@ -16,7 +16,7 @@ const assert=require('node:assert/strict');
       document.body.classList.remove('ent-authenticated');
       document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-nexus'));
       window.__connectorMessages=[];window.__connectorConnections=0;window.__nexusStageMode='accept';
-      window.__installMockConnector=(version='2.0.1')=>{
+      window.__installMockConnector=(version='2.1.0')=>{
         window.chrome=window.chrome||{};window.chrome.runtime={connect(){window.__connectorConnections++;let listeners=[],disconnects=[];window.__nexusEmit=m=>listeners.forEach(fn=>fn(m));return {onMessage:{addListener(fn){listeners.push(fn);}},onDisconnect:{addListener(fn){disconnects.push(fn);}},postMessage(m){window.__connectorMessages.push(m);if(m.type==='ping')queueMicrotask(()=>window.__nexusEmit({type:'ready',version}));if(m.type==='stage'&&window.__nexusStageMode==='accept')queueMicrotask(()=>window.__nexusEmit({type:'staged',count:m.rows.length}));if(m.type==='stage'&&window.__nexusStageMode==='reject')queueMicrotask(()=>window.__nexusEmit({type:'error',reason:'Designate a CRM tab for the pilot.'}));},disconnect(){disconnects.forEach(fn=>fn());}}}};
       };
     });
@@ -72,13 +72,20 @@ const assert=require('node:assert/strict');
     await page.locator('#nexusRun').click();
     const remaining=await page.evaluate(()=>window.__connectorMessages.filter(m=>m.type==='stage').at(-1));
     assert.equal(remaining.pilot,false);assert.deepEqual(remaining.rows.map(r=>r.ref),['JO00001','JO00003']);
-    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'collected'});window.__nexusEmit({type:'progress',index:1,state:'collected'});});
+    await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'collected'});window.__nexusEmit({type:'paused',count:1,total:2,reason:'Paused: 1 PDF retained. Designate AUTO.'});});
+    assert.match(await page.locator('#nexusProgressText').innerText(),/1 \/ 2 PDFs prepared; 0 \/ 2 saved.*Paused/);
+    assert.match(await page.locator('#nexusConnection').innerText(),/1 PDF retained/);
+    assert.ok(await page.locator('#nexusRun').isDisabled());
+    await page.evaluate(()=>{window.__nexusEmit({type:'resuming',count:1,total:2});window.__nexusEmit({type:'progress',index:1,state:'collected'});});
+    assert.match(await page.locator('#nexusConnection').innerText(),/Resuming from offer 2 of 2/);
     assert.match(await page.locator('#nexusProgressText').innerText(),/2 \/ 2 PDFs prepared; 0 \/ 2 saved/);
     await page.evaluate(()=>{window.__nexusEmit({type:'progress',index:0,state:'completed'});window.__nexusEmit({type:'progress',index:1,state:'completed'});window.__nexusEmit({type:'done',ok:true});});
     assert.match(await page.locator('#nexusProgressText').innerText(),/2 \/ 2 saved in final download/);
     assert.ok(await page.locator('#nexusRun').isEnabled());
-    // Explicitly selected rejected rows remain possible, and cancellation works.
+    // Workspace enforces the current connector's pending-only ZIP gate.
     await page.locator('#nexusRows input[aria-label="Select JO00002"]').check();
+    assert.ok(await page.locator('#nexusRun').isDisabled());
+    await page.locator('#nexusRows input[aria-label="Select JO00002"]').uncheck();
     await page.locator('#nexusRun').click();await page.locator('#nexusCancel').click();
     assert.equal(await page.evaluate(()=>window.__connectorMessages.some(m=>m.type==='cancel')),true);
     await page.evaluate(()=>document.body.classList.remove('ent-authenticated'));
@@ -97,7 +104,7 @@ const assert=require('node:assert/strict');
     // Chromium validates the actual generated-PDF fetch, including rejection of
     // an HTML login/error page or truncated file. No live CRM requests.
     const popup=await browser.newPage();
-    const signed='https://dev.excp.sa:8002/GenerateDocument.aspx?id=%7B12345678-1234-4234-9234-123456789abc%7D&typename=new_joboffer&Time=synthetic&Sign=synthetic';
+    const signed='https://dev.excp.sa:8002/GenerateDocument.aspx?id=%7B12345678-1234-4234-9234-123456789abc%7D&orglcid=1033&orgname=Safwat&typename=new_joboffer&UID=22345678-1234-4234-9234-123456789abc&Time=synthetic&Sign=synthetic';
     const viewer='https://dev.excp.sa:8002/PDFFiles/PDFFileSynthetic.pdf';
     let gets=0,response='pdf';
     await popup.route('**/*',async route=>{
